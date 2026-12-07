@@ -76,8 +76,8 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.2.1';
-  static const int appBuildNumber = 5;
+  static const String appVersion = '1.2.2';
+  static const int appBuildNumber = 6;
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

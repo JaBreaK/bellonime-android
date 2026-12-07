@@ -29,8 +29,7 @@ Future<void> showSourcePickerSheet(
   );
 }
 
-/// Floating capsule dock (`Beranda · Cari · Koleksi · Setelan`) + tombol floating
-/// khusus Ganti Sumber di sisi kanan agar bisa pindah sumber kapan saja dengan 1 ketukan.
+/// Floating capsule dock 1-baris simetris: `Beranda · Sumber · Cari · Koleksi · Setelan`.
 class BottomFloatingDock extends ConsumerWidget {
   const BottomFloatingDock({
     super.key,
@@ -53,176 +52,87 @@ class BottomFloatingDock extends ConsumerWidget {
       alignment: Alignment.bottomCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Row(
-          children: [
-            Expanded(
-              child: Container(
-                height: 58,
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated.withValues(alpha: 0.96),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _DockItem(
-                        icon: currentIndex == 0 ? Icons.home_rounded : Icons.home_outlined,
-                        label: 'Beranda',
-                        active: currentIndex == 0,
-                        onTap: () {
-                          AppHaptics.selection();
-                          onSelectBranch(0);
-                        },
-                      ),
-                    ),
-                    Expanded(
-                      child: _DockItem(
-                        icon: Icons.search_rounded,
-                        label: 'Cari',
-                        active: false,
-                        onTap: () {
-                          AppHaptics.selection();
-                          onOpenSearch();
-                        },
-                      ),
-                    ),
-                    Expanded(
-                      child: _DockItem(
-                        icon: currentIndex == 1
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        label: 'Koleksi',
-                        active: currentIndex == 1,
-                        onTap: () {
-                          AppHaptics.selection();
-                          onSelectBranch(1);
-                        },
-                      ),
-                    ),
-                    Expanded(
-                      child: _DockItem(
-                        icon: currentIndex == 2
-                            ? Icons.settings_rounded
-                            : Icons.settings_outlined,
-                        label: 'Setelan',
-                        active: currentIndex == 2,
-                        onTap: () {
-                          AppHaptics.selection();
-                          onSelectBranch(2);
-                        },
-                      ),
-                    ),
-                  ],
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.55),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _DockItem(
+                  icon: currentIndex == 0 ? Icons.home_rounded : Icons.home_outlined,
+                  label: 'Beranda',
+                  active: currentIndex == 0,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onSelectBranch(0);
+                  },
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            _FloatingSourceButton(
-              source: activeSource,
-              onTap: () => showSourcePickerSheet(
-                context,
-                ref,
-                onSelected: (_) {
-                  if (currentIndex != 0) onSelectBranch(0);
-                },
+              Expanded(
+                child: _DockItem(
+                  icon: activeSource.icon,
+                  iconKey: activeSource.id,
+                  label: 'Sumber',
+                  active: false,
+                  onTap: () => showSourcePickerSheet(
+                    context,
+                    ref,
+                    onSelected: (_) {
+                      if (currentIndex != 0) onSelectBranch(0);
+                    },
+                  ),
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FloatingSourceButton extends StatefulWidget {
-  const _FloatingSourceButton({
-    required this.source,
-    required this.onTap,
-  });
-
-  final MediaSource source;
-  final VoidCallback onTap;
-
-  @override
-  State<_FloatingSourceButton> createState() => _FloatingSourceButtonState();
-}
-
-class _FloatingSourceButtonState extends State<_FloatingSourceButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Ganti sumber (${widget.source.label})',
-      child: GestureDetector(
-        onTap: widget.onTap,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedScale(
-          scale: _pressed ? 0.90 : 1.0,
-          duration: const Duration(milliseconds: 100),
-          curve: Curves.easeOutCubic,
-          child: Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: AppColors.surfaceElevated.withValues(alpha: 0.96),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
+              Expanded(
+                child: _DockItem(
+                  icon: Icons.search_rounded,
+                  label: 'Cari',
+                  active: false,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onOpenSearch();
+                  },
                 ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(
-                    widget.source.icon,
-                    key: ValueKey(widget.source.id),
-                    size: 21,
-                    color: AppColors.textPrimary,
-                  ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  icon: currentIndex == 1
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  label: 'Koleksi',
+                  active: currentIndex == 1,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onSelectBranch(1);
+                  },
                 ),
-                Positioned(
-                  right: 10,
-                  bottom: 10,
-                  child: Container(
-                    width: 17,
-                    height: 17,
-                    decoration: BoxDecoration(
-                      color: AppColors.bgDeep,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
-                        width: 0.9,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.swap_horiz_rounded,
-                      size: 10.5,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  icon: currentIndex == 2
+                      ? Icons.settings_rounded
+                      : Icons.settings_outlined,
+                  label: 'Setelan',
+                  active: currentIndex == 2,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onSelectBranch(2);
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -236,12 +146,14 @@ class _DockItem extends StatefulWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.iconKey,
   });
 
   final IconData icon;
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final String? iconKey;
 
   @override
   State<_DockItem> createState() => _DockItemState();
@@ -252,6 +164,13 @@ class _DockItemState extends State<_DockItem> {
 
   @override
   Widget build(BuildContext context) {
+    final iconWidget = Icon(
+      widget.icon,
+      key: widget.iconKey != null ? ValueKey(widget.iconKey) : null,
+      size: 20,
+      color: widget.active ? AppColors.textPrimary : AppColors.textMuted,
+    );
+
     return GestureDetector(
       onTap: widget.onTap,
       onTapDown: (_) => setState(() => _pressed = true),
@@ -274,11 +193,13 @@ class _DockItemState extends State<_DockItem> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                widget.icon,
-                size: 20,
-                color: widget.active ? AppColors.textPrimary : AppColors.textMuted,
-              ),
+              if (widget.iconKey != null)
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: iconWidget,
+                )
+              else
+                iconWidget,
               const SizedBox(height: 2.5),
               Text(
                 widget.label,
