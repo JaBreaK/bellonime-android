@@ -44,18 +44,14 @@ jobs:
         run: flutter test --reporter expanded
 
       - name: Build split-per-ABI release APKs
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://bellonime-api.vercel.app' }}
         run: |
           flutter build apk --release --split-per-abi \
-            --dart-define=API_BASE_URL="$API_BASE_URL"
+            --dart-define=API_BASE_URL="https://bellonime-api.vercel.app"
 
       - name: Build universal release APK
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://bellonime-api.vercel.app' }}
         run: |
           flutter build apk --release \
-            --dart-define=API_BASE_URL="$API_BASE_URL"
+            --dart-define=API_BASE_URL="https://bellonime-api.vercel.app"
 
       - name: Show APK sizes
         run: ls -lh build/app/outputs/flutter-apk/*.apk
