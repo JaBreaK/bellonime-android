@@ -1,0 +1,258 @@
+import 'package:bellonime/core/constants/app_constants.dart';
+import 'package:bellonime/data/models/anime_models.dart';
+import 'package:bellonime/data/models/library_models.dart';
+import 'package:bellonime/data/models/manga_models.dart';
+import 'package:bellonime/data/repositories/library_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  group('Anime models JSON parsing', () {
+    test('parses AnimeItem and detects episode links', () {
+      final item = AnimeItem.fromJson({
+        'title': 'Solo Leveling S2',
+        'animeId': 'solo-leveling-s2-episode-12',
+        'poster': 'https://i0.wp.com/cdn.example.com/sl.jpg',
+        'episodes': 'EP 12',
+        'score': {'value': '★ 8.9'},
+        'rank': 1,
+      });
+
+      expect(item.title, 'Solo Leveling S2');
+      expect(item.poster, 'https://cdn.example.com/sl.jpg');
+      expect(item.isEpisodeLink, isTrue);
+      expect(item.score, '★ 8.9');
+      expect(item.rank, 1);
+    });
+
+    test('parses AnimeDetail subtitle deduplication and firstEpisode', () {
+      final detail = AnimeDetail.fromJson({
+        'title': 'Sousou no Frieren',
+        'english': "Frieren: Beyond Journey's End",
+        'japanese': '葬送のフリーレン',
+        'poster': 'https://cdn.example.com/frieren.jpg',
+        'synopsis': {
+          'paragraphs': ['Sinopsis: Setelah mengalahkan Raja Iblis.'],
+        },
+        'batchList': [
+          {'batchId': 'frieren-batch-1'},
+        ],
+        'episodeList': [
+          {'title': 'Episode 28', 'episodeId': 'frieren-ep-28'},
+          {'title': 'Episode 1', 'episodeId': 'frieren-ep-1'},
+          {'title': 'Episode 14', 'episodeId': 'frieren-ep-14'},
+        ],
+      });
+
+      expect(detail.displayTitle, 'Sousou no Frieren');
+      expect(detail.subtitle, "Frieren: Beyond Journey's End · 葬送のフリーレン");
+      expect(detail.synopsisParagraphs, ['Setelah mengalahkan Raja Iblis.']);
+      expect(detail.batchId, 'frieren-batch-1');
+      expect(detail.firstEpisode?.episodeId, 'frieren-ep-1');
+    });
+
+    test('parses EpisodeDetail with servers, downloads and seriesTitle', () {
+      final ep = EpisodeDetail.fromJson({
+        'title': 'Jujutsu Kaisen Episode 23 Subtitle Indonesia',
+        'animeId': 'jjk-s2',
+        'defaultStreamingUrl': 'no iframe found',
+        'server': {
+          'qualities': [
+            {
+              'title': '720p',
+              'serverList': [
+                {'title': 'Blogspot 720p', 'serverId': 'srv-720-1'},
+              ],
+            },
+          ],
+        },
+        'downloadUrl': {
+          'formats': [
+            {
+              'title': 'MKV',
+              'qualities': [
+                {
+                  'title': '720p',
+                  'size': '145 MB',
+                  'urls': [
+                    {'title': 'Pixeldrain', 'url': 'https://pixeldrain.com/u/abc'},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        'nextEpisode': {'episodeId': 'jjk-ep-24'},
+      });
+
+      expect(ep.seriesTitle, 'Jujutsu Kaisen');
+      expect(ep.defaultStreamingUrl, '');
+      expect(ep.qualities.length, 1);
+      expect(ep.downloadData?.isNotEmpty, isTrue);
+      expect(ep.nextEpisodeId, 'jjk-ep-24');
+    });
+  });
+
+  group('Shinigami v1 Manga models JSON parsing', () {
+    test('prefers cover_portrait_url and parses taxonomy format', () {
+      final manga = MangaItem.fromJson({
+        'manga_id': 'uuid-123',
+        'title': 'Omniscient Reader',
+        'cover_portrait_url': 'https://cdn.shinigami.gg/portrait.webp',
+        'cover_image_url': 'https://cdn.shinigami.gg/fallback.webp',
+        'latest_chapter_number': 240.0,
+        'user_rate': 9.4,
+        'release_year': 2020,
+        'taxonomy': {
+          'Format': [
+            {'name': 'Manhwa', 'slug': 'manhwa'},
+          ],
+        },
+      });
+
+      expect(manga.coverUrl, 'https://cdn.shinigami.gg/portrait.webp');
+      expect(manga.latestChapterNumber, '240');
+      expect(manga.formattedRate, '9.4');
+      expect(manga.format, 'Manhwa');
+    });
+
+    test('builds ChapterDetail full CDN image URLs cleanly', () {
+      final ch = ChapterDetail.fromJson({
+        'chapter_id': 'ch-10',
+        'manga_id': 'm-1',
+        'chapter_number': 10.0,
+        'base_url': 'https://cdn.shinigami.gg/',
+        'chapter': {
+          'path': 'chapters/m-1/10',
+          'data': ['001.webp', '002.webp'],
+        },
+        'prev_chapter_id': 'ch-9',
+        'prev_chapter_number': 9,
+        'next_chapter_id': 'ch-11',
+        'next_chapter_number': 11,
+      });
+
+      expect(ch.imageUrls, [
+        'https://cdn.shinigami.gg/chapters/m-1/10/001.webp',
+        'https://cdn.shinigami.gg/chapters/m-1/10/002.webp',
+      ]);
+      expect(ch.prevChapterId, 'ch-9');
+      expect(ch.nextChapterId, 'ch-11');
+    });
+
+    test('parses cursor pagination meta', () {
+      final meta = ChapterCursorMeta.fromJson({
+        'limit': 2000,
+        'has_next': true,
+        'next_cursor': 'cur_abc123',
+      });
+      expect(meta.limit, 2000);
+      expect(meta.hasNext, isTrue);
+      expect(meta.nextCursor, 'cur_abc123');
+    });
+  });
+
+  group('LibraryRepository persistence & deduplication', () {
+    late LibraryRepository repo;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      repo = LibraryRepository(prefs);
+    });
+
+    test('deduplicates history to 1 latest entry per series', () async {
+      await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ep-1',
+          entryTitle: 'Episode 1',
+          seriesId: 'naruto',
+          seriesTitle: 'Naruto',
+          poster: 'https://img/1.jpg',
+          source: MediaSource.samehadaku,
+          watchedAt: 1000,
+        ),
+      );
+      final afterSecond = await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ep-2',
+          entryTitle: 'Episode 2',
+          seriesId: 'naruto',
+          seriesTitle: 'Naruto',
+          poster: 'https://img/1.jpg',
+          source: MediaSource.samehadaku,
+          watchedAt: 2000,
+        ),
+      );
+
+      expect(afterSecond.length, 1);
+      expect(afterSecond.first.entryId, 'ep-2');
+    });
+
+    test('preserves lastPageIndex when updating manga title & cover in place', () async {
+      await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ch-50',
+          entryTitle: 'Ch. 50',
+          seriesId: 'manga-abc',
+          seriesTitle: 'Komik',
+          poster: '',
+          source: MediaSource.belloreaper,
+          watchedAt: 1000,
+          lastPageIndex: 14,
+          totalPages: 32,
+        ),
+      );
+
+      // Update background metadata tanpa mengirim lastPageIndex
+      final updated = await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ch-50',
+          entryTitle: 'Ch. 50',
+          seriesId: 'manga-abc',
+          seriesTitle: 'Solo Leveling',
+          poster: 'https://cdn.shinigami.gg/cover.webp',
+          source: MediaSource.belloreaper,
+          watchedAt: 1050,
+          totalPages: 32,
+        ),
+      );
+
+      expect(updated.length, 1);
+      expect(updated.first.seriesTitle, 'Solo Leveling');
+      expect(updated.first.poster, 'https://cdn.shinigami.gg/cover.webp');
+      expect(updated.first.lastPageIndex, 14);
+      expect(updated.first.totalPages, 32);
+
+      // Update progress halaman
+      final progressed = await repo.updateMangaPageProgress(
+        chapterId: 'ch-50',
+        pageIndex: 20,
+        totalPages: 32,
+      );
+      expect(progressed.first.lastPageIndex, 20);
+    });
+
+    test('stores recent searches deduplicated and capped at 6 items', () async {
+      for (var i = 1; i <= 8; i++) {
+        await repo.saveRecentSearch('query $i');
+      }
+      await repo.saveRecentSearch('QUERY 4');
+      final recent = repo.loadRecentSearches();
+
+      expect(recent.length, AppConstants.maxRecentSearches);
+      expect(recent.first, 'QUERY 4');
+    });
+
+    test('persists last source and reader mode preferences', () async {
+      expect(repo.loadLastSource(), MediaSource.samehadaku);
+      expect(repo.loadReaderMode(), ReaderMode.webtoon);
+
+      await repo.saveLastSource(MediaSource.belloreaper);
+      await repo.saveReaderMode(ReaderMode.paged);
+
+      expect(repo.loadLastSource(), MediaSource.belloreaper);
+      expect(repo.loadReaderMode(), ReaderMode.paged);
+    });
+  });
+}

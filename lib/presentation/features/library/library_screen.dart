@@ -1,0 +1,587 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/router/app_router.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../data/models/library_models.dart';
+import '../../../providers/app_providers.dart';
+import '../../widgets/bottom_floating_dock.dart';
+import '../../widgets/error_state_view.dart';
+import '../../widgets/media_card.dart';
+import '../../widgets/poster_image.dart';
+import '../../widgets/segmented_tab_bar.dart';
+
+class LibraryScreen extends ConsumerStatefulWidget {
+  const LibraryScreen({super.key});
+
+  @override
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  String _activeTab = 'history';
+  MediaSource? _sourceFilter;
+  bool _confirmClearAll = false;
+
+  int _columnCount(double width) {
+    if (width >= 900) return 5;
+    if (width >= 640) return 4;
+    if (width >= 420) return 3;
+    return 2;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final historyAll = ref.watch(historyProvider);
+    final bookmarksAll = ref.watch(bookmarksProvider);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final width = MediaQuery.sizeOf(context).width;
+
+    final filteredHistory = _sourceFilter == null
+        ? historyAll
+        : historyAll.where((h) => h.source == _sourceFilter).toList();
+    final filteredBookmarks = _sourceFilter == null
+        ? bookmarksAll
+        : bookmarksAll.where((b) => b.source == _sourceFilter).toList();
+
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            backgroundColor: AppColors.bg.withValues(alpha: 0.96),
+            surfaceTintColor: Colors.transparent,
+            automaticallyImplyLeading: false,
+            titleSpacing: 16,
+            title: Row(
+              children: [
+                const Text(
+                  'Koleksi Saya',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const Spacer(),
+                if (_activeTab == 'history' && historyAll.isNotEmpty)
+                  GestureDetector(
+                    onTap: () async {
+                      if (!_confirmClearAll) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _confirmClearAll = true);
+                        Future<void>.delayed(const Duration(seconds: 4), () {
+                          if (mounted && _confirmClearAll) {
+                            setState(() => _confirmClearAll = false);
+                          }
+                        });
+                        return;
+                      }
+                      HapticFeedback.mediumImpact();
+                      await ref.read(historyProvider.notifier).clear();
+                      if (mounted) setState(() => _confirmClearAll = false);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _confirmClearAll
+                            ? AppColors.danger.withValues(alpha: 0.16)
+                            : AppColors.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _confirmClearAll
+                              ? AppColors.danger.withValues(alpha: 0.5)
+                              : AppColors.borderSubtle,
+                        ),
+                      ),
+                      child: Text(
+                        _confirmClearAll ? 'Yakin hapus?' : 'Hapus semua',
+                        style: TextStyle(
+                          color: _confirmClearAll ? AppColors.danger : AppColors.textMuted,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          // Tab switcher Riwayat | Bookmark + filter sumber
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedTabBar(
+                    activeId: _activeTab,
+                    items: [
+                      SegmentedTabItem(
+                        id: 'history',
+                        label: 'Riwayat',
+                        count: historyAll.length,
+                      ),
+                      SegmentedTabItem(
+                        id: 'bookmarks',
+                        label: 'Bookmark',
+                        count: bookmarksAll.length,
+                      ),
+                    ],
+                    onChanged: (id) {
+                      setState(() {
+                        _activeTab = id;
+                        _confirmClearAll = false;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 32,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _FilterPill(
+                          label: 'Semua',
+                          active: _sourceFilter == null,
+                          onTap: () => setState(() => _sourceFilter = null),
+                        ),
+                        const SizedBox(width: 7),
+                        for (final src in MediaSource.values) ...[
+                          _FilterPill(
+                            label: src.label,
+                            dotColor: src.accentColor,
+                            active: _sourceFilter == src,
+                            onTap: () => setState(
+                              () => _sourceFilter = _sourceFilter == src ? null : src,
+                            ),
+                          ),
+                          if (src != MediaSource.values.last) const SizedBox(width: 7),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Content
+          if (_activeTab == 'history') ...[
+            if (filteredHistory.isEmpty)
+              SliverToBoxAdapter(
+                child: ErrorStateView(
+                  icon: Icons.history_rounded,
+                  title: _sourceFilter == null
+                      ? 'Belum ada riwayat'
+                      : 'Belum ada riwayat di ${_sourceFilter!.label}',
+                  message: 'Episode anime atau chapter komik yang kamu buka otomatis tercatat di sini.',
+                  actionLabel: 'Jelajahi Beranda',
+                  onAction: () => context.go('/home'),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 2, 16, bottomInset + kDockClearance),
+                sliver: SliverList.separated(
+                  itemCount: filteredHistory.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final item = filteredHistory[index];
+                    return Dismissible(
+                      key: ValueKey('hist-${item.source.id}-${item.seriesId}-${item.entryId}'),
+                      direction: DismissDirection.endToStart,
+                      onDismissed: (_) {
+                        HapticFeedback.lightImpact();
+                        ref.read(historyProvider.notifier).remove(item);
+                      },
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 18),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.danger.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.danger,
+                          size: 21,
+                        ),
+                      ),
+                      child: _HistoryCard(
+                        item: item,
+                        onOpenEntry: () => _openHistoryEntry(item),
+                        onOpenSeries: item.seriesId.isNotEmpty
+                            ? () => _openHistorySeries(item)
+                            : null,
+                        onRemove: () {
+                          HapticFeedback.lightImpact();
+                          ref.read(historyProvider.notifier).remove(item);
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ] else ...[
+            if (filteredBookmarks.isEmpty)
+              SliverToBoxAdapter(
+                child: ErrorStateView(
+                  icon: Icons.bookmark_border_rounded,
+                  title: _sourceFilter == null
+                      ? 'Belum ada bookmark'
+                      : 'Belum ada bookmark di ${_sourceFilter!.label}',
+                  message: 'Simpan anime atau komik favoritmu dari halaman detail agar mudah ditemukan.',
+                  actionLabel: 'Jelajahi Beranda',
+                  onAction: () => context.go('/home'),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + kDockClearance),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: _columnCount(width),
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.56,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final b = filteredBookmarks[index];
+                      final hero = 'bm-${b.source.id}-${b.mediaId}';
+                      return Stack(
+                        children: [
+                          MediaCard(
+                            title: b.title,
+                            posterUrl: b.poster,
+                            heroTag: hero,
+                            topLeftBadge: b.source.label,
+                            topRightScore: b.score,
+                            metaLine: b.type?.isNotEmpty == true ? b.type : b.status,
+                            onTap: () {
+                              if (b.source.isManga) {
+                                context.push(
+                                  AppRoutes.mangaDetail(
+                                    b.mediaId,
+                                    poster: b.poster,
+                                    title: b.title,
+                                    heroTag: hero,
+                                  ),
+                                );
+                              } else {
+                                context.push(
+                                  AppRoutes.animeDetail(
+                                    b.source,
+                                    b.mediaId,
+                                    poster: b.poster,
+                                    title: b.title,
+                                    heroTag: hero,
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                          Positioned(
+                            right: 6,
+                            bottom: 46,
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                ref
+                                    .read(bookmarksProvider.notifier)
+                                    .remove(b.mediaId, b.source);
+                              },
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  color: AppColors.badgeBg,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.14),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.bookmark_remove_outlined,
+                                  size: 14,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                    childCount: filteredBookmarks.length,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _openHistoryEntry(HistoryItem item) {
+    if (item.source.isManga) {
+      context.push(
+        AppRoutes.mangaRead(
+          item.entryId,
+          mangaId: item.seriesId,
+          title: item.seriesTitle,
+          poster: item.poster,
+        ),
+      );
+    } else {
+      context.push(
+        AppRoutes.animeWatch(item.source, item.entryId, poster: item.poster),
+      );
+    }
+  }
+
+  void _openHistorySeries(HistoryItem item) {
+    if (item.source.isManga) {
+      context.push(
+        AppRoutes.mangaDetail(
+          item.seriesId,
+          poster: item.poster,
+          title: item.seriesTitle,
+        ),
+      );
+    } else {
+      context.push(
+        AppRoutes.animeDetail(
+          item.source,
+          item.seriesId,
+          poster: item.poster,
+          title: item.seriesTitle,
+        ),
+      );
+    }
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.active,
+    required this.onTap,
+    this.dotColor,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  final Color? dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: active ? Colors.white : AppColors.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active ? Colors.white : AppColors.borderSubtle,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (dotColor != null) ...[
+              Container(
+                width: 5.5,
+                height: 5.5,
+                decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: active ? AppColors.bgDeep : AppColors.textMuted,
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({
+    required this.item,
+    required this.onOpenEntry,
+    required this.onRemove,
+    this.onOpenSeries,
+  });
+
+  final HistoryItem item;
+  final VoidCallback onOpenEntry;
+  final VoidCallback onRemove;
+  final VoidCallback? onOpenSeries;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPageProgress = item.source.isManga &&
+        item.lastPageIndex != null &&
+        item.totalPages != null &&
+        item.totalPages! > 0;
+    final pageChip = hasPageProgress
+        ? 'Hal. ${(item.lastPageIndex! + 1).clamp(1, item.totalPages!)}/${item.totalPages}'
+        : null;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onOpenEntry,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderSubtle),
+          ),
+          child: Row(
+            children: [
+              GestureDetector(
+                onTap: onOpenSeries ?? onOpenEntry,
+                child: PosterImage(
+                  url: item.poster,
+                  width: 58,
+                  height: 78,
+                  memCacheWidth: 200,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 5.5,
+                          height: 5.5,
+                          decoration: BoxDecoration(
+                            color: item.source.accentColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          item.source.label,
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '· ${formatRelativeTimeId(item.watchedAt)}',
+                          style: const TextStyle(
+                            color: AppColors.textDim,
+                            fontSize: 11,
+                            fontFeatures: kTabularFigures,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.seriesTitle.isNotEmpty ? item.seriesTitle : item.entryTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.1,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            item.entryTitle.isNotEmpty ? item.entryTitle : 'Lanjut',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: kTabularFigures,
+                            ),
+                          ),
+                        ),
+                        if (pageChip != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
+                            decoration: BoxDecoration(
+                              color: item.source.accentColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              pageChip,
+                              style: TextStyle(
+                                color: item.source.accentColor,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: kTabularFigures,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: onRemove,
+                icon: const Icon(Icons.close_rounded, size: 17),
+                color: AppColors.textDim,
+                tooltip: 'Hapus dari riwayat',
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                padding: EdgeInsets.zero,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

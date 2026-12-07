@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/theme/app_theme.dart';
+import 'pulse_skeleton.dart';
+
+class GenrePillItem {
+  const GenrePillItem({required this.id, required this.label});
+
+  final String id;
+  final String label;
+}
+
+class GenrePillStrip extends StatelessWidget {
+  const GenrePillStrip({
+    super.key,
+    required this.items,
+    required this.activeId,
+    required this.onSelected,
+    this.allLabel = 'Semua',
+    this.loading = false,
+    this.horizontalPadding = 16,
+  });
+
+  final List<GenrePillItem> items;
+  final String? activeId;
+  final ValueChanged<String?> onSelected;
+  final String allLabel;
+  final bool loading;
+  final double horizontalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading && items.isEmpty) {
+      return SizedBox(
+        height: 32,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          itemCount: 7,
+          separatorBuilder: (_, __) => const SizedBox(width: 7),
+          itemBuilder: (_, index) => PulseSkeleton(
+            width: 56.0 + (index % 3) * 18,
+            height: 32,
+            borderRadius: const BorderRadius.all(Radius.circular(999)),
+          ),
+        ),
+      );
+    }
+
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 32,
+      child: ShaderMask(
+        shaderCallback: (bounds) => const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          stops: [0.0, 0.03, 0.94, 1.0],
+          colors: [
+            Colors.transparent,
+            Colors.white,
+            Colors.white,
+            Colors.transparent,
+          ],
+        ).createShader(bounds),
+        blendMode: BlendMode.dstIn,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          itemCount: items.length + 1,
+          separatorBuilder: (_, __) => const SizedBox(width: 7),
+          itemBuilder: (context, index) {
+            final isAll = index == 0;
+            final id = isAll ? null : items[index - 1].id;
+            final label = isAll ? allLabel : items[index - 1].label;
+            final active = activeId == id;
+
+            return GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onSelected(active && !isAll ? null : id);
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 13),
+                decoration: BoxDecoration(
+                  color: active ? Colors.white : AppColors.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: active ? Colors.white : AppColors.borderSubtle,
+                  ),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: active ? AppColors.bgDeep : AppColors.textMuted,
+                    fontSize: 12,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    letterSpacing: -0.05,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

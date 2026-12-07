@@ -1,0 +1,179 @@
+import 'package:flutter/material.dart';
+
+enum MediaSource {
+  samehadaku,
+  otakudesu,
+  belloreaper;
+
+  String get id => name;
+
+  String get label => switch (this) {
+        MediaSource.samehadaku => 'Samehadaku',
+        MediaSource.otakudesu => 'Otakudesu',
+        MediaSource.belloreaper => 'Belloreaper',
+      };
+
+  String get subtitle => switch (this) {
+        MediaSource.samehadaku => 'Anime Ongoing',
+        MediaSource.otakudesu => 'Batch & Klasik',
+        MediaSource.belloreaper => 'Manga & Manhwa',
+      };
+
+  String get badge => switch (this) {
+        MediaSource.samehadaku => 'Update Harian',
+        MediaSource.otakudesu => 'Batch Lengkap',
+        MediaSource.belloreaper => 'HD Reader',
+      };
+
+  String get description => switch (this) {
+        MediaSource.samehadaku => 'Episode terbaru, server HD & unduhan',
+        MediaSource.otakudesu => 'Arsip anime per musim & batch lengkap',
+        MediaSource.belloreaper => 'Ribuan manga & manhwa sub Indonesia',
+      };
+
+  bool get isManga => this == MediaSource.belloreaper;
+  bool get isAnime => !isManga;
+
+  Color get accentColor => switch (this) {
+        MediaSource.samehadaku => const Color(0xFFFB923C),
+        MediaSource.otakudesu => const Color(0xFF60A5FA),
+        MediaSource.belloreaper => const Color(0xFFC084FC),
+      };
+
+  IconData get icon => switch (this) {
+        MediaSource.samehadaku => Icons.explore_outlined,
+        MediaSource.otakudesu => Icons.tv_rounded,
+        MediaSource.belloreaper => Icons.menu_book_rounded,
+      };
+
+  static MediaSource? fromId(String? value) {
+    if (value == null) return null;
+    for (final s in MediaSource.values) {
+      if (s.name == value) return s;
+    }
+    return null;
+  }
+}
+
+class SourceTabConfig {
+  const SourceTabConfig({
+    required this.id,
+    required this.label,
+    required this.dotColor,
+    this.endpoint,
+    this.typeFilter,
+    this.formatFilter,
+  });
+
+  final String id;
+  final String label;
+  final Color dotColor;
+  final String? endpoint;
+  final String? typeFilter;
+  final String? formatFilter;
+}
+
+class AppConstants {
+  AppConstants._();
+
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://bellonime-api.vercel.app',
+  );
+
+  static const String shngmBaseUrl = String.fromEnvironment(
+    'BELLOREAPER_API_URL',
+    defaultValue: 'https://api.shinigami.io/v1',
+  );
+
+  static const String shngmCdnFallback = 'https://cdn.shinigami.gg';
+
+  static const String userAgent =
+      'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 BelloNime/1.0';
+
+  static const int mangaPageSize = 24;
+  static const int mangaMaxLimit = 100;
+  static const int mangaSearchPageSize = 30;
+  static const int chapterMaxLimit = 2000;
+  static const int chapterMaxCursorPages = 10;
+  static const int maxHistoryItems = 100;
+  static const int maxRecentSearches = 6;
+  static const int initialVisibleEntries = 60;
+  static const int entriesLoadStep = 120;
+
+  static const List<SourceTabConfig> samehadakuTabs = [
+    SourceTabConfig(
+      id: 'recent',
+      label: 'Updates',
+      endpoint: 'recent',
+      dotColor: Color(0xFFFB923C),
+    ),
+    SourceTabConfig(
+      id: 'completed',
+      label: 'Completed',
+      endpoint: 'completed',
+      dotColor: Color(0xFF34D399),
+    ),
+    SourceTabConfig(
+      id: 'popular',
+      label: 'Popular',
+      endpoint: 'popular',
+      dotColor: Color(0xFF60A5FA),
+    ),
+    SourceTabConfig(
+      id: 'movies',
+      label: 'Movies',
+      endpoint: 'movies',
+      dotColor: Color(0xFFC084FC),
+    ),
+  ];
+
+  static const List<SourceTabConfig> otakudesuTabs = [
+    SourceTabConfig(
+      id: 'ongoing',
+      label: 'On-Going',
+      endpoint: 'ongoing',
+      dotColor: Color(0xFF60A5FA),
+    ),
+    SourceTabConfig(
+      id: 'completed',
+      label: 'Tamat',
+      endpoint: 'completed',
+      dotColor: Color(0xFF34D399),
+    ),
+  ];
+
+  static const List<SourceTabConfig> belloreaperTabs = [
+    SourceTabConfig(
+      id: 'project',
+      label: 'Project',
+      typeFilter: 'project',
+      dotColor: Color(0xFFC084FC),
+    ),
+    SourceTabConfig(
+      id: 'mirror',
+      label: 'Mirror',
+      typeFilter: 'mirror',
+      dotColor: Color(0xFF60A5FA),
+    ),
+    SourceTabConfig(
+      id: 'manhua',
+      label: 'Manhua',
+      formatFilter: 'manhua',
+      dotColor: Color(0xFF34D399),
+    ),
+    SourceTabConfig(
+      id: 'manga',
+      label: 'Manga',
+      formatFilter: 'manga',
+      dotColor: Color(0xFFFBBF24),
+    ),
+  ];
+
+  static List<SourceTabConfig> tabsFor(MediaSource source) => switch (source) {
+        MediaSource.samehadaku => samehadakuTabs,
+        MediaSource.otakudesu => otakudesuTabs,
+        MediaSource.belloreaper => belloreaperTabs,
+      };
+}
