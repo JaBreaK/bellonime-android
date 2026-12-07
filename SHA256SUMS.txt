@@ -1,0 +1,3 @@
+68bc831274ed58474bda002587131e1ca8ff05f7a28cea7c765450f4e706c0e5  dist_apks/bellonime-arm64-v8a-release.apk
+90c2d76bfc70bf620aa12dcb370ee7856dd9add5878b28fbbd9d2d6781d88b98  dist_apks/bellonime-armeabi-v7a-release.apk
+9ab2d1139f1309fb4c0b2ba14da504c4ecbfe50e8f98a9fa83b699c246ce23e7  dist_apks/bellonime-universal-release.apk
