@@ -86,18 +86,44 @@ double? parseEpisodeNumber(dynamic title) {
   final direct = double.tryParse(str);
   if (direct != null) return direct;
 
-  final epMatch = RegExp(r'(?:episode|ep\.?|chapter|ch\.?)\s*(\d+(?:\.\d+)?)', caseSensitive: false)
-      .firstMatch(str);
+  final epMatch = RegExp(
+    r'(?:episode|eps?\.?|ova|chapter|ch\.?)\s*(\d+(?:\.\d+)?)',
+    caseSensitive: false,
+  ).firstMatch(str);
   if (epMatch != null) return double.tryParse(epMatch.group(1)!);
 
   final anyMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(str);
   return anyMatch != null ? double.tryParse(anyMatch.group(1)!) : null;
 }
 
-/// Format label episode singkat untuk badge poster (strip awalan `EP`).
+/// Format label episode singkat untuk badge poster (strip awalan `EP` / `Eps`).
 String cleanEpisodeBadge(dynamic value) {
   if (value == null) return '';
-  return value.toString().trim().replaceFirst(RegExp(r'^ep\.?\s*', caseSensitive: false), '');
+  return value.toString().trim().replaceFirst(RegExp(r'^eps?\.?\s*', caseSensitive: false), '');
+}
+
+/// Ringkas judul episode panjang menjadi `Episode X` agar nomor tidak terpotong elipsis.
+String compactEpisodeTitle(String rawTitle) {
+  final trimmed = rawTitle.trim();
+  if (trimmed.isEmpty) return 'Episode';
+  final num = parseEpisodeNumber(trimmed);
+  if (num != null) {
+    final s = num == num.truncateToDouble() ? num.toInt().toString() : num.toString();
+    final isOva = RegExp(r'\bova\b', caseSensitive: false).hasMatch(trimmed);
+    return isOva ? 'OVA $s' : 'Episode $s';
+  }
+  return trimmed;
+}
+
+/// Ringkas label tab format unduhan (mis. `x265 [Mode Irit Kuota]` -> `x265`).
+String compactDownloadFormatLabel(String rawTitle) {
+  final trimmed = rawTitle.trim();
+  if (trimmed.isEmpty) return 'Download';
+  final stripped = trimmed
+      .replaceAll(RegExp(r'\s*[\[\(][^\]\)]*[\]\)]\s*'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return stripped.isNotEmpty ? stripped : trimmed;
 }
 
 /// Format angka integer bila tanpa desimal (`156.0` -> `156`, `12.5` -> `12.5`).

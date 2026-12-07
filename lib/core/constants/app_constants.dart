@@ -26,9 +26,9 @@ enum MediaSource {
       };
 
   String get description => switch (this) {
-        MediaSource.samehadaku => 'Episode terbaru, server HD & unduhan',
-        MediaSource.otakudesu => 'Arsip anime per musim & batch lengkap',
-        MediaSource.belloreaper => 'Ribuan manga & manhwa sub Indonesia',
+        MediaSource.samehadaku => 'Episode terbaru & server HD',
+        MediaSource.otakudesu => 'Arsip anime & batch lengkap',
+        MediaSource.belloreaper => 'Manga & manhwa sub Indo',
       };
 
   bool get isManga => this == MediaSource.belloreaper;

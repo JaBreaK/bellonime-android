@@ -81,8 +81,21 @@ void main() {
     test('cleans episode badge and formats chapter numbers', () {
       expect(cleanEpisodeBadge('EP 12'), '12');
       expect(cleanEpisodeBadge('ep. 08'), '08');
+      expect(cleanEpisodeBadge('Eps 1180'), '1180');
       expect(formatChapterNumber(156.0), '156');
       expect(formatChapterNumber(12.5), '12.5');
+    });
+
+    test('compacts long episode titles and download format labels', () {
+      expect(
+        compactEpisodeTitle('Kusuriya no Hitorigoto Season 3 Episode 10'),
+        'Episode 10',
+      );
+      expect(compactEpisodeTitle('Attack on Titan OVA 2'), 'OVA 2');
+      expect(compactEpisodeTitle('Special Recap'), 'Special Recap');
+      expect(compactDownloadFormatLabel('x265 [Mode Irit Kuota]'), 'x265');
+      expect(compactDownloadFormatLabel('MKV (Softsub)'), 'MKV');
+      expect(compactDownloadFormatLabel('MP4'), 'MP4');
     });
   });
 

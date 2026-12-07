@@ -487,19 +487,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     }
                     final a = _animeResults[index];
                     final hero = 'search-${_source.id}-${a.animeId}';
-                    final ep = cleanEpisodeBadge(a.episodes);
                     return MediaCard(
                       title: a.title,
                       posterUrl: a.poster,
-                      heroTag: a.isEpisodeLink ? null : hero,
-                      topLeftBadge: ep.isNotEmpty
-                          ? 'EP $ep'
-                          : (a.type != null && a.type!.isNotEmpty ? a.type : null),
+                      heroTag: (a.isEpisodeLink || a.isBatchLink) ? null : hero,
+                      topLeftBadge: a.topLeftBadgeLabel,
                       topRightScore: a.score,
                       metaLine: a.status?.isNotEmpty == true ? a.status : a.releasedOn,
                       onTap: () {
                         ref.read(recentSearchesProvider.notifier).add(_activeQuery);
-                        if (a.isEpisodeLink) {
+                        if (a.isBatchLink) {
+                          context.push(AppRoutes.animeBatch(_source, a.animeId));
+                        } else if (a.isEpisodeLink) {
                           context.push(
                             AppRoutes.animeWatch(_source, a.targetId, poster: a.poster),
                           );

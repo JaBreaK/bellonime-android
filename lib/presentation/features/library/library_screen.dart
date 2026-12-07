@@ -145,27 +145,42 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 32,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        _FilterPill(
-                          label: 'Semua',
-                          active: _sourceFilter == null,
-                          onTap: () => setState(() => _sourceFilter = null),
-                        ),
-                        const SizedBox(width: 7),
-                        for (final src in MediaSource.values) ...[
-                          _FilterPill(
-                            label: src.label,
-                            dotColor: src.accentColor,
-                            active: _sourceFilter == src,
-                            onTap: () => setState(
-                              () => _sourceFilter = _sourceFilter == src ? null : src,
-                            ),
-                          ),
-                          if (src != MediaSource.values.last) const SizedBox(width: 7),
+                    child: ShaderMask(
+                      shaderCallback: (bounds) => const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        stops: [0.0, 0.02, 0.93, 1.0],
+                        colors: [
+                          Colors.transparent,
+                          Colors.white,
+                          Colors.white,
+                          Colors.transparent,
                         ],
-                      ],
+                      ).createShader(bounds),
+                      blendMode: BlendMode.dstIn,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(right: 12),
+                        children: [
+                          _FilterPill(
+                            label: 'Semua',
+                            active: _sourceFilter == null,
+                            onTap: () => setState(() => _sourceFilter = null),
+                          ),
+                          const SizedBox(width: 6),
+                          for (final src in MediaSource.values) ...[
+                            _FilterPill(
+                              label: src.label,
+                              dotColor: src.accentColor,
+                              active: _sourceFilter == src,
+                              onTap: () => setState(
+                                () => _sourceFilter = _sourceFilter == src ? null : src,
+                              ),
+                            ),
+                            if (src != MediaSource.values.last) const SizedBox(width: 6),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -396,7 +411,7 @@ class _FilterPill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: active ? Colors.white : AppColors.surface,
           borderRadius: BorderRadius.circular(999),
@@ -409,17 +424,17 @@ class _FilterPill extends StatelessWidget {
           children: [
             if (dotColor != null) ...[
               Container(
-                width: 5.5,
-                height: 5.5,
+                width: 5,
+                height: 5,
                 decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
             ],
             Text(
               label,
               style: TextStyle(
                 color: active ? AppColors.bgDeep : AppColors.textMuted,
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: active ? FontWeight.w600 : FontWeight.w500,
               ),
             ),

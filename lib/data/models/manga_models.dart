@@ -26,6 +26,7 @@ class MangaItem {
     this.latestChapterId,
     this.userRate,
     this.format = 'Manga',
+    this.hasExplicitFormat = false,
     this.releaseYear,
     this.status,
   });
@@ -37,6 +38,7 @@ class MangaItem {
   final String? latestChapterId;
   final double? userRate;
   final String format;
+  final bool hasExplicitFormat;
   final String? releaseYear;
   final int? status;
 
@@ -53,11 +55,13 @@ class MangaItem {
     final cover = portrait.isNotEmpty ? portrait : fallback;
 
     var format = 'Manga';
+    var hasExplicitFormat = false;
     final tax = json['taxonomy'];
     if (tax is Map && tax['Format'] is List && (tax['Format'] as List).isNotEmpty) {
       final first = (tax['Format'] as List).first;
       if (first is Map && (first['name'] ?? '').toString().trim().isNotEmpty) {
         format = first['name'].toString().trim();
+        hasExplicitFormat = true;
       }
     }
 
@@ -82,6 +86,7 @@ class MangaItem {
       latestChapterId: json['latest_chapter_id']?.toString().trim(),
       userRate: rate,
       format: format,
+      hasExplicitFormat: hasExplicitFormat,
       releaseYear: yearStr,
       status: json['status'] is num ? (json['status'] as num).toInt() : null,
     );
@@ -232,6 +237,20 @@ class ChapterDetail {
 
   String get displayLabel =>
       chapterTitle.trim().isNotEmpty ? chapterTitle.trim() : 'Chapter $chapterNumber';
+
+  /// Subjudul HUD reader yang selalu menyertakan nomor chapter (`Ch. 1 · Judul`).
+  String get hudSubtitle {
+    final title = chapterTitle.trim();
+    final num = chapterNumber.trim();
+    if (num.isEmpty) return title.isNotEmpty ? title : 'Chapter';
+    if (title.isEmpty) return 'Chapter $num';
+    final low = title.toLowerCase();
+    final numLow = num.toLowerCase();
+    if (low == 'chapter $numLow' || low == 'ch $numLow' || low == 'ch. $numLow') {
+      return 'Chapter $num';
+    }
+    return 'Ch. $num · $title';
+  }
 
   factory ChapterDetail.fromJson(Map<String, dynamic> json) {
     final baseLow = (json['base_url_low'] ?? '').toString().trim();

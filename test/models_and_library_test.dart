@@ -21,8 +21,28 @@ void main() {
       expect(item.title, 'Solo Leveling S2');
       expect(item.poster, 'https://cdn.example.com/sl.jpg');
       expect(item.isEpisodeLink, isTrue);
+      expect(item.isBatchLink, isFalse);
+      expect(item.topLeftBadgeLabel, 'EP 12');
       expect(item.score, '★ 8.9');
       expect(item.rank, 1);
+
+      final batchItem = AnimeItem.fromJson({
+        'title': 'One Piece [BATCH] Part 2',
+        'animeId': 'one-piece-batch-part-2',
+        'poster': '',
+        'type': 'TV',
+      });
+      expect(batchItem.isBatchLink, isTrue);
+      expect(batchItem.isEpisodeLink, isFalse);
+      expect(batchItem.topLeftBadgeLabel, 'BATCH');
+
+      final epsTypeItem = AnimeItem.fromJson({
+        'title': 'One Piece Episode 1180',
+        'animeId': 'one-piece-episode-1180',
+        'poster': '',
+        'type': 'Eps 1180',
+      });
+      expect(epsTypeItem.topLeftBadgeLabel, 'EP 1180');
     });
 
     test('parses AnimeDetail subtitle deduplication and firstEpisode', () {
@@ -114,6 +134,14 @@ void main() {
       expect(manga.latestChapterNumber, '240');
       expect(manga.formattedRate, '9.4');
       expect(manga.format, 'Manhwa');
+      expect(manga.hasExplicitFormat, isTrue);
+
+      final heroManga = MangaItem.fromJson({
+        'manga_id': 'uuid-456',
+        'title': 'Hero Without Taxonomy',
+        'cover_portrait_url': 'https://cdn.shinigami.gg/h.webp',
+      });
+      expect(heroManga.hasExplicitFormat, isFalse);
     });
 
     test('builds ChapterDetail full CDN image URLs cleanly', () {
@@ -138,6 +166,16 @@ void main() {
       ]);
       expect(ch.prevChapterId, 'ch-9');
       expect(ch.nextChapterId, 'ch-11');
+      expect(ch.hudSubtitle, 'Chapter 10');
+
+      const titledCh = ChapterDetail(
+        chapterId: 'ch-1',
+        mangaId: 'm-1',
+        chapterNumber: '1',
+        chapterTitle: 'Hari Ini Aku Membunuh Atasanku',
+        imageUrls: [],
+      );
+      expect(titledCh.hudSubtitle, 'Ch. 1 · Hari Ini Aku Membunuh Atasanku');
     });
 
     test('parses cursor pagination meta', () {

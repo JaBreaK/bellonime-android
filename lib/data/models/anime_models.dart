@@ -39,12 +39,31 @@ class AnimeItem {
   final String? type;
   final int? rank;
 
+  bool get isBatchLink {
+    return RegExp(r'(?:^|-)batch(?:-|$)|\[batch\]', caseSensitive: false)
+        .hasMatch('$animeId $title');
+  }
+
   bool get isEpisodeLink {
+    if (isBatchLink) return false;
     if (episodeId != null && episodeId!.isNotEmpty) return true;
     return RegExp(r'-(?:episode|ova)-', caseSensitive: false).hasMatch(animeId);
   }
 
   String get targetId => (episodeId != null && episodeId!.isNotEmpty) ? episodeId! : animeId;
+
+  /// Label badge kiri atas poster yang seragam (`BATCH`, `EP 1180`, atau `TV`).
+  String? get topLeftBadgeLabel {
+    if (isBatchLink) return 'BATCH';
+    final ep = cleanEpisodeBadge(episodes);
+    if (ep.isNotEmpty) return 'EP $ep';
+    final rawType = type?.trim() ?? '';
+    if (rawType.isEmpty) return null;
+    if (RegExp(r'^eps?\.?\s*\d+', caseSensitive: false).hasMatch(rawType)) {
+      return 'EP ${cleanEpisodeBadge(rawType)}';
+    }
+    return rawType;
+  }
 
   factory AnimeItem.fromJson(Map<String, dynamic> json) {
     final rawScore = json['score'];

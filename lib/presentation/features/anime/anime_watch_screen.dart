@@ -783,6 +783,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                               for (final ep in related) ...[
                                 _RelatedEpisodeTile(
                                   episode: ep,
+                                  seriesTitle: detail.seriesTitle,
                                   isPlaying: ep.episodeId == widget.episodeId,
                                   accentColor: widget.source.accentColor,
                                   fallbackPoster: detail.poster.isNotEmpty
@@ -1148,6 +1149,7 @@ class _ActionTileButton extends StatelessWidget {
 class _RelatedEpisodeTile extends StatelessWidget {
   const _RelatedEpisodeTile({
     required this.episode,
+    required this.seriesTitle,
     required this.isPlaying,
     required this.accentColor,
     required this.fallbackPoster,
@@ -1155,6 +1157,7 @@ class _RelatedEpisodeTile extends StatelessWidget {
   });
 
   final RelatedEpisode episode;
+  final String seriesTitle;
   final bool isPlaying;
   final Color accentColor;
   final String fallbackPoster;
@@ -1162,6 +1165,11 @@ class _RelatedEpisodeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final shortLabel = compactEpisodeTitle(episode.title);
+    final showSubtitle = !isPlaying &&
+        seriesTitle.trim().isNotEmpty &&
+        seriesTitle.trim().toLowerCase() != shortLabel.toLowerCase();
+
     return Material(
       color: isPlaying ? AppColors.surfaceActive : AppColors.surface,
       borderRadius: BorderRadius.circular(12),
@@ -1180,6 +1188,7 @@ class _RelatedEpisodeTile extends StatelessWidget {
             children: [
               PosterImage(
                 url: episode.poster.isNotEmpty ? episode.poster : fallbackPoster,
+                fallbackUrl: fallbackPoster,
                 width: 68,
                 height: 46,
                 memCacheWidth: 200,
@@ -1191,13 +1200,13 @@ class _RelatedEpisodeTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      episode.title,
+                      shortLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: isPlaying ? Colors.white : AppColors.textSecondary,
+                        color: isPlaying ? Colors.white : AppColors.textPrimary,
                         fontSize: 13,
-                        fontWeight: isPlaying ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                         fontFeatures: kTabularFigures,
                       ),
                     ),
@@ -1223,6 +1232,17 @@ class _RelatedEpisodeTile extends StatelessWidget {
                             ),
                           ),
                         ],
+                      ),
+                    ] else if (showSubtitle) ...[
+                      const SizedBox(height: 2.5),
+                      Text(
+                        seriesTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textDim,
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ],
@@ -1291,9 +1311,9 @@ class _ServerBottomSheet extends StatelessWidget {
                 children: [
                   if (defaultId != null) ...[
                     _ServerTile(
-                      label: 'Auto (Default)',
+                      label: 'Default (Bawaan)',
                       active: selectedServerId == defaultId,
-                      onTap: () => onSelect(defaultId, 'Auto'),
+                      onTap: () => onSelect(defaultId, 'Default'),
                     ),
                     const SizedBox(height: 14),
                   ],
@@ -1301,7 +1321,9 @@ class _ServerBottomSheet extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 7, left: 2),
                       child: Text(
-                        normalizeQualityLabel(q.title),
+                        normalizeQualityLabel(q.title) == 'Auto'
+                            ? 'Kualitas Otomatis'
+                            : normalizeQualityLabel(q.title),
                         style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 11.5,
@@ -1437,9 +1459,12 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final maxH = MediaQuery.sizeOf(context).height * 0.68;
     final dl = widget.downloadData;
-    final qualities = dl.formats.isNotEmpty
-        ? dl.formats[_formatIndex.clamp(0, dl.formats.length - 1)].qualities
-        : dl.qualities;
+    final activeFormat = dl.formats.isNotEmpty
+        ? dl.formats[_formatIndex.clamp(0, dl.formats.length - 1)]
+        : null;
+    final qualities = activeFormat?.qualities ?? dl.qualities;
+    final activeCompactLabel =
+        activeFormat != null ? compactDownloadFormatLabel(activeFormat.title) : '';
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
@@ -1469,10 +1494,25 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
                 activeId: '$_formatIndex',
                 items: [
                   for (var i = 0; i < dl.formats.length; i++)
-                    SegmentedTabItem(id: '$i', label: dl.formats[i].title),
+                    SegmentedTabItem(
+                      id: '$i',
+                      label: compactDownloadFormatLabel(dl.formats[i].title),
+                    ),
                 ],
                 onChanged: (id) => setState(() => _formatIndex = int.tryParse(id) ?? 0),
               ),
+              if (activeFormat != null && activeFormat.title.trim() != activeCompactLabel)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, left: 2),
+                  child: Text(
+                    activeFormat.title,
+                    style: const TextStyle(
+                      color: AppColors.textDim,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 12),
             ],
             Flexible(

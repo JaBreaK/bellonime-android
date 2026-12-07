@@ -505,7 +505,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   title: m.title,
                                   posterUrl: m.coverUrl,
                                   heroTag: hero,
-                                  topLeftBadge: m.format,
+                                  topLeftBadge:
+                                      m.hasExplicitFormat ? m.format : '#${index + 1}',
                                   topRightScore: m.formattedRate,
                                   metaLine: m.latestChapterNumber != null
                                       ? 'Ch. ${m.latestChapterNumber}'
@@ -685,14 +686,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       }
                       final a = feed.animeItems[index];
                       final hero = 'grid-${source.id}-$feedKey-${a.animeId}';
-                      final ep = cleanEpisodeBadge(a.episodes);
                       return MediaCard(
                         title: a.title,
                         posterUrl: a.poster,
-                        heroTag: a.isEpisodeLink ? null : hero,
-                        topLeftBadge: ep.isNotEmpty
-                            ? 'EP $ep'
-                            : (a.type != null && a.type!.isNotEmpty ? a.type : null),
+                        heroTag: (a.isEpisodeLink || a.isBatchLink) ? null : hero,
+                        topLeftBadge: a.topLeftBadgeLabel,
                         topRightScore: a.score,
                         metaLine: a.releasedOn?.isNotEmpty == true
                             ? a.releasedOn
@@ -766,7 +764,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _openAnimeItem(MediaSource source, AnimeItem item, String heroTag) {
-    if (item.isEpisodeLink) {
+    if (item.isBatchLink) {
+      context.push(AppRoutes.animeBatch(source, item.animeId));
+    } else if (item.isEpisodeLink) {
       context.push(
         AppRoutes.animeWatch(source, item.targetId, poster: item.poster),
       );

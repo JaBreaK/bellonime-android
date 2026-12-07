@@ -250,7 +250,7 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                               for (var i = 0; i < dl.formats.length; i++)
                                 SegmentedTabItem(
                                   id: '$i',
-                                  label: dl.formats[i].title,
+                                  label: compactDownloadFormatLabel(dl.formats[i].title),
                                 ),
                             ],
                             onChanged: (id) {

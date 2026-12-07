@@ -436,7 +436,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                 panEnabled: _isZoomed,
                 child: ListView.builder(
                   controller: _webtoonScroll,
-                  padding: EdgeInsets.only(top: topInset + 4, bottom: bottomInset + 24),
+                  padding: EdgeInsets.only(top: topInset + 64, bottom: bottomInset + 24),
                   cacheExtent: 1400,
                   itemCount: totalPages + 1,
                   itemBuilder: (context, index) {
@@ -604,7 +604,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                 ),
                                 if (chapter != null)
                                   Text(
-                                    chapter.displayLabel,
+                                    chapter.hudSubtitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
