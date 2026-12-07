@@ -111,7 +111,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
       return;
     }
 
-    var initialUrl = detail.defaultStreamingUrl;
+    final initialUrl = detail.defaultStreamingUrl;
     var initialId = initialUrl.isNotEmpty ? 'direct:$initialUrl' : '';
     var initialLabel = 'Auto';
 
