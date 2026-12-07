@@ -7,13 +7,11 @@ class SegmentedTabItem {
   const SegmentedTabItem({
     required this.id,
     required this.label,
-    this.dotColor,
     this.count,
   });
 
   final String id;
   final String label;
-  final Color? dotColor;
   final int? count;
 }
 
@@ -111,36 +109,17 @@ class _TabButton extends StatelessWidget {
               ? Border.all(color: Colors.white.withValues(alpha: 0.1), width: 0.8)
               : null,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (active && item.dotColor != null) ...[
-              Container(
-                width: 5,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: item.dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 5),
-            ],
-            Flexible(
-              child: Text(
-                item.count != null ? '${item.label} (${item.count})' : item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: active ? AppColors.textPrimary : AppColors.textMuted,
-                  fontSize: 12.5,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: -0.1,
-                  fontFeatures: kTabularFigures,
-                ),
-              ),
-            ),
-          ],
+        child: Text(
+          item.count != null ? '${item.label} (${item.count})' : item.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: active ? AppColors.textPrimary : AppColors.textMuted,
+            fontSize: 12.5,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            letterSpacing: -0.1,
+            fontFeatures: kTabularFigures,
+          ),
         ),
       ),
     );

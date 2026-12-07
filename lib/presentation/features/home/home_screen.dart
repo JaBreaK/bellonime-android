@@ -446,45 +446,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      GestureDetector(
-                        onTap: () => showSourcePickerSheet(context, ref),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: AppColors.borderSubtle),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 220),
-                                width: 6.5,
-                                height: 6.5,
-                                decoration: BoxDecoration(
-                                  color: source.accentColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 7),
-                              Text(
-                                source.label,
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.15,
-                                ),
-                              ),
-                              const SizedBox(width: 3),
-                              const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 16,
-                                color: AppColors.textMuted,
-                              ),
-                            ],
-                          ),
+                      Text(
+                        source.label,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.35,
                         ),
                       ),
                       const Spacer(),
@@ -630,7 +598,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         (t) => SegmentedTabItem(
                           id: t.id,
                           label: t.label,
-                          dotColor: t.dotColor,
                         ),
                       )
                       .toList(),
@@ -923,15 +890,6 @@ class _MiniResumeBanner extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                width: 5,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: item.source.accentColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
                               Text(
                                 item.source.isManga ? 'Lanjut baca' : 'Lanjut nonton',
                                 style: const TextStyle(

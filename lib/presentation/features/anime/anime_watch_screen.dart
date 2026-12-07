@@ -746,15 +746,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                             size: 17,
                                             color: AppColors.textMuted,
                                           ),
-                                          Container(
-                                            width: 6,
-                                            height: 6,
-                                            decoration: BoxDecoration(
-                                              color: widget.source.accentColor,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
+                                          const SizedBox(width: 2),
                                           Flexible(
                                             child: Text(
                                               detail.seriesTitle,
@@ -810,17 +802,14 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                               ),
                                             )
                                           else
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                color: hasQualities
-                                                    ? widget.source.accentColor
-                                                    : AppColors.textDim,
-                                                shape: BoxShape.circle,
-                                              ),
+                                            Icon(
+                                              Icons.high_quality_outlined,
+                                              size: 15.5,
+                                              color: hasQualities
+                                                  ? AppColors.textSecondary
+                                                  : AppColors.textDim,
                                             ),
-                                          const SizedBox(width: 7),
+                                          const SizedBox(width: 6),
                                           Flexible(
                                             child: Text(
                                               _resolvingServer

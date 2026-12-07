@@ -118,9 +118,37 @@ void main() {
       expect(q720.candidates.first.serverId, 's-hd720');
       expect(q720.candidates.last.serverId, 's-m720');
 
-      // Preferensi user dipilih otomatis bila tersedia, fallback ke Auto jika tidak
+      // Preferensi 1080p: pilih 1080p di Samehadaku, otomatis turun ke 720p di Otakudesu
+      expect(pickInitialQuality(options, '1080p')?.id, '1080p');
       expect(pickInitialQuality(options, '720p')?.id, '720p');
-      expect(pickInitialQuality(options, '360p')?.id, 'auto');
+      expect(pickInitialQuality(options, '360p')?.id, '480p');
+      expect(pickInitialQuality(options, 'auto')?.id, 'auto');
+
+      const otakudesuEp = EpisodeDetail(
+        title: 'Doumo Suki Episode 10',
+        animeId: 'doumo-suki',
+        defaultStreamingUrl: 'https://desustream.net/dstream/odstream/?id=abc',
+        qualities: [
+          QualityServer(
+            title: '720p',
+            serverList: [ServerItem(title: 'ondesuhd', serverId: 'od-720')],
+          ),
+          QualityServer(
+            title: '480p',
+            serverList: [ServerItem(title: 'odcdn', serverId: 'od-480')],
+          ),
+        ],
+      );
+      final odOptions = buildQualityOptions(otakudesuEp);
+      expect(pickInitialQuality(odOptions, '1080p')?.id, '720p');
+
+      const autoOnlyEp = EpisodeDetail(
+        title: 'Classic Ep 1',
+        animeId: 'classic',
+        defaultStreamingUrl: 'https://www.blogger.com/video.g?token=xyz',
+      );
+      final autoOnlyOpts = buildQualityOptions(autoOnlyEp);
+      expect(pickInitialQuality(autoOnlyOpts, '1080p')?.id, 'auto');
     });
   });
 

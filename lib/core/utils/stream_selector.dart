@@ -164,11 +164,11 @@ int _qualitySortRank(String id) => switch (id) {
     };
 
 /// Rank preferensi resolusi saat memilih kandidat otomatis di mode `Auto`:
-/// 720p/Auto diutamakan (lancar & tajam di HP), lalu 1080p, 480p, 360p.
+/// Auto/1080p/720p diutamakan agar tajam & tetap memilih host tercepat lebih dulu.
 int _autoQualityPreference(String id) => switch (id) {
       'auto' => 0,
-      '720p' => 1,
-      '1080p' => 2,
+      '1080p' => 1,
+      '720p' => 2,
       '480p' => 3,
       '360p' => 4,
       '4k' => 5,
@@ -274,15 +274,38 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
   return options;
 }
 
-/// Pilih opsi kualitas awal sesuai preferensi user (`auto`, `720p`, dst) dengan fallback ke `Auto`.
+/// Pilih opsi kualitas awal sesuai preferensi user (`auto`, `1080p`, `720p`, `480p`, `360p`).
+/// Jika resolusi target tidak tersedia (mis. `1080p` di Otakudesu), otomatis turun ke resolusi
+/// tertinggi di bawahnya (`720p` -> `480p` -> `360p`), baru terakhir fallback ke `Auto`.
 QualityOption? pickInitialQuality(
   List<QualityOption> options,
   String preferredQualityId,
 ) {
   if (options.isEmpty) return null;
   final target = preferredQualityId.trim().toLowerCase();
-  for (final opt in options) {
-    if (opt.id == target) return opt;
+  if (target.isEmpty || target == 'auto') {
+    return options.first;
+  }
+
+  const ladder = ['4k', '1080p', '720p', '480p', '360p'];
+  final startIdx = ladder.indexOf(target);
+  if (startIdx >= 0) {
+    for (var i = startIdx; i < ladder.length; i++) {
+      final id = ladder[i];
+      for (final opt in options) {
+        if (opt.id == id) return opt;
+      }
+    }
+    for (var i = startIdx - 1; i >= 0; i--) {
+      final id = ladder[i];
+      for (final opt in options) {
+        if (opt.id == id) return opt;
+      }
+    }
+  } else {
+    for (final opt in options) {
+      if (opt.id == target) return opt;
+    }
   }
   return options.first;
 }

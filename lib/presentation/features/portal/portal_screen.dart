@@ -342,15 +342,12 @@ class _ResumePill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: item.source.accentColor,
-                    shape: BoxShape.circle,
-                  ),
+                const Icon(
+                  Icons.history_rounded,
+                  size: 14,
+                  color: AppColors.textMuted,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 7),
                 Flexible(
                   child: Text(
                     'Lanjut: $title$sub',
@@ -442,15 +439,6 @@ class _PortalSourceCardState extends State<_PortalSourceCard> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: source.accentColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
                           Text(
                             source.label,
                             style: const TextStyle(

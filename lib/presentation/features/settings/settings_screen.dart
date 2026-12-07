@@ -169,7 +169,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SheetOptionTile(
                   title: src.label,
                   subtitle: src.description,
-                  dotColor: src.accentColor,
+                  icon: src.icon,
                   selected: current == src,
                   onTap: () {
                     AppHaptics.selection();
@@ -651,6 +651,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  String _normalizePreferredQuality(String raw) {
+    final q = raw.trim().toLowerCase();
+    return switch (q) {
+      'auto' => 'auto',
+      '4k' || '1080p' => '1080p',
+      '720p' => '720p',
+      '480p' || '360p' => '480p',
+      _ => '1080p',
+    };
+  }
+
+  String _qualitySubtitle(String normalized) => switch (normalized) {
+        '1080p' => 'Samehadaku 1080p · Otakudesu otomatis 720p',
+        '720p' => 'Resolusi 720p · seimbang tajam & lancar',
+        '480p' => 'Resolusi 480p · hemat kuota & cepat dimuat',
+        _ => 'Pilih jalur server tercepat secara otomatis',
+      };
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
@@ -661,6 +679,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final recentCount = ref.watch(recentSearchesProvider).length;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final totalCache = _coverCacheBytes + _readerCacheBytes;
+    final selectedQuality = _normalizePreferredQuality(settings.preferredQuality);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -705,7 +724,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _SettingRow(
                           icon: Icons.home_work_outlined,
                           title: 'Halaman Awal',
-                          subtitle: 'Layar saat membuka aplikasi',
+                          subtitle: 'Layar pertama saat dibuka',
                           trailing: _InlineChoicePills<StartPage>(
                             value: settings.startPage,
                             options: const [
@@ -723,32 +742,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           title: 'Sumber Default',
                           subtitle: settings.defaultSource?.label ?? 'Terakhir dibuka',
                           onTap: () => _openDefaultSourcePicker(settings.defaultSource),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (settings.defaultSource != null) ...[
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: settings.defaultSource!.accentColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                size: 19,
-                                color: AppColors.textDim,
-                              ),
-                            ],
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 19,
+                            color: AppColors.textDim,
                           ),
                         ),
                         _SettingRow(
                           icon: Icons.grid_view_rounded,
                           title: 'Kolom Grid Poster',
-                          subtitle: 'Kepadatan katalog & bookmark',
+                          subtitle: 'Jumlah kolom katalog',
                           trailing: _InlineChoicePills<GridDensity>(
                             value: settings.gridDensity,
                             options: const [
@@ -775,7 +778,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _SettingSwitchRow(
                           icon: Icons.vibration_rounded,
                           title: 'Efek Getar (Haptic)',
-                          subtitle: 'Umpan balik halus saat mengetuk tab',
+                          subtitle: 'Umpan balik halus saat mengetuk',
                           value: settings.hapticsEnabled,
                           onChanged: (v) async {
                             await notifier.setHapticsEnabled(v);
@@ -786,34 +789,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
                     const _SectionHeader(label: 'Player & Reader'),
                     _SettingsGroup(
                       children: [
-                        _SettingRow(
+                        _SettingSegmentedRow<String>(
                           icon: Icons.high_quality_outlined,
                           title: 'Kualitas Video Default',
-                          subtitle: 'Server dipilih otomatis sesuai kualitas',
-                          trailing: _InlineChoicePills<String>(
-                            value: settings.preferredQuality == '720p' ||
-                                    settings.preferredQuality == '480p'
-                                ? settings.preferredQuality
-                                : 'auto',
-                            options: const [
-                              (value: 'auto', label: 'Auto'),
-                              (value: '720p', label: '720p'),
-                              (value: '480p', label: '480p'),
-                            ],
-                            onChanged: (v) {
-                              AppHaptics.selection();
-                              notifier.setPreferredQuality(v);
-                            },
-                          ),
+                          subtitle: _qualitySubtitle(selectedQuality),
+                          value: selectedQuality,
+                          options: const [
+                            (value: 'auto', label: 'Auto'),
+                            (value: '1080p', label: '1080p'),
+                            (value: '720p', label: '720p'),
+                            (value: '480p', label: '480p'),
+                          ],
+                          onChanged: (v) {
+                            AppHaptics.selection();
+                            notifier.setPreferredQuality(v);
+                          },
                         ),
                         _SettingRow(
                           icon: Icons.auto_stories_outlined,
                           title: 'Mode Reader Default',
-                          subtitle: 'Tampilan baca komik Belloreaper',
+                          subtitle: 'Gaya baca komik',
                           trailing: _InlineChoicePills<ReaderMode>(
                             value: readerMode,
                             options: const [
@@ -838,8 +837,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         _SettingSwitchRow(
                           icon: Icons.shield_outlined,
-                          title: 'Blokir Popup & Iklan Embed',
-                          subtitle: 'Matikan jika server butuh redirect khusus',
+                          title: 'Blokir Popup & Iklan',
+                          subtitle: 'Cegah redirect iklan di pemutar video',
                           value: settings.adBlockEnabled,
                           onChanged: (v) {
                             AppHaptics.selection();
@@ -850,7 +849,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
                     const _SectionHeader(label: 'Penyimpanan & Backup'),
                     _SettingsGroup(
                       children: [
@@ -968,7 +967,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 22),
                     const _SectionHeader(label: 'Koneksi & Tentang'),
                     _SettingsGroup(
                       children: [
@@ -1005,17 +1004,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           ? Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Container(
-                                                  width: 5.5,
-                                                  height: 5.5,
-                                                  decoration: BoxDecoration(
-                                                    color: _pingResult!.ok
-                                                        ? AppColors.emerald
-                                                        : AppColors.danger,
-                                                    shape: BoxShape.circle,
-                                                  ),
+                                                Icon(
+                                                  _pingResult!.ok
+                                                      ? Icons.check_rounded
+                                                      : Icons.close_rounded,
+                                                  size: 12,
+                                                  color: _pingResult!.ok
+                                                      ? AppColors.emerald
+                                                      : AppColors.danger,
                                                 ),
-                                                const SizedBox(width: 5),
+                                                const SizedBox(width: 4),
                                                 Text(
                                                   _pingResult!.ok
                                                       ? '${_pingResult!.latencyMs} ms'
@@ -1092,14 +1090,14 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      padding: const EdgeInsets.only(left: 6, bottom: 9),
       child: Text(
-        label,
-        style: const TextStyle(
-          color: AppColors.textMuted,
-          fontSize: 12,
+        label.toUpperCase(),
+        style: TextStyle(
+          color: AppColors.textMuted.withValues(alpha: 0.85),
+          fontSize: 11,
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.1,
+          letterSpacing: 0.75,
         ),
       ),
     );
@@ -1116,11 +1114,35 @@ class _SettingsGroup extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: children),
+    );
+  }
+}
+
+class _SettingIconBadge extends StatelessWidget {
+  const _SettingIconBadge({
+    required this.icon,
+    this.color,
+  });
+
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+      ),
+      child: Icon(icon, size: 16.5, color: color ?? AppColors.textSecondary),
     );
   }
 }
@@ -1147,7 +1169,7 @@ class _SettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
         border: isLast
             ? null
@@ -1157,7 +1179,7 @@ class _SettingRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, size: 19, color: titleColor ?? AppColors.textMuted),
+          _SettingIconBadge(icon: icon, color: titleColor),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1165,21 +1187,27 @@ class _SettingRow extends StatelessWidget {
               children: [
                 Text(
                   title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: titleColor ?? AppColors.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.15,
+                    height: 1.25,
                   ),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 2.5),
                   Text(
                     subtitle!,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: AppColors.textDim,
-                      fontSize: 11.5,
+                      color: Color(0xFF91919B),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      height: 1.35,
                       fontFeatures: kTabularFigures,
                     ),
                   ),
@@ -1199,6 +1227,123 @@ class _SettingRow extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(onTap: onTap, child: child),
+    );
+  }
+}
+
+class _SettingSegmentedRow<T> extends StatelessWidget {
+  const _SettingSegmentedRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final T value;
+  final List<({T value, String label})> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _SettingIconBadge(icon: icon),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.15,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 2.5),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF91919B),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        height: 1.35,
+                        fontFeatures: kTabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.bgDeep,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.borderSubtle),
+            ),
+            child: Row(
+              children: [
+                for (final opt in options)
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () {
+                        if (opt.value != value) onChanged(opt.value);
+                      },
+                      behavior: HitTestBehavior.opaque,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        decoration: BoxDecoration(
+                          color: opt.value == value ? Colors.white : Colors.transparent,
+                          borderRadius: BorderRadius.circular(7.5),
+                        ),
+                        child: Text(
+                          opt.label,
+                          style: TextStyle(
+                            color: opt.value == value
+                                ? AppColors.bgDeep
+                                : AppColors.textMuted,
+                            fontSize: 12,
+                            fontWeight: opt.value == value
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            fontFeatures: kTabularFigures,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1228,27 +1373,31 @@ class _SettingSwitchRow extends StatelessWidget {
       subtitle: subtitle,
       isLast: isLast,
       onTap: () => onChanged(!value),
-      trailing: SizedBox(
-        height: 28,
-        child: Switch(
-          value: value,
-          onChanged: onChanged,
-          thumbColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? AppColors.bgDeep
-                : AppColors.textMuted,
+      trailing: Transform.scale(
+        scale: 0.84,
+        alignment: Alignment.centerRight,
+        child: SizedBox(
+          height: 28,
+          child: Switch(
+            value: value,
+            onChanged: onChanged,
+            thumbColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? AppColors.bgDeep
+                  : AppColors.textMuted,
+            ),
+            trackColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : AppColors.surfaceActive,
+            ),
+            trackOutlineColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : AppColors.borderSubtle,
+            ),
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          trackColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? Colors.white
-                : AppColors.surfaceActive,
-          ),
-          trackOutlineColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.selected)
-                ? Colors.white
-                : AppColors.borderSubtle,
-          ),
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
       ),
     );
@@ -1285,7 +1434,7 @@ class _InlineChoicePills<T> extends StatelessWidget {
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 140),
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 5),
                 decoration: BoxDecoration(
                   color: opt.value == value ? Colors.white : Colors.transparent,
                   borderRadius: BorderRadius.circular(6.5),
@@ -1294,7 +1443,7 @@ class _InlineChoicePills<T> extends StatelessWidget {
                   opt.label,
                   style: TextStyle(
                     color: opt.value == value ? AppColors.bgDeep : AppColors.textMuted,
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: opt.value == value ? FontWeight.w600 : FontWeight.w500,
                     fontFeatures: kTabularFigures,
                   ),
@@ -1313,14 +1462,14 @@ class _SheetOptionTile extends StatelessWidget {
     required this.subtitle,
     required this.selected,
     required this.onTap,
-    this.dotColor,
+    this.icon,
   });
 
   final String title;
   final String subtitle;
   final bool selected;
   final VoidCallback onTap;
-  final Color? dotColor;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1340,13 +1489,9 @@ class _SheetOptionTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              if (dotColor != null) ...[
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 10),
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: AppColors.textSecondary),
+                const SizedBox(width: 11),
               ],
               Expanded(
                 child: Column(
@@ -1356,16 +1501,21 @@ class _SheetOptionTile extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         color: AppColors.textPrimary,
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
+                        letterSpacing: -0.15,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.textDim, fontSize: 11.5),
+                      style: const TextStyle(
+                        color: Color(0xFF91919B),
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
                     ),
                   ],
                 ),

@@ -60,7 +60,7 @@ class AppSettings {
     this.ambientGlowEnabled = true,
     this.wakelockEnabled = true,
     this.adBlockEnabled = true,
-    this.preferredQuality = 'auto',
+    this.preferredQuality = '1080p',
     this.customApiBaseUrl = '',
   });
 
@@ -136,7 +136,7 @@ class AppSettings {
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
-    final prefQ = (json['preferredQuality'] ?? 'auto').toString().trim().toLowerCase();
+    final prefQ = (json['preferredQuality'] ?? '1080p').toString().trim().toLowerCase();
     return AppSettings(
       startPage: StartPage.fromId(json['startPage']?.toString()),
       defaultSource: MediaSource.fromId(json['defaultSource']?.toString()),
@@ -153,7 +153,7 @@ class AppSettings {
       adBlockEnabled: json['adBlockEnabled'] is bool
           ? json['adBlockEnabled'] as bool
           : true,
-      preferredQuality: prefQ.isNotEmpty ? prefQ : 'auto',
+      preferredQuality: prefQ.isNotEmpty ? prefQ : '1080p',
       customApiBaseUrl: (json['customApiBaseUrl'] ?? '').toString().trim(),
     );
   }

@@ -199,7 +199,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           for (final src in MediaSource.values) ...[
                             _FilterPill(
                               label: src.label,
-                              dotColor: src.accentColor,
                               active: _sourceFilter == src,
                               onTap: () => setState(
                                 () => _sourceFilter = _sourceFilter == src ? null : src,
@@ -423,13 +422,11 @@ class _FilterPill extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
-    this.dotColor,
   });
 
   final String label;
   final bool active;
   final VoidCallback onTap;
-  final Color? dotColor;
 
   @override
   Widget build(BuildContext context) {
@@ -441,7 +438,7 @@ class _FilterPill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 11),
         decoration: BoxDecoration(
           color: active ? Colors.white : AppColors.surface,
           borderRadius: BorderRadius.circular(999),
@@ -449,26 +446,13 @@ class _FilterPill extends StatelessWidget {
             color: active ? Colors.white : AppColors.borderSubtle,
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (dotColor != null) ...[
-              Container(
-                width: 5,
-                height: 5,
-                decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                color: active ? AppColors.bgDeep : AppColors.textMuted,
-                fontSize: 11.5,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ],
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? AppColors.bgDeep : AppColors.textMuted,
+            fontSize: 11.5,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+          ),
         ),
       ),
     );
@@ -563,15 +547,6 @@ class _HistoryCard extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                width: 5.5,
-                                height: 5.5,
-                                decoration: BoxDecoration(
-                                  color: item.source.accentColor,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
                               Text(
                                 item.source.label,
                                 style: const TextStyle(

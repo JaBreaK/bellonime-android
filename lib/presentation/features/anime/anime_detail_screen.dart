@@ -804,17 +804,6 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    if (isLastWatched) ...[
-                                      Container(
-                                        width: 6,
-                                        height: 6,
-                                        decoration: BoxDecoration(
-                                          color: widget.source.accentColor,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                    ],
                                     Expanded(
                                       child: Text(
                                         _compactEpisodeLabel(ep.title),

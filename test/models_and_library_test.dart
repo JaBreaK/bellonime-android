@@ -345,6 +345,7 @@ void main() {
 
     test('persists AppSettings and normalizes custom API base URL', () async {
       expect(repo.loadSettings().startPage, StartPage.portal);
+      expect(repo.loadSettings().preferredQuality, '1080p');
       expect(AppSettings.normalizeBaseUrl('https://my-api.example.com///'), 'https://my-api.example.com');
       expect(AppSettings.normalizeBaseUrl('ftp://bad.host'), '');
       expect(GridDensity.two.resolveColumns(390), 2);

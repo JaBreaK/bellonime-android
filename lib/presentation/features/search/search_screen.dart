@@ -568,7 +568,7 @@ class _SourceChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: active ? Colors.white : AppColors.surface,
           borderRadius: BorderRadius.circular(999),
@@ -576,27 +576,13 @@ class _SourceChip extends StatelessWidget {
             color: active ? Colors.white : AppColors.borderSubtle,
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 5.5,
-              height: 5.5,
-              decoration: BoxDecoration(
-                color: source.accentColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              source.label,
-              style: TextStyle(
-                color: active ? AppColors.bgDeep : AppColors.textMuted,
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          ],
+        child: Text(
+          source.label,
+          style: TextStyle(
+            color: active ? AppColors.bgDeep : AppColors.textMuted,
+            fontSize: 12,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+          ),
         ),
       ),
     );

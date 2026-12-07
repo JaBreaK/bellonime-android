@@ -867,17 +867,6 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                   children: [
                                     Row(
                                       children: [
-                                        if (isCurrent) ...[
-                                          Container(
-                                            width: 6,
-                                            height: 6,
-                                            decoration: BoxDecoration(
-                                              color: MediaSource.belloreaper.accentColor,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                        ],
                                         Expanded(
                                           child: Text(
                                             'Ch. ${ch.chapterNumber}',
