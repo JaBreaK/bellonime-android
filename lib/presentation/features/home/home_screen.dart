@@ -877,10 +877,17 @@ class _MiniResumeBanner extends StatelessWidget {
         item.totalPages != null &&
         item.totalPages! > 0;
     final curPage = hasPage ? (item.lastPageIndex! + 1).clamp(1, item.totalPages!) : 0;
-    final ratio = hasPage ? (curPage / item.totalPages!).clamp(0.0, 1.0) : 0.0;
+    final hasVideoPos = item.hasResumableVideoProgress;
+    final videoRatio = item.videoProgressRatio;
+    final showProgressBar = hasPage || (videoRatio != null && videoRatio > 0);
+    final barValue = hasPage
+        ? (curPage / item.totalPages!).clamp(0.0, 1.0)
+        : (videoRatio ?? 0.0);
     final meta = hasPage
         ? '${item.entryTitle} · Hal. $curPage/${item.totalPages}'
-        : item.entryTitle;
+        : (hasVideoPos
+            ? '${item.entryTitle} · ${formatDurationTimestamp(item.lastPositionSeconds!)}'
+            : item.entryTitle);
 
     return Material(
       color: AppColors.surface,
@@ -982,12 +989,12 @@ class _MiniResumeBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              if (hasPage)
+              if (showProgressBar)
                 SizedBox(
                   height: 2,
                   width: double.infinity,
                   child: LinearProgressIndicator(
-                    value: ratio,
+                    value: barValue,
                     backgroundColor: Colors.white.withValues(alpha: 0.06),
                     valueColor: AlwaysStoppedAnimation<Color>(
                       item.source.accentColor.withValues(alpha: 0.85),

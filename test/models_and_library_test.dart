@@ -272,6 +272,55 @@ void main() {
       expect(progressed.first.lastPageIndex, 20);
     });
 
+    test('persists anime video playback timestamp & preserves on reopen', () async {
+      await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ep-10',
+          entryTitle: 'Episode 10',
+          seriesId: 'kusuriya-s3',
+          seriesTitle: 'Kusuriya S3',
+          poster: 'https://img/k.jpg',
+          source: MediaSource.samehadaku,
+          watchedAt: 1000,
+        ),
+      );
+
+      final saved = await repo.updateAnimePlaybackProgress(
+        source: MediaSource.samehadaku,
+        episodeId: 'ep-10',
+        positionSeconds: 754,
+        durationSeconds: 1440,
+      );
+      expect(saved.first.lastPositionSeconds, 754);
+      expect(saved.first.totalDurationSeconds, 1440);
+      expect(saved.first.hasResumableVideoProgress, isTrue);
+      expect(saved.first.isVideoCompleted, isFalse);
+
+      // Saat episode dibuka ulang (upsert tanpa position), detik tetap terjaga
+      final reopened = await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ep-10',
+          entryTitle: 'Episode 10',
+          seriesId: 'kusuriya-s3',
+          seriesTitle: 'Kusuriya S3',
+          poster: 'https://img/k.jpg',
+          source: MediaSource.samehadaku,
+          watchedAt: 2000,
+        ),
+      );
+      expect(reopened.first.lastPositionSeconds, 754);
+
+      // Saat >= 93% ditonton, ditandai selesai
+      final finished = await repo.updateAnimePlaybackProgress(
+        source: MediaSource.samehadaku,
+        episodeId: 'ep-10',
+        positionSeconds: 1380,
+        durationSeconds: 1440,
+      );
+      expect(finished.first.isVideoCompleted, isTrue);
+      expect(finished.first.hasResumableVideoProgress, isFalse);
+    });
+
     test('stores recent searches deduplicated and capped at 6 items', () async {
       for (var i = 1; i <= 8; i++) {
         await repo.saveRecentSearch('query $i');

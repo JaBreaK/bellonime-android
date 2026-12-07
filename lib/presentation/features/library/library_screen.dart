@@ -497,9 +497,34 @@ class _HistoryCard extends StatelessWidget {
     final currentPage = hasPageProgress
         ? (item.lastPageIndex! + 1).clamp(1, item.totalPages!)
         : 0;
-    final progressRatio =
-        hasPageProgress ? (currentPage / item.totalPages!).clamp(0.0, 1.0) : 0.0;
-    final pageChip = hasPageProgress ? 'Hal. $currentPage/${item.totalPages}' : null;
+    final hasVideoPos = item.hasResumableVideoProgress;
+    final isVideoDone = item.isVideoCompleted;
+    final videoRatio = item.videoProgressRatio;
+    final showProgressBar =
+        hasPageProgress || (videoRatio != null && videoRatio > 0);
+    final progressRatio = hasPageProgress
+        ? (currentPage / item.totalPages!).clamp(0.0, 1.0)
+        : (videoRatio ?? 0.0);
+
+    final String? progressChip;
+    final Color progressChipColor;
+    if (hasPageProgress) {
+      progressChip = 'Hal. $currentPage/${item.totalPages}';
+      progressChipColor = item.source.accentColor;
+    } else if (isVideoDone) {
+      progressChip = 'Selesai';
+      progressChipColor = AppColors.emerald;
+    } else if (hasVideoPos) {
+      final posStr = formatDurationTimestamp(item.lastPositionSeconds!);
+      final dur = item.totalDurationSeconds;
+      progressChip = (dur != null && dur > 0)
+          ? '$posStr / ${formatDurationTimestamp(dur)}'
+          : posStr;
+      progressChipColor = item.source.accentColor;
+    } else {
+      progressChip = null;
+      progressChipColor = item.source.accentColor;
+    }
 
     return Material(
       color: AppColors.surface,
@@ -607,21 +632,20 @@ class _HistoryCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              if (pageChip != null)
+                              if (progressChip != null)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 6.5,
                                     vertical: 2.5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color:
-                                        item.source.accentColor.withValues(alpha: 0.14),
+                                    color: progressChipColor.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    pageChip,
+                                    progressChip,
                                     style: TextStyle(
-                                      color: item.source.accentColor,
+                                      color: progressChipColor,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w600,
                                       fontFeatures: kTabularFigures,
@@ -644,7 +668,7 @@ class _HistoryCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (hasPageProgress)
+              if (showProgressBar)
                 SizedBox(
                   height: 2.2,
                   width: double.infinity,
@@ -652,7 +676,7 @@ class _HistoryCard extends StatelessWidget {
                     value: progressRatio,
                     backgroundColor: Colors.white.withValues(alpha: 0.06),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      item.source.accentColor.withValues(alpha: 0.85),
+                      progressChipColor.withValues(alpha: 0.85),
                     ),
                   ),
                 ),

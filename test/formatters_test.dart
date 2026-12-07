@@ -163,5 +163,12 @@ void main() {
       expect(formatBytes(15 * 1024 * 1024), '15.0 MB');
       expect(formatBytes(2 * 1024 * 1024 * 1024), '2.00 GB');
     });
+
+    test('formats video duration seconds into mm:ss and h:mm:ss', () {
+      expect(formatDurationTimestamp(0), '0:00');
+      expect(formatDurationTimestamp(65), '1:05');
+      expect(formatDurationTimestamp(754), '12:34');
+      expect(formatDurationTimestamp(3665), '1:01:05');
+    });
   });
 }

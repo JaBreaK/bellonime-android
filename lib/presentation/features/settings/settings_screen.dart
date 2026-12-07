@@ -791,6 +791,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     _SettingsGroup(
                       children: [
                         _SettingRow(
+                          icon: Icons.high_quality_outlined,
+                          title: 'Kualitas Video Default',
+                          subtitle: 'Server dipilih otomatis sesuai kualitas',
+                          trailing: _InlineChoicePills<String>(
+                            value: settings.preferredQuality == '720p' ||
+                                    settings.preferredQuality == '480p'
+                                ? settings.preferredQuality
+                                : 'auto',
+                            options: const [
+                              (value: 'auto', label: 'Auto'),
+                              (value: '720p', label: '720p'),
+                              (value: '480p', label: '480p'),
+                            ],
+                            onChanged: (v) {
+                              AppHaptics.selection();
+                              notifier.setPreferredQuality(v);
+                            },
+                          ),
+                        ),
+                        _SettingRow(
                           icon: Icons.auto_stories_outlined,
                           title: 'Mode Reader Default',
                           subtitle: 'Tampilan baca komik Belloreaper',

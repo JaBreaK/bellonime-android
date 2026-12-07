@@ -479,7 +479,9 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                         icon: const Icon(Icons.play_arrow_rounded, size: 20),
                         label: Text(
                           resumeItem != null
-                              ? 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)}'
+                              ? (resumeItem.hasResumableVideoProgress
+                                  ? 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)} (${formatDurationTimestamp(resumeItem.lastPositionSeconds!)})'
+                                  : 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)}')
                               : 'Mulai Nonton · ${_compactEpisodeLabel(firstEp!.title)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

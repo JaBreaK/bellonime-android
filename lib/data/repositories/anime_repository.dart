@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/network/dio_clients.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/stream_selector.dart';
 import '../models/anime_models.dart';
 
 class AnimeRepository {
@@ -145,15 +146,16 @@ class AnimeRepository {
 
   Future<String?> fetchServerUrl(MediaSource source, String serverId) async {
     if (serverId.startsWith('direct:')) {
-      return serverId.substring('direct:'.length);
+      final normalized = normalizeStreamUrl(serverId.substring('direct:'.length));
+      return normalized.isNotEmpty ? normalized : null;
     }
     final json = await _clients.getAnimeJson(
       '/${source.id}/server/${Uri.encodeComponent(serverId)}',
     );
     final data = json?['data'];
     if (data is! Map) return null;
-    final url = data['url']?.toString().trim();
-    return (url != null && url.isNotEmpty) ? url : null;
+    final normalized = normalizeStreamUrl(data['url']?.toString());
+    return normalized.isNotEmpty ? normalized : null;
   }
 
   Future<AnimeBatchDetail?> fetchBatch(MediaSource source, String batchId) async {

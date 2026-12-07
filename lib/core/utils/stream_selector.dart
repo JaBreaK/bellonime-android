@@ -1,0 +1,257 @@
+import '../../data/models/anime_models.dart';
+import 'formatters.dart';
+
+/// Perbaiki URL embed yang rusak/ganda (mis. Otakudesu `filedon.co/embed/https://filedon.co/view/<id>`)
+/// dan tolak placeholder seperti `no iframe found`.
+String normalizeStreamUrl(String? raw) {
+  if (raw == null) return '';
+  var s = raw.trim();
+  if (s.isEmpty || s.toLowerCase() == 'no iframe found') return '';
+  if (s.startsWith('//')) s = 'https:$s';
+
+  // Perbaiki pola rusak: https://filedon.co/embed/https://filedon.co/view/<id>
+  final brokenFiledon = RegExp(
+    r'^https?://(?:www\.)?filedon\.co/embed/https?://(?:www\.)?filedon\.co/(?:view|embed)/([A-Za-z0-9_-]+)',
+    caseSensitive: false,
+  ).firstMatch(s);
+  if (brokenFiledon != null) {
+    return 'https://filedon.co/embed/${brokenFiledon.group(1)}';
+  }
+
+  // Konversi halaman view filedon langsung ke endpoint embed agar tidak muncul halaman web penuh.
+  final viewFiledon = RegExp(
+    r'^https?://(?:www\.)?filedon\.co/view/([A-Za-z0-9_-]+)',
+    caseSensitive: false,
+  ).firstMatch(s);
+  if (viewFiledon != null) {
+    return 'https://filedon.co/embed/${viewFiledon.group(1)}';
+  }
+
+  final uri = Uri.tryParse(s);
+  if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
+    return '';
+  }
+  return s;
+}
+
+class StreamCandidate {
+  const StreamCandidate({
+    required this.serverId,
+    required this.hostLabel,
+    required this.qualityKey,
+    required this.priority,
+  });
+
+  final String serverId;
+  final String hostLabel;
+  final String qualityKey;
+
+  /// Makin kecil makin diprioritaskan untuk dipilih otomatis.
+  final int priority;
+}
+
+class QualityOption {
+  const QualityOption({
+    required this.id,
+    required this.label,
+    required this.chipLabel,
+    required this.candidates,
+  });
+
+  final String id;
+  final String label;
+  final String chipLabel;
+  final List<StreamCandidate> candidates;
+}
+
+/// Skor stabilitas/kecepatan host (makin kecil makin cepat & ramah HP low-end).
+int computeHostPriority(String hostOrTitle, {String? knownUrl}) {
+  final combined = '${hostOrTitle.toLowerCase()} ${(knownUrl ?? '').toLowerCase()}';
+  if (RegExp(r'\.(mp4|m3u8)(\?|$)').hasMatch(combined)) return 0;
+  if (combined.contains('blogger') ||
+      combined.contains('blogspot') ||
+      combined.contains('odcdn')) {
+    return 10;
+  }
+  if (combined.contains('ondesu') ||
+      combined.contains('odstream') ||
+      combined.contains('desustream') ||
+      combined.contains('pixeldrain') ||
+      combined.contains('pdrain') ||
+      combined.contains('filedon') ||
+      combined.contains('vip')) {
+    return 16;
+  }
+  if (combined.contains('kraken') ||
+      combined.contains('gdrive') ||
+      combined.contains('acefile') ||
+      combined.contains('mp4upload') ||
+      combined.contains('vidhide') ||
+      combined.contains('streamwish') ||
+      combined.contains('yourupload')) {
+    return 26;
+  }
+  if (combined.contains('mega')) return 55;
+  return 35;
+}
+
+String _canonicalQualityId(String rawTitle) {
+  final norm = normalizeQualityLabel(rawTitle);
+  final lower = norm.toLowerCase();
+  if (lower == 'auto') return 'auto';
+  if (lower.contains('4k') || lower.contains('2160')) return '4k';
+  if (lower.contains('1080')) return '1080p';
+  if (lower.contains('720')) return '720p';
+  if (lower.contains('480')) return '480p';
+  if (lower.contains('360')) return '360p';
+  return lower;
+}
+
+String _qualityDisplayLabel(String id) => switch (id) {
+      'auto' => 'Auto (Terbaik)',
+      '4k' => '4K',
+      '1080p' => '1080p',
+      '720p' => '720p',
+      '480p' => '480p',
+      '360p' => '360p',
+      _ => id.toUpperCase(),
+    };
+
+String _qualityChipLabel(String id) => switch (id) {
+      'auto' => 'Auto',
+      '4k' => '4K',
+      _ => id,
+    };
+
+int _qualitySortRank(String id) => switch (id) {
+      'auto' => 0,
+      '4k' => 1,
+      '1080p' => 2,
+      '720p' => 3,
+      '480p' => 4,
+      '360p' => 5,
+      _ => 10,
+    };
+
+/// Rank preferensi resolusi saat memilih kandidat otomatis di mode `Auto`:
+/// 720p/Auto diutamakan (lancar & tajam di HP), lalu 1080p, 480p, 360p.
+int _autoQualityPreference(String id) => switch (id) {
+      'auto' => 0,
+      '720p' => 1,
+      '1080p' => 2,
+      '480p' => 3,
+      '360p' => 4,
+      '4k' => 5,
+      _ => 6,
+    };
+
+/// Bangun daftar kualitas sederhana (`Auto (Terbaik)`, `1080p`, `720p`, `480p`, `360p`)
+/// lengkap dengan antrean kandidat server yang sudah diurutkan untuk auto-failover.
+List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
+  final byQuality = <String, List<StreamCandidate>>{};
+  final seenPerQuality = <String, Set<String>>{};
+
+  void addCandidate(String qId, StreamCandidate candidate) {
+    final seen = seenPerQuality.putIfAbsent(qId, () => <String>{});
+    if (!seen.add(candidate.serverId)) return;
+    byQuality.putIfAbsent(qId, () => <StreamCandidate>[]).add(candidate);
+  }
+
+  final cleanDefault = normalizeStreamUrl(detail.defaultStreamingUrl);
+  final defaultCandidate = cleanDefault.isNotEmpty
+      ? StreamCandidate(
+          serverId: 'direct:$cleanDefault',
+          hostLabel: 'Default',
+          qualityKey: 'auto',
+          // Beri sedikit bonus karena URL sudah siap tanpa round-trip API tambahan,
+          // kecuali jika host-nya Mega dan ada host CDN cepat lain.
+          priority: computeHostPriority('', knownUrl: cleanDefault) - 2,
+        )
+      : null;
+
+  for (final q in detail.qualities) {
+    final qId = _canonicalQualityId(q.title);
+    for (final s in q.serverList) {
+      if (s.serverId.isEmpty) continue;
+      final cleanName = cleanServerTitle(s.title, q.title);
+      addCandidate(
+        qId,
+        StreamCandidate(
+          serverId: s.serverId,
+          hostLabel: cleanName,
+          qualityKey: qId,
+          priority: computeHostPriority(cleanName),
+        ),
+      );
+    }
+  }
+
+  // Urutkan server di setiap resolusi berdasarkan prioritas host tercepat.
+  for (final list in byQuality.values) {
+    list.sort((a, b) => a.priority.compareTo(b.priority));
+  }
+
+  // Susun antrean komprehensif untuk `Auto (Terbaik)` dari seluruh kandidat episode.
+  final autoQueue = <StreamCandidate>[];
+  final autoSeen = <String>{};
+  void pushAuto(StreamCandidate c) {
+    if (autoSeen.add(c.serverId)) autoQueue.add(c);
+  }
+
+  final allCandidates = <StreamCandidate>[
+    if (defaultCandidate != null) defaultCandidate,
+    for (final list in byQuality.values) ...list,
+  ];
+  allCandidates.sort((a, b) {
+    final pCmp = a.priority.compareTo(b.priority);
+    if (pCmp != 0) return pCmp;
+    return _autoQualityPreference(a.qualityKey)
+        .compareTo(_autoQualityPreference(b.qualityKey));
+  });
+  for (final c in allCandidates) {
+    pushAuto(c);
+  }
+
+  if (autoQueue.isEmpty) return const [];
+
+  final options = <QualityOption>[
+    QualityOption(
+      id: 'auto',
+      label: _qualityDisplayLabel('auto'),
+      chipLabel: _qualityChipLabel('auto'),
+      candidates: autoQueue,
+    ),
+  ];
+
+  // Tambahkan opsi resolusi eksplisit (tidak menduplikasi grup `auto`).
+  final explicitKeys = byQuality.keys.where((k) => k != 'auto').toList()
+    ..sort((a, b) => _qualitySortRank(a).compareTo(_qualitySortRank(b)));
+
+  for (final qId in explicitKeys) {
+    final list = byQuality[qId]!;
+    if (list.isEmpty) continue;
+    options.add(
+      QualityOption(
+        id: qId,
+        label: _qualityDisplayLabel(qId),
+        chipLabel: _qualityChipLabel(qId),
+        candidates: list,
+      ),
+    );
+  }
+
+  return options;
+}
+
+/// Pilih opsi kualitas awal sesuai preferensi user (`auto`, `720p`, dst) dengan fallback ke `Auto`.
+QualityOption? pickInitialQuality(
+  List<QualityOption> options,
+  String preferredQualityId,
+) {
+  if (options.isEmpty) return null;
+  final target = preferredQualityId.trim().toLowerCase();
+  for (final opt in options) {
+    if (opt.id == target) return opt;
+  }
+  return options.first;
+}

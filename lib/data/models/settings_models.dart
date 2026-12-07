@@ -60,6 +60,7 @@ class AppSettings {
     this.ambientGlowEnabled = true,
     this.wakelockEnabled = true,
     this.adBlockEnabled = true,
+    this.preferredQuality = 'auto',
     this.customApiBaseUrl = '',
   });
 
@@ -72,6 +73,9 @@ class AppSettings {
   final bool ambientGlowEnabled;
   final bool wakelockEnabled;
   final bool adBlockEnabled;
+
+  /// Kualitas video preferensi (`auto`, `1080p`, `720p`, `480p`, `360p`).
+  final String preferredQuality;
   final String customApiBaseUrl;
 
   String get effectiveApiBaseUrl {
@@ -102,6 +106,7 @@ class AppSettings {
     bool? ambientGlowEnabled,
     bool? wakelockEnabled,
     bool? adBlockEnabled,
+    String? preferredQuality,
     String? customApiBaseUrl,
   }) {
     return AppSettings(
@@ -113,6 +118,7 @@ class AppSettings {
       ambientGlowEnabled: ambientGlowEnabled ?? this.ambientGlowEnabled,
       wakelockEnabled: wakelockEnabled ?? this.wakelockEnabled,
       adBlockEnabled: adBlockEnabled ?? this.adBlockEnabled,
+      preferredQuality: preferredQuality ?? this.preferredQuality,
       customApiBaseUrl: customApiBaseUrl ?? this.customApiBaseUrl,
     );
   }
@@ -125,10 +131,12 @@ class AppSettings {
         'ambientGlowEnabled': ambientGlowEnabled,
         'wakelockEnabled': wakelockEnabled,
         'adBlockEnabled': adBlockEnabled,
+        'preferredQuality': preferredQuality,
         'customApiBaseUrl': customApiBaseUrl,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
+    final prefQ = (json['preferredQuality'] ?? 'auto').toString().trim().toLowerCase();
     return AppSettings(
       startPage: StartPage.fromId(json['startPage']?.toString()),
       defaultSource: MediaSource.fromId(json['defaultSource']?.toString()),
@@ -145,6 +153,7 @@ class AppSettings {
       adBlockEnabled: json['adBlockEnabled'] is bool
           ? json['adBlockEnabled'] as bool
           : true,
+      preferredQuality: prefQ.isNotEmpty ? prefQ : 'auto',
       customApiBaseUrl: (json['customApiBaseUrl'] ?? '').toString().trim(),
     );
   }

@@ -92,6 +92,9 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
   Future<void> setAdBlockEnabled(bool value) =>
       _update(state.copyWith(adBlockEnabled: value));
 
+  Future<void> setPreferredQuality(String qualityId) =>
+      _update(state.copyWith(preferredQuality: qualityId.trim().toLowerCase()));
+
   Future<void> setCustomApiBaseUrl(String rawUrl) {
     final cleaned = AppSettings.normalizeBaseUrl(rawUrl);
     return _update(state.copyWith(customApiBaseUrl: cleaned));
@@ -200,6 +203,14 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
     return null;
   }
 
+  HistoryItem? findForEpisode(MediaSource source, String episodeId) {
+    if (episodeId.isEmpty) return null;
+    for (final h in state) {
+      if (h.source == source && h.entryId == episodeId) return h;
+    }
+    return null;
+  }
+
   Future<void> upsert(HistoryItem item) async {
     state = await _repo.upsertHistory(item);
   }
@@ -213,6 +224,20 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
       chapterId: chapterId,
       pageIndex: pageIndex,
       totalPages: totalPages,
+    );
+  }
+
+  Future<void> updateAnimeProgress({
+    required MediaSource source,
+    required String episodeId,
+    required int positionSeconds,
+    required int durationSeconds,
+  }) async {
+    state = await _repo.updateAnimePlaybackProgress(
+      source: source,
+      episodeId: episodeId,
+      positionSeconds: positionSeconds,
+      durationSeconds: durationSeconds,
     );
   }
 

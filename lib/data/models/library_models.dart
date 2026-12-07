@@ -60,6 +60,8 @@ class HistoryItem {
     required this.watchedAt,
     this.lastPageIndex,
     this.totalPages,
+    this.lastPositionSeconds,
+    this.totalDurationSeconds,
   });
 
   /// `episodeId` untuk anime, `chapterId` untuk manga.
@@ -77,6 +79,33 @@ class HistoryItem {
   final int? lastPageIndex;
   final int? totalPages;
 
+  /// Khusus anime player: simpan posisi detik terakhir & durasi total untuk auto-resume.
+  final int? lastPositionSeconds;
+  final int? totalDurationSeconds;
+
+  bool get isVideoCompleted {
+    if (!source.isAnime) return false;
+    final pos = lastPositionSeconds;
+    final dur = totalDurationSeconds;
+    if (pos == null || dur == null || dur < 30) return false;
+    return (pos / dur) >= 0.93;
+  }
+
+  bool get hasResumableVideoProgress {
+    if (!source.isAnime) return false;
+    final pos = lastPositionSeconds;
+    if (pos == null || pos < 5) return false;
+    return !isVideoCompleted;
+  }
+
+  double? get videoProgressRatio {
+    if (!source.isAnime) return null;
+    final pos = lastPositionSeconds;
+    final dur = totalDurationSeconds;
+    if (pos == null || pos <= 0 || dur == null || dur <= 0) return null;
+    return (pos / dur).clamp(0.0, 1.0);
+  }
+
   HistoryItem copyWith({
     String? entryId,
     String? entryTitle,
@@ -85,6 +114,8 @@ class HistoryItem {
     int? watchedAt,
     int? lastPageIndex,
     int? totalPages,
+    int? lastPositionSeconds,
+    int? totalDurationSeconds,
   }) {
     return HistoryItem(
       entryId: entryId ?? this.entryId,
@@ -96,6 +127,8 @@ class HistoryItem {
       watchedAt: watchedAt ?? this.watchedAt,
       lastPageIndex: lastPageIndex ?? this.lastPageIndex,
       totalPages: totalPages ?? this.totalPages,
+      lastPositionSeconds: lastPositionSeconds ?? this.lastPositionSeconds,
+      totalDurationSeconds: totalDurationSeconds ?? this.totalDurationSeconds,
     );
   }
 
@@ -109,6 +142,8 @@ class HistoryItem {
         'watchedAt': watchedAt,
         'lastPageIndex': lastPageIndex,
         'totalPages': totalPages,
+        'lastPositionSeconds': lastPositionSeconds,
+        'totalDurationSeconds': totalDurationSeconds,
       };
 
   static HistoryItem? fromJson(Map<String, dynamic> json) {
@@ -125,6 +160,12 @@ class HistoryItem {
       watchedAt: json['watchedAt'] is num ? (json['watchedAt'] as num).toInt() : 0,
       lastPageIndex: json['lastPageIndex'] is num ? (json['lastPageIndex'] as num).toInt() : null,
       totalPages: json['totalPages'] is num ? (json['totalPages'] as num).toInt() : null,
+      lastPositionSeconds: json['lastPositionSeconds'] is num
+          ? (json['lastPositionSeconds'] as num).toInt()
+          : null,
+      totalDurationSeconds: json['totalDurationSeconds'] is num
+          ? (json['totalDurationSeconds'] as num).toInt()
+          : null,
     );
   }
 }

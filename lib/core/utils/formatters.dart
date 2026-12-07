@@ -157,6 +157,20 @@ String formatBytes(int bytes) {
   return '${gb.toStringAsFixed(2)} GB';
 }
 
+/// Format detik video menjadi timestamp ringkas (`12:34` atau `1:05:12`).
+String formatDurationTimestamp(int totalSeconds) {
+  final safe = totalSeconds < 0 ? 0 : totalSeconds;
+  final hours = safe ~/ 3600;
+  final minutes = (safe % 3600) ~/ 60;
+  final seconds = safe % 60;
+  final secStr = seconds.toString().padLeft(2, '0');
+  if (hours > 0) {
+    final minStr = minutes.toString().padLeft(2, '0');
+    return '$hours:$minStr:$secStr';
+  }
+  return '$minutes:$secStr';
+}
+
 /// Format angka integer bila tanpa desimal (`156.0` -> `156`, `12.5` -> `12.5`).
 String formatChapterNumber(dynamic raw) {
   if (raw == null) return '';

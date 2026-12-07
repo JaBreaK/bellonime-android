@@ -77,10 +77,14 @@ class LibraryRepository {
       }
     }
 
-    // Pertahankan lastPageIndex jika entryId sama dan pembaruan hanya update judul/cover
+    // Pertahankan lastPageIndex & lastPositionSeconds jika entryId sama (mis. update metadata / dibuka ulang)
     final merged = item.copyWith(
       lastPageIndex: item.lastPageIndex ?? previousSameEntry?.lastPageIndex,
       totalPages: item.totalPages ?? previousSameEntry?.totalPages,
+      lastPositionSeconds:
+          item.lastPositionSeconds ?? previousSameEntry?.lastPositionSeconds,
+      totalDurationSeconds:
+          item.totalDurationSeconds ?? previousSameEntry?.totalDurationSeconds,
     );
 
     final updated = [merged, ...filtered].take(AppConstants.maxHistoryItems).toList();
@@ -103,6 +107,29 @@ class LibraryRepository {
     updated[idx] = updated[idx].copyWith(
       lastPageIndex: pageIndex,
       totalPages: totalPages,
+    );
+    await _saveHistory(updated);
+    return updated;
+  }
+
+  Future<List<HistoryItem>> updateAnimePlaybackProgress({
+    required MediaSource source,
+    required String episodeId,
+    required int positionSeconds,
+    required int durationSeconds,
+  }) async {
+    final current = loadHistory();
+    final idx = current.indexWhere(
+      (h) => h.source == source && h.entryId == episodeId,
+    );
+    if (idx == -1) return current;
+
+    final updated = List<HistoryItem>.from(current);
+    final prev = updated[idx];
+    updated[idx] = prev.copyWith(
+      lastPositionSeconds: positionSeconds < 0 ? 0 : positionSeconds,
+      totalDurationSeconds:
+          durationSeconds > 0 ? durationSeconds : prev.totalDurationSeconds,
     );
     await _saveHistory(updated);
     return updated;
