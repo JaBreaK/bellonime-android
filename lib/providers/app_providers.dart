@@ -3,17 +3,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_constants.dart';
 import '../core/network/dio_clients.dart';
+import '../core/utils/app_haptics.dart';
 import '../data/models/library_models.dart';
+import '../data/models/settings_models.dart';
 import '../data/repositories/anime_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/manga_repository.dart';
+
+const String kCoverCacheKey = 'bellonime_covers_v1';
+const String kReaderCacheKey = 'bellonime_reader_pages_v1';
 
 /// Di-override di `main.dart` setelah `SharedPreferences.getInstance()`.
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
   throw UnimplementedError('sharedPreferencesProvider belum di-override di ProviderScope');
 });
 
-final apiClientsProvider = Provider<ApiClients>((ref) => ApiClients());
+final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
+  return LibraryRepository(ref.watch(sharedPreferencesProvider));
+});
+
+final apiClientsProvider = Provider<ApiClients>((ref) {
+  final initialSettings = ref.read(libraryRepositoryProvider).loadSettings();
+  return ApiClients(initialAnimeBaseUrl: initialSettings.effectiveApiBaseUrl);
+});
 
 final animeRepositoryProvider = Provider<AnimeRepository>((ref) {
   return AnimeRepository(ref.watch(apiClientsProvider));
@@ -23,14 +35,10 @@ final mangaRepositoryProvider = Provider<MangaRepository>((ref) {
   return MangaRepository(ref.watch(apiClientsProvider));
 });
 
-final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
-  return LibraryRepository(ref.watch(sharedPreferencesProvider));
-});
-
 /// Cache disk khusus cover/poster agar thumbnail tetap ringan dan tahan lama.
 final coverCacheManager = CacheManager(
   Config(
-    'bellonime_covers_v1',
+    kCoverCacheKey,
     stalePeriod: const Duration(days: 7),
     maxNrOfCacheObjects: 400,
   ),
@@ -39,14 +47,68 @@ final coverCacheManager = CacheManager(
 /// Cache disk khusus halaman komik full-res agar tidak memenuhi storage HP low-end.
 final readerCacheManager = CacheManager(
   Config(
-    'bellonime_reader_pages_v1',
+    kReaderCacheKey,
     stalePeriod: const Duration(days: 2),
     maxNrOfCacheObjects: 240,
   ),
 );
 
+class AppSettingsNotifier extends StateNotifier<AppSettings> {
+  AppSettingsNotifier(this._repo, this._clients) : super(_repo.loadSettings()) {
+    AppHaptics.enabled = state.hapticsEnabled;
+    _clients.updateAnimeBaseUrl(state.effectiveApiBaseUrl);
+  }
+
+  final LibraryRepository _repo;
+  final ApiClients _clients;
+
+  Future<void> _update(AppSettings next) async {
+    state = next;
+    AppHaptics.enabled = next.hapticsEnabled;
+    _clients.updateAnimeBaseUrl(next.effectiveApiBaseUrl);
+    await _repo.saveSettings(next);
+  }
+
+  Future<void> setStartPage(StartPage page) => _update(state.copyWith(startPage: page));
+
+  Future<void> setDefaultSource(MediaSource? source) => _update(
+        source == null
+            ? state.copyWith(clearDefaultSource: true)
+            : state.copyWith(defaultSource: source),
+      );
+
+  Future<void> setGridDensity(GridDensity density) =>
+      _update(state.copyWith(gridDensity: density));
+
+  Future<void> setHapticsEnabled(bool value) =>
+      _update(state.copyWith(hapticsEnabled: value));
+
+  Future<void> setAmbientGlowEnabled(bool value) =>
+      _update(state.copyWith(ambientGlowEnabled: value));
+
+  Future<void> setWakelockEnabled(bool value) =>
+      _update(state.copyWith(wakelockEnabled: value));
+
+  Future<void> setAdBlockEnabled(bool value) =>
+      _update(state.copyWith(adBlockEnabled: value));
+
+  Future<void> setCustomApiBaseUrl(String rawUrl) {
+    final cleaned = AppSettings.normalizeBaseUrl(rawUrl);
+    return _update(state.copyWith(customApiBaseUrl: cleaned));
+  }
+}
+
+final appSettingsProvider =
+    StateNotifierProvider<AppSettingsNotifier, AppSettings>((ref) {
+  return AppSettingsNotifier(
+    ref.watch(libraryRepositoryProvider),
+    ref.watch(apiClientsProvider),
+  );
+});
+
 class ActiveSourceNotifier extends StateNotifier<MediaSource> {
-  ActiveSourceNotifier(this._repo) : super(_repo.loadLastSource());
+  ActiveSourceNotifier(this._repo, MediaSource? defaultOverride)
+      : super(defaultOverride ?? _repo.loadLastSource());
 
   final LibraryRepository _repo;
 
@@ -57,18 +119,32 @@ class ActiveSourceNotifier extends StateNotifier<MediaSource> {
   }
 }
 
-final activeSourceProvider = StateNotifierProvider<ActiveSourceNotifier, MediaSource>((ref) {
-  return ActiveSourceNotifier(ref.watch(libraryRepositoryProvider));
+final activeSourceProvider =
+    StateNotifierProvider<ActiveSourceNotifier, MediaSource>((ref) {
+  final repo = ref.watch(libraryRepositoryProvider);
+  final defaultOverride = ref.read(appSettingsProvider).defaultSource;
+  return ActiveSourceNotifier(repo, defaultOverride);
 });
 
 /// Dipakai saat user tap chip genre di halaman detail anime/manga untuk langsung filter di Home.
 final pendingGenreFilterProvider =
     StateProvider<({MediaSource source, String genreId})?>((ref) => null);
 
+/// Signal scroll-to-top saat user tap ulang tab Beranda / Koleksi yang sedang aktif.
+final homeScrollToTopProvider = StateProvider<int>((ref) => 0);
+final libraryScrollToTopProvider = StateProvider<int>((ref) => 0);
+
+/// Kunci entri riwayat yang ditutup sementara dari strip "Lanjut" di Home.
+final dismissedResumeKeyProvider = StateProvider<String?>((ref) => null);
+
 class BookmarksNotifier extends StateNotifier<List<BookmarkItem>> {
   BookmarksNotifier(this._repo) : super(_repo.loadBookmarks());
 
   final LibraryRepository _repo;
+
+  void reload() {
+    state = _repo.loadBookmarks();
+  }
 
   bool isBookmarked(String mediaId, MediaSource source) {
     return state.any((b) => b.mediaId == mediaId && b.source == source);
@@ -77,7 +153,9 @@ class BookmarksNotifier extends StateNotifier<List<BookmarkItem>> {
   Future<bool> toggle(BookmarkItem item) async {
     final exists = isBookmarked(item.mediaId, item.source);
     final updated = exists
-        ? state.where((b) => !(b.mediaId == item.mediaId && b.source == item.source)).toList()
+        ? state
+            .where((b) => !(b.mediaId == item.mediaId && b.source == item.source))
+            .toList()
         : [item, ...state];
     state = updated;
     await _repo.saveBookmarks(updated);
@@ -92,7 +170,8 @@ class BookmarksNotifier extends StateNotifier<List<BookmarkItem>> {
   }
 }
 
-final bookmarksProvider = StateNotifierProvider<BookmarksNotifier, List<BookmarkItem>>((ref) {
+final bookmarksProvider =
+    StateNotifierProvider<BookmarksNotifier, List<BookmarkItem>>((ref) {
   return BookmarksNotifier(ref.watch(libraryRepositoryProvider));
 });
 
@@ -100,6 +179,10 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
   HistoryNotifier(this._repo) : super(_repo.loadHistory());
 
   final LibraryRepository _repo;
+
+  void reload() {
+    state = _repo.loadHistory();
+  }
 
   HistoryItem? findForSeries(String seriesId, MediaSource source) {
     if (seriesId.isEmpty) return null;

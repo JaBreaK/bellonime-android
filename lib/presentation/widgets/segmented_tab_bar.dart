@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/app_haptics.dart';
 import '../../core/utils/formatters.dart';
 
 class SegmentedTabItem {
@@ -76,7 +76,7 @@ class SegmentedTabBar extends StatelessWidget {
 
   void _handleTap(String id) {
     if (id == activeId) return;
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     onChanged(id);
   }
 }

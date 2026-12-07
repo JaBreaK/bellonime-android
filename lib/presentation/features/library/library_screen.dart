@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../providers/app_providers.dart';
+import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/bottom_floating_dock.dart';
 import '../../widgets/error_state_view.dart';
 import '../../widgets/media_card.dart';
@@ -22,23 +23,36 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  final ScrollController _scrollController = ScrollController();
   String _activeTab = 'history';
   MediaSource? _sourceFilter;
   bool _confirmClearAll = false;
 
-  int _columnCount(double width) {
-    if (width >= 900) return 5;
-    if (width >= 640) return 4;
-    if (width >= 420) return 3;
-    return 2;
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(libraryScrollToTopProvider, (_, __) {
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+
     final historyAll = ref.watch(historyProvider);
     final bookmarksAll = ref.watch(bookmarksProvider);
+    final settings = ref.watch(appSettingsProvider);
+    final activeSource = ref.watch(activeSourceProvider);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final width = MediaQuery.sizeOf(context).width;
+    final cols = settings.gridDensity.resolveColumns(width);
 
     final filteredHistory = _sourceFilter == null
         ? historyAll
@@ -49,8 +63,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      body: CustomScrollView(
-        slivers: [
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AmbientGlowHeader(
+              accentColor: (_sourceFilter ?? activeSource).accentColor,
+              enabled: settings.ambientGlowEnabled,
+              height: 190,
+              intensity: 0.08,
+            ),
+          ),
+          CustomScrollView(
+            controller: _scrollController,
+            slivers: [
           SliverAppBar(
             pinned: true,
             backgroundColor: AppColors.bg.withValues(alpha: 0.96),
@@ -73,7 +101,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   GestureDetector(
                     onTap: () async {
                       if (!_confirmClearAll) {
-                        HapticFeedback.selectionClick();
+                        AppHaptics.selection();
                         setState(() => _confirmClearAll = true);
                         Future<void>.delayed(const Duration(seconds: 4), () {
                           if (mounted && _confirmClearAll) {
@@ -82,7 +110,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         });
                         return;
                       }
-                      HapticFeedback.mediumImpact();
+                      AppHaptics.medium();
                       await ref.read(historyProvider.notifier).clear();
                       if (mounted) setState(() => _confirmClearAll = false);
                     },
@@ -214,7 +242,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       key: ValueKey('hist-${item.source.id}-${item.seriesId}-${item.entryId}'),
                       direction: DismissDirection.endToStart,
                       onDismissed: (_) {
-                        HapticFeedback.lightImpact();
+                        AppHaptics.light();
                         ref.read(historyProvider.notifier).remove(item);
                       },
                       background: Container(
@@ -240,7 +268,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ? () => _openHistorySeries(item)
                             : null,
                         onRemove: () {
-                          HapticFeedback.lightImpact();
+                          AppHaptics.light();
                           ref.read(historyProvider.notifier).remove(item);
                         },
                       ),
@@ -266,7 +294,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + kDockClearance),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: _columnCount(width),
+                    crossAxisCount: cols,
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 12,
                     childAspectRatio: 0.56,
@@ -312,7 +340,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             bottom: 46,
                             child: GestureDetector(
                               onTap: () {
-                                HapticFeedback.lightImpact();
+                                AppHaptics.light();
                                 ref
                                     .read(bookmarksProvider.notifier)
                                     .remove(b.mediaId, b.source);
@@ -344,6 +372,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
           ],
+        ],
+      ),
         ],
       ),
     );
@@ -405,7 +435,7 @@ class _FilterPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        HapticFeedback.selectionClick();
+        AppHaptics.selection();
         onTap();
       },
       child: AnimatedContainer(
@@ -464,135 +494,168 @@ class _HistoryCard extends StatelessWidget {
         item.lastPageIndex != null &&
         item.totalPages != null &&
         item.totalPages! > 0;
-    final pageChip = hasPageProgress
-        ? 'Hal. ${(item.lastPageIndex! + 1).clamp(1, item.totalPages!)}/${item.totalPages}'
-        : null;
+    final currentPage = hasPageProgress
+        ? (item.lastPageIndex! + 1).clamp(1, item.totalPages!)
+        : 0;
+    final progressRatio =
+        hasPageProgress ? (currentPage / item.totalPages!).clamp(0.0, 1.0) : 0.0;
+    final pageChip = hasPageProgress ? 'Hal. $currentPage/${item.totalPages}' : null;
 
     return Material(
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpenEntry,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.borderSubtle),
           ),
-          child: Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              GestureDetector(
-                onTap: onOpenSeries ?? onOpenEntry,
-                child: PosterImage(
-                  url: item.poster,
-                  width: 58,
-                  height: 78,
-                  memCacheWidth: 200,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 5.5,
-                          height: 5.5,
-                          decoration: BoxDecoration(
-                            color: item.source.accentColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          item.source.label,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '· ${formatRelativeTimeId(item.watchedAt)}',
-                          style: const TextStyle(
-                            color: AppColors.textDim,
-                            fontSize: 11,
-                            fontFeatures: kTabularFigures,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.seriesTitle.isNotEmpty ? item.seriesTitle : item.entryTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.1,
+                    GestureDetector(
+                      onTap: onOpenSeries ?? onOpenEntry,
+                      child: PosterImage(
+                        url: item.poster,
+                        width: 58,
+                        height: 78,
+                        memCacheWidth: 200,
+                        borderRadius: BorderRadius.circular(9),
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(6),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 5.5,
+                                height: 5.5,
+                                decoration: BoxDecoration(
+                                  color: item.source.accentColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                item.source.label,
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '· ${formatRelativeTimeId(item.watchedAt)}',
+                                style: const TextStyle(
+                                  color: AppColors.textDim,
+                                  fontSize: 11,
+                                  fontFeatures: kTabularFigures,
+                                ),
+                              ),
+                            ],
                           ),
-                          child: Text(
-                            item.entryTitle.isNotEmpty ? item.entryTitle : 'Lanjut',
+                          const SizedBox(height: 4),
+                          Text(
+                            item.seriesTitle.isNotEmpty
+                                ? item.seriesTitle
+                                : item.entryTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: kTabularFigures,
+                              color: AppColors.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.1,
                             ),
                           ),
-                        ),
-                        if (pageChip != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
-                            decoration: BoxDecoration(
-                              color: item.source.accentColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              pageChip,
-                              style: TextStyle(
-                                color: item.source.accentColor,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: kTabularFigures,
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  item.entryTitle.isNotEmpty ? item.entryTitle : 'Lanjut',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    fontFeatures: kTabularFigures,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (pageChip != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6.5,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        item.source.accentColor.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    pageChip,
+                                    style: TextStyle(
+                                      color: item.source.accentColor,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: kTabularFigures,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                      ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: onRemove,
+                      icon: const Icon(Icons.close_rounded, size: 17),
+                      color: AppColors.textDim,
+                      tooltip: 'Hapus dari riwayat',
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                      padding: EdgeInsets.zero,
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: onRemove,
-                icon: const Icon(Icons.close_rounded, size: 17),
-                color: AppColors.textDim,
-                tooltip: 'Hapus dari riwayat',
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                padding: EdgeInsets.zero,
-              ),
+              if (hasPageProgress)
+                SizedBox(
+                  height: 2.2,
+                  width: double.infinity,
+                  child: LinearProgressIndicator(
+                    value: progressRatio,
+                    backgroundColor: Colors.white.withValues(alpha: 0.06),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      item.source.accentColor.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

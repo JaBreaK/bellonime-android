@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/app_haptics.dart';
 import '../../providers/app_providers.dart';
 
 const double kDockClearance = 96.0;
@@ -12,7 +12,7 @@ Future<void> showSourcePickerSheet(
   WidgetRef ref, {
   ValueChanged<MediaSource>? onSelected,
 }) async {
-  HapticFeedback.selectionClick();
+  AppHaptics.selection();
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
@@ -20,6 +20,7 @@ Future<void> showSourcePickerSheet(
     isScrollControlled: true,
     builder: (ctx) => _SourcePickerSheet(
       onSelected: (src) async {
+        AppHaptics.light();
         await ref.read(activeSourceProvider.notifier).setSource(src);
         if (ctx.mounted) Navigator.of(ctx).pop();
         onSelected?.call(src);
@@ -28,6 +29,8 @@ Future<void> showSourcePickerSheet(
   );
 }
 
+/// Floating capsule dock tanpa duplikasi: `Beranda · Cari · Koleksi · Setelan`.
+/// Long-press `Beranda` membuka shortcut picker sumber secara cepat.
 class BottomFloatingDock extends ConsumerWidget {
   const BottomFloatingDock({
     super.key,
@@ -45,82 +48,85 @@ class BottomFloatingDock extends ConsumerWidget {
     final activeSource = ref.watch(activeSourceProvider);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    return IgnorePointer(
-      ignoring: false,
-      child: Container(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 12),
-        alignment: Alignment.bottomCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: Container(
-            height: 60,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceElevated.withValues(alpha: 0.96),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _DockItem(
-                    icon: currentIndex == 0 ? Icons.home_rounded : Icons.home_outlined,
-                    label: 'Beranda',
-                    active: currentIndex == 0,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onSelectBranch(0);
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 12),
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 392),
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceElevated.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.55),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _DockItem(
+                  icon: currentIndex == 0 ? Icons.home_rounded : Icons.home_outlined,
+                  label: 'Beranda',
+                  dotColor: activeSource.accentColor,
+                  active: currentIndex == 0,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onSelectBranch(0);
+                  },
+                  onLongPress: () => showSourcePickerSheet(
+                    context,
+                    ref,
+                    onSelected: (_) {
+                      if (currentIndex != 0) onSelectBranch(0);
                     },
                   ),
                 ),
-                Expanded(
-                  child: _DockItem(
-                    icon: Icons.layers_outlined,
-                    label: 'Sumber',
-                    dotColor: activeSource.accentColor,
-                    active: false,
-                    onTap: () => showSourcePickerSheet(
-                      context,
-                      ref,
-                      onSelected: (_) {
-                        if (currentIndex != 0) onSelectBranch(0);
-                      },
-                    ),
-                  ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  icon: Icons.search_rounded,
+                  label: 'Cari',
+                  active: false,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onOpenSearch();
+                  },
                 ),
-                Expanded(
-                  child: _DockItem(
-                    icon: Icons.search_rounded,
-                    label: 'Cari',
-                    active: false,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onOpenSearch();
-                    },
-                  ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  icon: currentIndex == 1
+                      ? Icons.bookmark_rounded
+                      : Icons.bookmark_border_rounded,
+                  label: 'Koleksi',
+                  active: currentIndex == 1,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onSelectBranch(1);
+                  },
                 ),
-                Expanded(
-                  child: _DockItem(
-                    icon: currentIndex == 1
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    label: 'Koleksi',
-                    active: currentIndex == 1,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onSelectBranch(1);
-                    },
-                  ),
+              ),
+              Expanded(
+                child: _DockItem(
+                  icon: currentIndex == 2
+                      ? Icons.settings_rounded
+                      : Icons.settings_outlined,
+                  label: 'Setelan',
+                  active: currentIndex == 2,
+                  onTap: () {
+                    AppHaptics.selection();
+                    onSelectBranch(2);
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -128,12 +134,13 @@ class BottomFloatingDock extends ConsumerWidget {
   }
 }
 
-class _DockItem extends StatelessWidget {
+class _DockItem extends StatefulWidget {
   const _DockItem({
     required this.icon,
     required this.label,
     required this.active,
     required this.onTap,
+    this.onLongPress,
     this.dotColor,
   });
 
@@ -141,60 +148,83 @@ class _DockItem extends StatelessWidget {
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final Color? dotColor;
+
+  @override
+  State<_DockItem> createState() => _DockItemState();
+}
+
+class _DockItemState extends State<_DockItem> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
       behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+      child: AnimatedScale(
+        scale: _pressed ? 0.92 : 1.0,
+        duration: const Duration(milliseconds: 100),
         curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          color: active ? Colors.white.withValues(alpha: 0.1) : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: active ? AppColors.textPrimary : AppColors.textMuted,
-                ),
-                if (dotColor != null)
-                  Positioned(
-                    top: -1,
-                    right: -3,
-                    child: Container(
-                      width: 6.5,
-                      height: 6.5,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.surfaceElevated, width: 1.1),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            color: widget.active
+                ? Colors.white.withValues(alpha: 0.11)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    widget.icon,
+                    size: 20,
+                    color: widget.active ? AppColors.textPrimary : AppColors.textMuted,
+                  ),
+                  if (widget.dotColor != null)
+                    Positioned(
+                      top: -1,
+                      right: -4,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: widget.dotColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.surfaceElevated,
+                            width: 1.0,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2.5),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: active ? AppColors.textPrimary : AppColors.textDim,
-                fontSize: 10.5,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                height: 1.1,
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 2.5),
+              Text(
+                widget.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: widget.active ? AppColors.textPrimary : AppColors.textDim,
+                  fontSize: 10.5,
+                  fontWeight: widget.active ? FontWeight.w600 : FontWeight.w500,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../constants/app_constants.dart';
+import '../../data/models/settings_models.dart';
 import '../../presentation/features/anime/anime_batch_screen.dart';
 import '../../presentation/features/anime/anime_detail_screen.dart';
 import '../../presentation/features/anime/anime_watch_screen.dart';
@@ -11,7 +12,9 @@ import '../../presentation/features/manga/manga_detail_screen.dart';
 import '../../presentation/features/manga/manga_reader_screen.dart';
 import '../../presentation/features/portal/portal_screen.dart';
 import '../../presentation/features/search/search_screen.dart';
+import '../../presentation/features/settings/settings_screen.dart';
 import '../../presentation/widgets/main_shell_screen.dart';
+import '../../providers/app_providers.dart';
 
 String _safeDecode(String? raw) {
   if (raw == null || raw.isEmpty) return '';
@@ -56,9 +59,10 @@ CustomTransitionPage<T> _fadeSlidePage<T>({
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  final startPage = ref.read(appSettingsProvider).startPage;
   return GoRouter(
     navigatorKey: rootNavigatorKey,
-    initialLocation: '/',
+    initialLocation: startPage == StartPage.home ? '/home' : '/',
     routes: [
       GoRoute(
         path: '/',
@@ -82,6 +86,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/library',
                 builder: (context, state) => const LibraryScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/settings',
+                builder: (context, state) => const SettingsScreen(),
               ),
             ],
           ),

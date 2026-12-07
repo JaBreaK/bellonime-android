@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/app_haptics.dart';
 import 'pulse_skeleton.dart';
 
 class GenrePillItem {
@@ -77,7 +77,7 @@ class GenrePillStrip extends StatelessWidget {
 
             return GestureDetector(
               onTap: () {
-                HapticFeedback.selectionClick();
+                AppHaptics.selection();
                 onSelected(active && !isAll ? null : id);
               },
               child: AnimatedContainer(

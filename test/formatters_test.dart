@@ -148,4 +148,20 @@ void main() {
       expect(sorted, ['action', 'fantasy', 'isekai', 'zebra-tag', 'ecchi', 'smut']);
     });
   });
+
+  group('formatEntryRangeLabel & formatBytes', () {
+    test('formats episode and chapter number ranges cleanly', () {
+      expect(formatEntryRangeLabel([10, 1, 5], prefix: 'Ep'), 'Ep 1–10');
+      expect(formatEntryRangeLabel([12.5, 12.5], prefix: 'Ch.'), 'Ch. 12.5');
+      expect(formatEntryRangeLabel([null, null], prefix: 'Ep'), isNull);
+    });
+
+    test('formats cache byte counts into readable units', () {
+      expect(formatBytes(0), '0 B');
+      expect(formatBytes(512), '512 B');
+      expect(formatBytes(2048), '2.0 KB');
+      expect(formatBytes(15 * 1024 * 1024), '15.0 MB');
+      expect(formatBytes(2 * 1024 * 1024 * 1024), '2.00 GB');
+    });
+  });
 }

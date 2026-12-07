@@ -11,6 +11,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
 import '../../../data/models/library_models.dart';
@@ -50,12 +51,34 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   bool _synopsisExpanded = false;
   bool _relatedNewestFirst = true;
   bool _isEmbedFullscreen = false;
+  bool _isManualFullscreen = false;
+
+  bool get _isAnyFullscreen => _isEmbedFullscreen || _isManualFullscreen;
 
   @override
   void initState() {
     super.initState();
-    _enableWakelock();
+    if (ref.read(appSettingsProvider).wakelockEnabled) {
+      _enableWakelock();
+    }
     _loadEpisode();
+  }
+
+  Future<void> _toggleManualFullscreen() async {
+    AppHaptics.selection();
+    final next = !_isManualFullscreen;
+    setState(() => _isManualFullscreen = next);
+    if (next) {
+      try {
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      } catch (_) {}
+    } else {
+      await _restorePortraitUi();
+    }
   }
 
   @override
@@ -195,7 +218,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   }
 
   void _openServerSheet(EpisodeDetail detail) {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -213,7 +236,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   }
 
   void _openDownloadSheet(DownloadData dl) {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -230,7 +253,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   }
 
   void _navigateEpisode(String episodeId, String poster) {
-    HapticFeedback.lightImpact();
+    AppHaptics.light();
     context.pushReplacement(
       AppRoutes.animeWatch(widget.source, episodeId, poster: poster),
     );
@@ -252,8 +275,11 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
+    final settings = ref.watch(appSettingsProvider);
+    final screenSize = MediaQuery.sizeOf(context);
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final isFs = _isAnyFullscreen;
     final hasDownloads = detail?.downloadData?.isNotEmpty ?? false;
     final hasServers = detail != null &&
         (detail.defaultStreamingUrl.isNotEmpty || detail.qualities.isNotEmpty);
@@ -263,27 +289,31 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     final related = detail != null ? _sortedRelated(detail) : const <RelatedEpisode>[];
 
     return PopScope(
-      canPop: !_isEmbedFullscreen,
+      canPop: !isFs,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isEmbedFullscreen) {
-          setState(() => _isEmbedFullscreen = false);
+        if (!didPop && isFs) {
+          setState(() {
+            _isEmbedFullscreen = false;
+            _isManualFullscreen = false;
+          });
           _restorePortraitUi();
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.bg,
+        backgroundColor: isFs ? Colors.black : AppColors.bg,
         body: Column(
           children: [
             // Safe top spacing hitam pekat agar sticky 16:9 player rapi di bawah status bar
-            if (!_isEmbedFullscreen)
+            if (!isFs)
               Container(
                 height: topInset,
                 color: Colors.black,
               ),
 
-            // Sticky 16:9 Hybrid Video Player
-            AspectRatio(
-              aspectRatio: 16 / 9,
+            // Sticky 16:9 Hybrid Video Player (SizedBox tetap di posisi tree agar toggle fullscreen tidak reload video)
+            SizedBox(
+              width: screenSize.width,
+              height: isFs ? screenSize.height : (screenSize.width * 9 / 16),
               child: Container(
                 color: Colors.black,
                 child: Stack(
@@ -372,9 +402,13 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                       _HybridVideoPlayer(
                         key: ValueKey(_activeStreamUrl),
                         url: _activeStreamUrl,
-                        onFullscreenChanged: (isFs) {
+                        adBlockEnabled: settings.adBlockEnabled,
+                        onFullscreenChanged: (isEmbedFs) {
                           if (mounted) {
-                            setState(() => _isEmbedFullscreen = isFs);
+                            setState(() {
+                              _isEmbedFullscreen = isEmbedFs;
+                              if (!isEmbedFs) _isManualFullscreen = false;
+                            });
                           }
                         },
                         onSwitchServer: detail != null && hasServers
@@ -383,7 +417,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                       ),
 
                     // Subtle top-left back button saat tidak fullscreen
-                    if (!_isEmbedFullscreen)
+                    if (!isFs)
                       Positioned(
                         top: 8,
                         left: 8,
@@ -405,13 +439,43 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                           ),
                         ),
                       ),
+
+                    // Tombol manual landscape fullscreen untuk embed yang menyembunyikan kontrol native
+                    if (!_loading &&
+                        !_resolvingServer &&
+                        _activeStreamUrl.isNotEmpty &&
+                        !_isEmbedFullscreen)
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: Material(
+                          color: Colors.black.withValues(alpha: 0.48),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            onTap: _toggleManualFullscreen,
+                            customBorder: const CircleBorder(),
+                            child: SizedBox(
+                              width: 34,
+                              height: 34,
+                              child: Icon(
+                                _isManualFullscreen
+                                    ? Icons.fullscreen_exit_rounded
+                                    : Icons.fullscreen_rounded,
+                                color: Colors.white,
+                                size: 19,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
 
             // Scrollable metadata, action bars, synopsis & related episodes
-            Expanded(
+            if (!isFs)
+              Expanded(
               child: _loading
                   ? const Padding(
                       padding: EdgeInsets.all(16),
@@ -739,7 +803,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                   const Spacer(),
                                   GestureDetector(
                                     onTap: () {
-                                      HapticFeedback.selectionClick();
+                                      AppHaptics.selection();
                                       setState(
                                         () => _relatedNewestFirst = !_relatedNewestFirst,
                                       );
@@ -820,11 +884,13 @@ class _HybridVideoPlayer extends StatefulWidget {
     super.key,
     required this.url,
     required this.onFullscreenChanged,
+    this.adBlockEnabled = true,
     this.onSwitchServer,
   });
 
   final String url;
   final ValueChanged<bool> onFullscreenChanged;
+  final bool adBlockEnabled;
   final VoidCallback? onSwitchServer;
 
   @override
@@ -1058,6 +1124,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           onWebViewCreated: (controller) => _webController = controller,
           onCreateWindow: (_, __) async => false,
           shouldOverrideUrlLoading: (controller, action) async {
+            if (!widget.adBlockEnabled) return NavigationActionPolicy.ALLOW;
             final uri = action.request.url;
             if (uri == null) return NavigationActionPolicy.ALLOW;
             if (_isBlockedUrl(uri.scheme, uri.host)) return NavigationActionPolicy.CANCEL;

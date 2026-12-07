@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../data/models/manga_models.dart';
@@ -46,6 +47,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   bool _showHud = true;
   int _currentPage = 0;
   bool _isZoomed = false;
+  Offset? _webtoonDoubleTapPos;
 
   final ScrollController _webtoonScroll = ScrollController();
   final TransformationController _webtoonTransform = TransformationController();
@@ -69,7 +71,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 
     _webtoonScroll.addListener(_onWebtoonScroll);
     _webtoonTransform.addListener(_onTransformChanged);
-    _enableWakelock();
+    if (ref.read(appSettingsProvider).wakelockEnabled) {
+      _enableWakelock();
+    }
     _applySystemUi(visible: true);
     _loadChapter();
   }
@@ -324,7 +328,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   void _openChapter(String chapterId) {
-    HapticFeedback.lightImpact();
+    AppHaptics.light();
     _flushPageProgress();
     context.pushReplacement(
       AppRoutes.mangaRead(
@@ -337,7 +341,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   Future<void> _openChapterDrawer() async {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     if (_allChapters == null && !_loadingChapters && _mangaId.isNotEmpty) {
       _loadingChapters = true;
       ref.read(mangaRepositoryProvider).fetchAllChapters(_mangaId).then((res) {
@@ -423,9 +427,21 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
           else if (mode == ReaderMode.webtoon)
             GestureDetector(
               onTap: _toggleHud,
+              onDoubleTapDown: (details) => _webtoonDoubleTapPos = details.localPosition,
               onDoubleTap: () {
                 if (_isZoomed) {
                   _webtoonTransform.value = Matrix4.identity();
+                } else {
+                  final size = MediaQuery.sizeOf(context);
+                  final pos = _webtoonDoubleTapPos ??
+                      Offset(size.width / 2, size.height / 2);
+                  const scale = 2.0;
+                  final tx = (-pos.dx * (scale - 1))
+                      .clamp(-size.width * (scale - 1), 0.0);
+                  final ty = (-pos.dy * (scale - 1))
+                      .clamp(-size.height * (scale - 1), 0.0);
+                  _webtoonTransform.value = Matrix4.diagonal3Values(scale, scale, 1.0)
+                    ..setTranslationRaw(tx, ty, 0.0);
                 }
               },
               behavior: HitTestBehavior.translucent,
@@ -475,48 +491,33 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                 _scheduleSavePageProgress(index);
               },
               itemBuilder: (context, index) {
-                return GestureDetector(
-                  onTapUp: (details) {
-                    final w = MediaQuery.sizeOf(context).width;
-                    final dx = details.localPosition.dx;
-                    if (dx < w * 0.24) {
-                      if (index > 0) {
-                        _pageController?.previousPage(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                        );
-                      } else if (chapter.prevChapterId != null) {
-                        _openChapter(chapter.prevChapterId!);
-                      }
-                    } else if (dx > w * 0.76) {
-                      if (index < totalPages - 1) {
-                        _pageController?.nextPage(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                        );
-                      } else if (chapter.nextChapterId != null) {
-                        _openChapter(chapter.nextChapterId!);
-                      }
-                    } else {
-                      _toggleHud();
+                return _ZoomablePagedPage(
+                  url: chapter.imageUrls[index],
+                  pageNumber: index + 1,
+                  chapterId: widget.chapterId,
+                  cachedAspectRatio: _aspectRatios[index],
+                  onAspectRatioKnown: (ratio) => _aspectRatios[index] = ratio,
+                  onTapLeft: () {
+                    if (index > 0) {
+                      _pageController?.previousPage(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                      );
+                    } else if (chapter.prevChapterId != null) {
+                      _openChapter(chapter.prevChapterId!);
                     }
                   },
-                  child: InteractiveViewer(
-                    minScale: 1.0,
-                    maxScale: 3.5,
-                    child: Center(
-                      child: _FullResReaderPage(
-                        key: ValueKey('pg-${widget.chapterId}-$index'),
-                        url: chapter.imageUrls[index],
-                        pageNumber: index + 1,
-                        fit: BoxFit.contain,
-                        cachedAspectRatio: _aspectRatios[index],
-                        onAspectRatioKnown: (ratio) {
-                          _aspectRatios[index] = ratio;
-                        },
-                      ),
-                    ),
-                  ),
+                  onTapRight: () {
+                    if (index < totalPages - 1) {
+                      _pageController?.nextPage(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                      );
+                    } else if (chapter.nextChapterId != null) {
+                      _openChapter(chapter.nextChapterId!);
+                    }
+                  },
+                  onTapCenter: _toggleHud,
                 );
               },
             ),
@@ -617,31 +618,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                             ),
                           ),
                         ),
-                        IconButton(
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            final current = _currentPage;
-                            ref.read(readerModeProvider.notifier).toggle();
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (!mounted) return;
-                              if (ref.read(readerModeProvider) == ReaderMode.paged) {
-                                _pageController?.jumpToPage(current);
-                              } else {
-                                _jumpWebtoonToPage(current, animate: false);
-                              }
-                            });
-                          },
-                          tooltip: mode == ReaderMode.webtoon
-                              ? 'Ganti ke mode Halaman'
-                              : 'Ganti ke mode Webtoon',
-                          icon: Icon(
-                            mode == ReaderMode.webtoon
-                                ? Icons.view_day_outlined
-                                : Icons.auto_stories_outlined,
-                            size: 20,
-                          ),
-                          color: Colors.white,
-                        ),
+                        // Mode toggle cukup di Bottom HUD (tanpa duplikasi di Top HUD agar judul lebih lega)
                         if (_mangaId.isNotEmpty)
                           IconButton(
                             onPressed: _openChapterDrawer,
@@ -757,7 +734,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                               const SizedBox(width: 8),
                               GestureDetector(
                                 onTap: () {
-                                  HapticFeedback.selectionClick();
+                                  AppHaptics.selection();
                                   final cur = _currentPage;
                                   ref.read(readerModeProvider.notifier).toggle();
                                   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -811,6 +788,96 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Wrapper halaman Paged mode dengan double-tap zoom 2.2x di titik ketukan.
+class _ZoomablePagedPage extends StatefulWidget {
+  const _ZoomablePagedPage({
+    required this.url,
+    required this.pageNumber,
+    required this.chapterId,
+    required this.onAspectRatioKnown,
+    required this.onTapLeft,
+    required this.onTapRight,
+    required this.onTapCenter,
+    this.cachedAspectRatio,
+  });
+
+  final String url;
+  final int pageNumber;
+  final String chapterId;
+  final double? cachedAspectRatio;
+  final ValueChanged<double> onAspectRatioKnown;
+  final VoidCallback onTapLeft;
+  final VoidCallback onTapRight;
+  final VoidCallback onTapCenter;
+
+  @override
+  State<_ZoomablePagedPage> createState() => _ZoomablePagedPageState();
+}
+
+class _ZoomablePagedPageState extends State<_ZoomablePagedPage> {
+  final TransformationController _controller = TransformationController();
+  Offset? _doubleTapPos;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleDoubleTap() {
+    final currentScale = _controller.value.getMaxScaleOnAxis();
+    if (currentScale > 1.05) {
+      _controller.value = Matrix4.identity();
+      return;
+    }
+    final size = MediaQuery.sizeOf(context);
+    final pos = _doubleTapPos ?? Offset(size.width / 2, size.height / 2);
+    const scale = 2.2;
+    final tx = (-pos.dx * (scale - 1)).clamp(-size.width * (scale - 1), 0.0);
+    final ty = (-pos.dy * (scale - 1)).clamp(-size.height * (scale - 1), 0.0);
+    _controller.value = Matrix4.diagonal3Values(scale, scale, 1.0)
+      ..setTranslationRaw(tx, ty, 0.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onDoubleTapDown: (d) => _doubleTapPos = d.localPosition,
+      onDoubleTap: _handleDoubleTap,
+      onTapUp: (details) {
+        if (_controller.value.getMaxScaleOnAxis() > 1.05) {
+          widget.onTapCenter();
+          return;
+        }
+        final w = MediaQuery.sizeOf(context).width;
+        final dx = details.localPosition.dx;
+        if (dx < w * 0.24) {
+          widget.onTapLeft();
+        } else if (dx > w * 0.76) {
+          widget.onTapRight();
+        } else {
+          widget.onTapCenter();
+        }
+      },
+      child: InteractiveViewer(
+        transformationController: _controller,
+        minScale: 1.0,
+        maxScale: 3.5,
+        child: Center(
+          child: _FullResReaderPage(
+            key: ValueKey('pg-${widget.chapterId}-${widget.pageNumber}'),
+            url: widget.url,
+            pageNumber: widget.pageNumber,
+            fit: BoxFit.contain,
+            cachedAspectRatio: widget.cachedAspectRatio,
+            onAspectRatioKnown: widget.onAspectRatioKnown,
+          ),
+        ),
       ),
     );
   }

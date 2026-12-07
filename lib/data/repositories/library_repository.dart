@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
 import '../models/library_models.dart';
+import '../models/settings_models.dart';
 
 class LibraryRepository {
   LibraryRepository(this._prefs);
@@ -13,6 +14,7 @@ class LibraryRepository {
   static const String _recentSearchKey = 'bellonime_recent_searches_v1';
   static const String _lastSourceKey = 'bellonime_last_source_v1';
   static const String _readerModeKey = 'bellonime_reader_mode_v1';
+  static const String _settingsKey = 'bellonime_settings_v1';
 
   // --- Bookmarks ---
   List<BookmarkItem> loadBookmarks() {
@@ -167,5 +169,120 @@ class LibraryRepository {
 
   Future<void> saveReaderMode(ReaderMode mode) async {
     await _prefs.setString(_readerModeKey, mode.name);
+  }
+
+  // --- App Settings ---
+  AppSettings loadSettings() {
+    final raw = _prefs.getString(_settingsKey);
+    if (raw == null || raw.isEmpty) return const AppSettings();
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return AppSettings.fromJson(decoded);
+      }
+    } catch (_) {}
+    return const AppSettings();
+  }
+
+  Future<void> saveSettings(AppSettings settings) async {
+    await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
+
+  // --- Backup & Restore JSON ---
+  String exportBackupJson() {
+    final payload = {
+      'app': 'BelloNime',
+      'version': 1,
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'bookmarks': loadBookmarks().map((e) => e.toJson()).toList(),
+      'history': loadHistory().map((e) => e.toJson()).toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Pulihkan bookmark & riwayat dari string JSON hasil export.
+  /// Melempar [FormatException] jika format tidak valid.
+  Future<({int bookmarks, int history})> importBackupJson(
+    String rawJson, {
+    bool merge = true,
+  }) async {
+    final decoded = jsonDecode(rawJson.trim());
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Format backup harus berupa objek JSON.');
+    }
+
+    final hasBm = decoded.containsKey('bookmarks');
+    final hasHist = decoded.containsKey('history');
+    if (!hasBm && !hasHist) {
+      throw const FormatException('File JSON tidak berisi data bookmarks atau history.');
+    }
+
+    final incomingBm = (decoded['bookmarks'] is List)
+        ? (decoded['bookmarks'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(BookmarkItem.fromJson)
+            .whereType<BookmarkItem>()
+            .toList()
+        : <BookmarkItem>[];
+
+    final incomingHist = (decoded['history'] is List)
+        ? (decoded['history'] as List)
+            .whereType<Map<String, dynamic>>()
+            .map(HistoryItem.fromJson)
+            .whereType<HistoryItem>()
+            .toList()
+        : <HistoryItem>[];
+
+    final List<BookmarkItem> finalBm;
+    if (merge) {
+      final map = <String, BookmarkItem>{};
+      for (final b in [...loadBookmarks(), ...incomingBm]) {
+        final key = '${b.source.id}::${b.mediaId}';
+        final prev = map[key];
+        if (prev == null || b.addedAt >= prev.addedAt) {
+          map[key] = b;
+        }
+      }
+      finalBm = map.values.toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    } else {
+      final seen = <String>{};
+      finalBm = [
+        for (final b in incomingBm)
+          if (seen.add('${b.source.id}::${b.mediaId}')) b,
+      ];
+    }
+
+    final List<HistoryItem> finalHist;
+    if (merge) {
+      final map = <String, HistoryItem>{};
+      for (final h in [...loadHistory(), ...incomingHist]) {
+        final key = h.seriesId.isNotEmpty
+            ? '${h.source.id}::${h.seriesId}'
+            : '${h.source.id}::e::${h.entryId}';
+        final prev = map[key];
+        if (prev == null || h.watchedAt >= prev.watchedAt) {
+          map[key] = h;
+        }
+      }
+      finalHist = (map.values.toList()
+            ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt)))
+          .take(AppConstants.maxHistoryItems)
+          .toList();
+    } else {
+      final seen = <String>{};
+      finalHist = [
+        for (final h in incomingHist)
+          if (seen.add(
+            h.seriesId.isNotEmpty
+                ? '${h.source.id}::${h.seriesId}'
+                : '${h.source.id}::e::${h.entryId}',
+          ))
+            h,
+      ].take(AppConstants.maxHistoryItems).toList();
+    }
+
+    await saveBookmarks(finalBm);
+    await _saveHistory(finalHist);
+    return (bookmarks: finalBm.length, history: finalHist.length);
   }
 }

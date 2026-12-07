@@ -5,183 +5,244 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../providers/app_providers.dart';
+import '../../widgets/ambient_glow_header.dart';
 
-class PortalScreen extends ConsumerWidget {
+class PortalScreen extends ConsumerStatefulWidget {
   const PortalScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PortalScreen> createState() => _PortalScreenState();
+}
+
+class _PortalScreenState extends ConsumerState<PortalScreen> {
+  DateTime? _lastBackPress;
+
+  void _handleBack() {
+    final now = DateTime.now();
+    if (_lastBackPress != null &&
+        now.difference(_lastBackPress!) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPress = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tekan sekali lagi untuk keluar',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white, fontSize: 12.5),
+          ),
+          backgroundColor: AppColors.surfaceElevated,
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(56, 0, 56, 24),
+          shape: StadiumBorder(),
+          duration: Duration(seconds: 2),
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final bookmarks = ref.watch(bookmarksProvider);
     final history = ref.watch(historyProvider);
+    final activeSource = ref.watch(activeSourceProvider);
+    final settings = ref.watch(appSettingsProvider);
     final latestHistory = history.isNotEmpty ? history.first : null;
     final totalSaved = bookmarks.length;
+    final glowColor = (latestHistory?.source ?? activeSource).accentColor;
 
-    return Scaffold(
-      backgroundColor: AppColors.bgDeep,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: (constraints.maxHeight - 28).clamp(0.0, double.infinity),
-                ),
-                child: IntrinsicHeight(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Top header bar
-                      Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppColors.borderSubtle),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Image.asset(
-                              'assets/images/mascot.png',
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'BelloNime',
-                            style: TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const Spacer(),
-                          _LibraryPillButton(
-                            count: totalSaved,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              context.go('/library');
-                            },
-                          ),
-                        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bgDeep,
+        body: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AmbientGlowHeader(
+                accentColor: glowColor,
+                enabled: settings.ambientGlowEnabled,
+                height: 320,
+                intensity: 0.12,
+              ),
+            ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight:
+                            (constraints.maxHeight - 28).clamp(0.0, double.infinity),
                       ),
-
-                      const Spacer(flex: 2),
-                      const SizedBox(height: 28),
-
-                      // Brand display header
-                      Center(
+                      child: IntrinsicHeight(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Container(
-                              width: 72,
-                              height: 72,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: AppColors.borderMedium),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Image.asset(
-                                'assets/images/mascot.png',
-                                fit: BoxFit.cover,
+                            // Top bar bersih tanpa duplikasi maskot/judul BelloNime
+                            Row(
+                              children: [
+                                IconButton(
+                                  onPressed: () {
+                                    AppHaptics.selection();
+                                    context.go('/settings');
+                                  },
+                                  tooltip: 'Setelan',
+                                  icon: const Icon(Icons.settings_outlined, size: 19),
+                                  color: AppColors.textMuted,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: AppColors.surface,
+                                    side: BorderSide(color: AppColors.borderSubtle),
+                                    minimumSize: const Size(36, 36),
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                ),
+                                const Spacer(),
+                                _LibraryPillButton(
+                                  count: totalSaved,
+                                  onTap: () {
+                                    AppHaptics.selection();
+                                    context.go('/library');
+                                  },
+                                ),
+                              ],
+                            ),
+
+                            const Spacer(flex: 2),
+                            const SizedBox(height: 26),
+
+                            // Single focal brand display header
+                            Center(
+                              child: Column(
+                                children: [
+                                  Container(
+                                    width: 76,
+                                    height: 76,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(22),
+                                      border: Border.all(color: AppColors.borderMedium),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: glowColor.withValues(
+                                            alpha:
+                                                settings.ambientGlowEnabled ? 0.16 : 0.0,
+                                          ),
+                                          blurRadius: 28,
+                                          offset: const Offset(0, 8),
+                                        ),
+                                      ],
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Image.asset(
+                                      'assets/images/mascot.png',
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  const Text(
+                                    'BelloNime.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 38,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -1.4,
+                                      height: 1.05,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Streaming anime & baca komik tanpa ribet.\nPilih sumber untuk mulai.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: AppColors.textMuted,
+                                      fontSize: 13.5,
+                                      height: 1.48,
+                                    ),
+                                  ),
+                                  if (latestHistory != null) ...[
+                                    const SizedBox(height: 18),
+                                    _ResumePill(
+                                      item: latestHistory,
+                                      onTap: () =>
+                                          _openResume(context, latestHistory),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 18),
-                            const Text(
-                              'BelloNime.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 38,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -1.4,
-                                height: 1.05,
+
+                            const SizedBox(height: 28),
+
+                            // 3 non-overlapping monochrome source cards dengan press-scale halus
+                            Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 460),
+                                child: Column(
+                                  children: [
+                                    for (final src in MediaSource.values) ...[
+                                      _PortalSourceCard(
+                                        source: src,
+                                        onTap: () async {
+                                          AppHaptics.light();
+                                          await ref
+                                              .read(activeSourceProvider.notifier)
+                                              .setSource(src);
+                                          if (context.mounted) context.go('/home');
+                                        },
+                                      ),
+                                      if (src != MediaSource.values.last)
+                                        const SizedBox(height: 10),
+                                    ],
+                                  ],
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Streaming anime & baca komik tanpa ribet.\nPilih sumber untuk mulai.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 13.5,
-                                height: 1.48,
+
+                            const SizedBox(height: 24),
+                            const Spacer(flex: 3),
+
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 6),
+                              child: Text(
+                                'BelloNime v${AppConstants.appVersion} · Multi-Sumber',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.textDim,
+                                  fontSize: 11.5,
+                                  letterSpacing: 0.1,
+                                ),
                               ),
                             ),
-                            if (latestHistory != null) ...[
-                              const SizedBox(height: 18),
-                              _ResumePill(
-                                item: latestHistory,
-                                onTap: () => _openResume(context, ref, latestHistory),
-                              ),
-                            ],
                           ],
                         ),
                       ),
-
-                      const SizedBox(height: 28),
-
-                      // 3 non-overlapping monochrome source cards
-                      Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 460),
-                          child: Column(
-                            children: [
-                              for (final src in MediaSource.values) ...[
-                                _PortalSourceCard(
-                                  source: src,
-                                  onTap: () async {
-                                    HapticFeedback.lightImpact();
-                                    await ref
-                                        .read(activeSourceProvider.notifier)
-                                        .setSource(src);
-                                    if (context.mounted) context.go('/home');
-                                  },
-                                ),
-                                if (src != MediaSource.values.last)
-                                  const SizedBox(height: 10),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-                      const Spacer(flex: 3),
-
-                      // Clean scroll-safe footer
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 6),
-                        child: Text(
-                          'BelloNime Android · Multi-Sumber',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.textDim,
-                            fontSize: 11.5,
-                            letterSpacing: 0.1,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
   }
 
-  void _openResume(BuildContext context, WidgetRef ref, HistoryItem item) {
-    HapticFeedback.lightImpact();
+  void _openResume(BuildContext context, HistoryItem item) {
+    AppHaptics.light();
     ref.read(activeSourceProvider.notifier).setSource(item.source);
     if (item.source.isManga) {
       context.push(
@@ -258,7 +319,8 @@ class _ResumePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = item.seriesTitle.trim().isNotEmpty ? item.seriesTitle.trim() : item.entryTitle;
+    final title =
+        item.seriesTitle.trim().isNotEmpty ? item.seriesTitle.trim() : item.entryTitle;
     final sub = item.entryTitle.trim().isNotEmpty && item.entryTitle.trim() != title
         ? ' · ${item.entryTitle.trim()}'
         : '';
@@ -316,7 +378,7 @@ class _ResumePill extends StatelessWidget {
   }
 }
 
-class _PortalSourceCard extends StatelessWidget {
+class _PortalSourceCard extends StatefulWidget {
   const _PortalSourceCard({
     required this.source,
     required this.onTap,
@@ -326,107 +388,126 @@ class _PortalSourceCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_PortalSourceCard> createState() => _PortalSourceCardState();
+}
+
+class _PortalSourceCardState extends State<_PortalSourceCard> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
+    final source = widget.source;
+    return AnimatedScale(
+      scale: _pressed ? 0.975 : 1.0,
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOutCubic,
+      child: Material(
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
-        splashColor: Colors.white.withValues(alpha: 0.06),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.borderSubtle),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.bgDeep,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderSubtle),
-                ),
-                child: Icon(
-                  source.icon,
-                  color: source.accentColor,
-                  size: 21,
-                ),
+        child: InkWell(
+          onTap: widget.onTap,
+          onHighlightChanged: (v) {
+            if (v != _pressed) setState(() => _pressed = v);
+          },
+          borderRadius: BorderRadius.circular(16),
+          splashColor: Colors.white.withValues(alpha: 0.06),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _pressed ? AppColors.borderMedium : AppColors.borderSubtle,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: source.accentColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          source.label,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            source.badge,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.bgDeep,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderSubtle),
+                  ),
+                  child: Icon(
+                    source.icon,
+                    color: source.accentColor,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: source.accentColor,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      source.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 12.5,
+                          const SizedBox(width: 6),
+                          Text(
+                            source.label,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.06),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              source.badge,
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        source.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  shape: BoxShape.circle,
+                const SizedBox(width: 8),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 16,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.arrow_forward_rounded,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
 import '../../../data/models/manga_models.dart';
@@ -194,7 +194,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   void _switchSource(MediaSource src) {
     if (src == _source) return;
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     setState(() {
       _source = src;
       _animeResults = const [];
@@ -208,19 +208,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  int _columnCount(double width) {
-    if (width >= 900) return 5;
-    if (width >= 640) return 4;
-    if (width >= 420) return 3;
-    return 2;
-  }
-
   @override
   Widget build(BuildContext context) {
     final recent = ref.watch(recentSearchesProvider);
+    final settings = ref.watch(appSettingsProvider);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final width = MediaQuery.sizeOf(context).width;
-    final cols = _columnCount(width);
+    final cols = settings.gridDensity.resolveColumns(width);
     final resultCount = _source.isManga ? _mangaResults.length : _animeResults.length;
 
     return Scaffold(

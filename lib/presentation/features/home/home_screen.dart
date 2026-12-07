@@ -1,19 +1,22 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
+import '../../../data/models/library_models.dart';
 import '../../../data/models/manga_models.dart';
 import '../../../providers/app_providers.dart';
+import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/bottom_floating_dock.dart';
 import '../../widgets/error_state_view.dart';
 import '../../widgets/genre_pill_strip.dart';
 import '../../widgets/media_card.dart';
+import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
 
@@ -321,13 +324,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ]);
   }
 
-  int _columnCount(double width) {
-    if (width >= 900) return 5;
-    if (width >= 640) return 4;
-    if (width >= 420) return 3;
-    return 2;
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen<MediaSource>(activeSourceProvider, (prev, next) {
@@ -336,6 +332,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0);
         }
+      }
+    });
+
+    ref.listen<int>(homeScrollToTopProvider, (_, __) {
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
       }
     });
 
@@ -351,13 +357,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
 
     final source = ref.watch(activeSourceProvider);
+    final settings = ref.watch(appSettingsProvider);
+    final history = ref.watch(historyProvider);
+    final dismissedKey = ref.watch(dismissedResumeKeyProvider);
     final st = _cache[source]!;
     final feedKey = st.currentFeedKey;
     final feed = st.feedFor(feedKey);
     final tabs = AppConstants.tabsFor(source);
     final width = MediaQuery.sizeOf(context).width;
-    final cols = _columnCount(width);
+    final cols = settings.gridDensity.resolveColumns(width);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    HistoryItem? sourceResume;
+    for (final h in history) {
+      if (h.source == source) {
+        final key = '${h.source.id}::${h.entryId}';
+        if (key != dismissedKey) {
+          sourceResume = h;
+        }
+        break;
+      }
+    }
 
     final genrePills = source.isManga
         ? st.mangaGenres.map((g) => GenrePillItem(id: g.slug, label: g.name)).toList()
@@ -371,124 +391,138 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      body: RefreshIndicator(
-        color: Colors.white,
-        backgroundColor: AppColors.surfaceElevated,
-        edgeOffset: MediaQuery.paddingOf(context).top + 54,
-        onRefresh: () => _handleRefresh(source),
-        child: CustomScrollView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            // Compact minimalist top bar
-            SliverAppBar(
-              floating: true,
-              snap: true,
-              pinned: false,
-              automaticallyImplyLeading: false,
-              backgroundColor: AppColors.bg.withValues(alpha: 0.94),
-              surfaceTintColor: Colors.transparent,
-              toolbarHeight: 58,
-              titleSpacing: 16,
-              title: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      context.go('/');
-                    },
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(color: AppColors.borderSubtle),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Image.asset(
-                        'assets/images/mascot.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: () => showSourcePickerSheet(context, ref),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: AppColors.borderSubtle),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6.5,
-                            height: 6.5,
-                            decoration: BoxDecoration(
-                              color: source.accentColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          Text(
-                            source.label,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.15,
-                            ),
-                          ),
-                          const SizedBox(width: 3),
-                          const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: AppColors.textMuted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      context.push(AppRoutes.search(source: source));
-                    },
-                    tooltip: 'Cari',
-                    icon: const Icon(Icons.search_rounded, size: 21),
-                    color: AppColors.textSecondary,
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.surface,
-                      side: BorderSide(color: AppColors.borderSubtle),
-                      minimumSize: const Size(36, 36),
-                      padding: EdgeInsets.zero,
-                    ),
-                  ),
-                ],
-              ),
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AmbientGlowHeader(
+              accentColor: source.accentColor,
+              enabled: settings.ambientGlowEnabled,
+              height: 250,
+              intensity: 0.11,
             ),
+          ),
+          RefreshIndicator(
+            color: Colors.white,
+            backgroundColor: AppColors.surfaceElevated,
+            edgeOffset: MediaQuery.paddingOf(context).top + 54,
+            onRefresh: () => _handleRefresh(source),
+            child: CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                // Top bar bersih tanpa duplikasi tombol Cari (sudah ada di floating dock)
+                SliverAppBar(
+                  floating: true,
+                  snap: true,
+                  pinned: false,
+                  automaticallyImplyLeading: false,
+                  backgroundColor: AppColors.bg.withValues(alpha: 0.88),
+                  surfaceTintColor: Colors.transparent,
+                  toolbarHeight: 58,
+                  titleSpacing: 16,
+                  title: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          AppHaptics.selection();
+                          context.go('/');
+                        },
+                        child: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: AppColors.borderSubtle),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Image.asset(
+                            'assets/images/mascot.png',
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () => showSourcePickerSheet(context, ref),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: AppColors.borderSubtle),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                width: 6.5,
+                                height: 6.5,
+                                decoration: BoxDecoration(
+                                  color: source.accentColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                source.label,
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.15,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 16,
+                                color: AppColors.textMuted,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        source.subtitle,
+                        style: const TextStyle(
+                          color: AppColors.textDim,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
-            // Top Trending Carousel — tanpa heading agar bersih & fokus ke poster
-            if (showCarouselSkeleton || hasCarousel)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6, bottom: 18),
-                  child: SizedBox(
-                    height: 234,
-                    child: showCarouselSkeleton
-                        ? ListView.separated(
-                            scrollDirection: Axis.horizontal,
+                // Top Trending Carousel — tanpa heading agar bersih & fokus ke poster
+                if (showCarouselSkeleton || hasCarousel)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: 6,
+                        bottom: sourceResume != null ? 14 : 18,
+                      ),
+                      child: SizedBox(
+                        height: 234,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: showCarouselSkeleton
+                              ? ListView.separated(
+                                  key: ValueKey('skel-${source.id}'),
+                                  scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             itemCount: 5,
                             separatorBuilder: (_, __) => const SizedBox(width: 11),
                             itemBuilder: (_, __) => const MediaCardSkeleton(width: 132),
                           )
                         : ListView.separated(
+                            key: ValueKey('car-${source.id}'),
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             itemCount: source.isManga
@@ -542,6 +576,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               );
                             },
                           ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+            // Mini strip "Lanjut" khusus riwayat terakhir dari sumber aktif
+            if (sourceResume != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Builder(
+                    builder: (_) {
+                      final r = sourceResume!;
+                      return _MiniResumeBanner(
+                        item: r,
+                        onTap: () {
+                          AppHaptics.light();
+                          if (r.source.isManga) {
+                            context.push(
+                              AppRoutes.mangaRead(
+                                r.entryId,
+                                mangaId: r.seriesId,
+                                title: r.seriesTitle,
+                                poster: r.poster,
+                              ),
+                            );
+                          } else {
+                            context.push(
+                              AppRoutes.animeWatch(r.source, r.entryId, poster: r.poster),
+                            );
+                          }
+                        },
+                        onDismiss: () {
+                          AppHaptics.selection();
+                          ref.read(dismissedResumeKeyProvider.notifier).state =
+                              '${r.source.id}::${r.entryId}';
+                        },
+                      );
+                    },
                   ),
                 ),
               ),
@@ -760,6 +833,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
       ),
+        ],
+      ),
     );
   }
 
@@ -781,5 +856,148 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
       );
     }
+  }
+}
+
+class _MiniResumeBanner extends StatelessWidget {
+  const _MiniResumeBanner({
+    required this.item,
+    required this.onTap,
+    required this.onDismiss,
+  });
+
+  final HistoryItem item;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPage = item.source.isManga &&
+        item.lastPageIndex != null &&
+        item.totalPages != null &&
+        item.totalPages! > 0;
+    final curPage = hasPage ? (item.lastPageIndex! + 1).clamp(1, item.totalPages!) : 0;
+    final ratio = hasPage ? (curPage / item.totalPages!).clamp(0.0, 1.0) : 0.0;
+    final meta = hasPage
+        ? '${item.entryTitle} · Hal. $curPage/${item.totalPages}'
+        : item.entryTitle;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(13),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: AppColors.borderSubtle),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 8, 4, 8),
+                child: Row(
+                  children: [
+                    PosterImage(
+                      url: item.poster,
+                      width: 34,
+                      height: 46,
+                      memCacheWidth: 120,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 5,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                  color: item.source.accentColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                item.source.isManga ? 'Lanjut baca' : 'Lanjut nonton',
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              if (meta.isNotEmpty) ...[
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    '· $meta',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.textDim,
+                                      fontSize: 10.5,
+                                      fontFeatures: kTabularFigures,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.seriesTitle.isNotEmpty
+                                ? item.seriesTitle
+                                : item.entryTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.play_arrow_rounded,
+                      size: 19,
+                      color: AppColors.textSecondary,
+                    ),
+                    IconButton(
+                      onPressed: onDismiss,
+                      icon: const Icon(Icons.close_rounded, size: 15),
+                      color: AppColors.textDim,
+                      tooltip: 'Sembunyikan',
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
+              ),
+              if (hasPage)
+                SizedBox(
+                  height: 2,
+                  width: double.infinity,
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    backgroundColor: Colors.white.withValues(alpha: 0.06),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      item.source.accentColor.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

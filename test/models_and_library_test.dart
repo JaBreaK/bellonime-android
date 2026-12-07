@@ -2,6 +2,7 @@ import 'package:bellonime/core/constants/app_constants.dart';
 import 'package:bellonime/data/models/anime_models.dart';
 import 'package:bellonime/data/models/library_models.dart';
 import 'package:bellonime/data/models/manga_models.dart';
+import 'package:bellonime/data/models/settings_models.dart';
 import 'package:bellonime/data/repositories/library_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -291,6 +292,89 @@ void main() {
 
       expect(repo.loadLastSource(), MediaSource.belloreaper);
       expect(repo.loadReaderMode(), ReaderMode.paged);
+    });
+
+    test('persists AppSettings and normalizes custom API base URL', () async {
+      expect(repo.loadSettings().startPage, StartPage.portal);
+      expect(AppSettings.normalizeBaseUrl('https://my-api.example.com///'), 'https://my-api.example.com');
+      expect(AppSettings.normalizeBaseUrl('ftp://bad.host'), '');
+      expect(GridDensity.two.resolveColumns(390), 2);
+      expect(GridDensity.three.resolveColumns(390), 3);
+
+      const custom = AppSettings(
+        startPage: StartPage.home,
+        defaultSource: MediaSource.belloreaper,
+        gridDensity: GridDensity.three,
+        hapticsEnabled: false,
+        ambientGlowEnabled: false,
+        wakelockEnabled: false,
+        adBlockEnabled: false,
+        customApiBaseUrl: 'https://custom.bellonime.dev/',
+      );
+      await repo.saveSettings(custom);
+      final loaded = repo.loadSettings();
+
+      expect(loaded.startPage, StartPage.home);
+      expect(loaded.defaultSource, MediaSource.belloreaper);
+      expect(loaded.gridDensity, GridDensity.three);
+      expect(loaded.hapticsEnabled, isFalse);
+      expect(loaded.ambientGlowEnabled, isFalse);
+      expect(loaded.wakelockEnabled, isFalse);
+      expect(loaded.adBlockEnabled, isFalse);
+      expect(loaded.effectiveApiBaseUrl, 'https://custom.bellonime.dev');
+    });
+
+    test('exports and imports JSON collection backup with merge & overwrite', () async {
+      await repo.saveBookmarks(const [
+        BookmarkItem(
+          mediaId: 'frieren',
+          title: 'Frieren',
+          poster: 'https://img/f.jpg',
+          source: MediaSource.samehadaku,
+          addedAt: 1000,
+        ),
+      ]);
+      await repo.upsertHistory(const HistoryItem(
+        entryId: 'ch-5',
+        entryTitle: 'Ch. 5',
+        seriesId: 'orv',
+        seriesTitle: 'ORV',
+        poster: 'https://img/o.jpg',
+        source: MediaSource.belloreaper,
+        watchedAt: 2000,
+        lastPageIndex: 8,
+        totalPages: 24,
+      ));
+
+      final exported = repo.exportBackupJson();
+
+      // Tambah bookmark lokal baru lalu restore mode merge
+      await repo.saveBookmarks(const [
+        BookmarkItem(
+          mediaId: 'one-piece',
+          title: 'One Piece',
+          poster: 'https://img/op.jpg',
+          source: MediaSource.otakudesu,
+          addedAt: 3000,
+        ),
+      ]);
+      await repo.clearHistory();
+
+      final merged = await repo.importBackupJson(exported, merge: true);
+      expect(merged.bookmarks, 2);
+      expect(merged.history, 1);
+      expect(repo.loadHistory().first.lastPageIndex, 8);
+
+      // Restore mode overwrite
+      final overwritten = await repo.importBackupJson(exported, merge: false);
+      expect(overwritten.bookmarks, 1);
+      expect(repo.loadBookmarks().first.mediaId, 'frieren');
+
+      // Invalid JSON melempar FormatException
+      expect(
+        () => repo.importBackupJson('{"foo":"bar"}'),
+        throwsFormatException,
+      );
     });
   });
 }

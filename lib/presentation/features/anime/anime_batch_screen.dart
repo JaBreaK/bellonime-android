@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
 import '../../../providers/app_providers.dart';
@@ -58,7 +58,7 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
   }
 
   Future<void> _openUrl(String rawUrl) async {
-    HapticFeedback.selectionClick();
+    AppHaptics.selection();
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) return;
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);

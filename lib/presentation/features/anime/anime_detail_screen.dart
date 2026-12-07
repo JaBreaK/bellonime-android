@@ -1,12 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
 import '../../../data/models/library_models.dart';
@@ -123,7 +123,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    final synopsisText = detail?.synopsisParagraphs.join('\n\n') ?? '';
+    final synopsisText = detail?.synopsisParagraphs.join('\n') ?? '';
     final firstEp = detail?.firstEpisode;
     final filteredEps = detail != null ? _filteredEpisodes(detail) : const <EpisodeSummary>[];
     final displayedEps = filteredEps.take(_visibleCount).toList();
@@ -372,7 +372,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                         GestureDetector(
                                           onTap: () {
                                             if (g.genreId.isEmpty) return;
-                                            HapticFeedback.selectionClick();
+                                            AppHaptics.selection();
                                             ref.read(pendingGenreFilterProvider.notifier).state = (
                                               source: widget.source,
                                               genreId: g.genreId,
@@ -466,7 +466,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                     if (resumeItem != null || firstEp != null)
                       FilledButton.icon(
                         onPressed: () {
-                          HapticFeedback.lightImpact();
+                          AppHaptics.light();
                           final targetId = resumeItem?.entryId ?? firstEp!.episodeId;
                           context.push(
                             AppRoutes.animeWatch(
@@ -512,7 +512,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             label: isBookmarked ? 'Tersimpan' : 'Bookmark',
                             active: isBookmarked,
                             onTap: () async {
-                              HapticFeedback.selectionClick();
+                              AppHaptics.selection();
                               final added = await ref.read(bookmarksProvider.notifier).toggle(
                                     BookmarkItem(
                                       mediaId: widget.animeId,
@@ -550,7 +550,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               icon: Icons.folder_zip_outlined,
                               label: 'Batch',
                               onTap: () {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 context.push(
                                   AppRoutes.animeBatch(widget.source, detail.batchId!),
                                 );
@@ -687,7 +687,11 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                           const SizedBox(width: 8),
                         ] else ...[
                           Text(
-                            '${filteredEps.length} Episode',
+                            formatEntryRangeLabel(
+                                  filteredEps.map((e) => parseEpisodeNumber(e.title)),
+                                  prefix: 'Ep',
+                                ) ??
+                                'Urutan',
                             style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 12,
@@ -699,7 +703,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                         ],
                         GestureDetector(
                           onTap: () {
-                            HapticFeedback.selectionClick();
+                            AppHaptics.selection();
                             setState(() => _newestFirst = !_newestFirst);
                           },
                           child: Container(
@@ -776,7 +780,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             borderRadius: BorderRadius.circular(11),
                             child: InkWell(
                               onTap: () {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 context.push(
                                   AppRoutes.animeWatch(
                                     widget.source,

@@ -1,12 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../data/models/manga_models.dart';
@@ -390,7 +390,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                         GestureDetector(
                                           onTap: () {
                                             if (g.slug.isEmpty) return;
-                                            HapticFeedback.selectionClick();
+                                            AppHaptics.selection();
                                             ref.read(pendingGenreFilterProvider.notifier).state = (
                                               source: MediaSource.belloreaper,
                                               genreId: g.slug,
@@ -472,7 +472,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     if (resumeItem != null || firstCh != null)
                       FilledButton.icon(
                         onPressed: () {
-                          HapticFeedback.lightImpact();
+                          AppHaptics.light();
                           final targetId = resumeItem?.entryId ?? firstCh!.chapterId;
                           context.push(
                             AppRoutes.mangaRead(
@@ -518,7 +518,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                         onTap: detail == null
                             ? null
                             : () async {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 final added =
                                     await ref.read(bookmarksProvider.notifier).toggle(
                                           BookmarkItem(
@@ -743,7 +743,11 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           const SizedBox(width: 8),
                         ] else ...[
                           Text(
-                            '${filtered.length} Chapter',
+                            formatEntryRangeLabel(
+                                  filtered.map((c) => c.numericOrder),
+                                  prefix: 'Ch.',
+                                ) ??
+                                'Urutan',
                             style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 12,
@@ -755,7 +759,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                         ],
                         GestureDetector(
                           onTap: () {
-                            HapticFeedback.selectionClick();
+                            AppHaptics.selection();
                             setState(() => _newestFirst = !_newestFirst);
                           },
                           child: Container(
@@ -833,7 +837,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                             borderRadius: BorderRadius.circular(11),
                             child: InkWell(
                               onTap: () {
-                                HapticFeedback.selectionClick();
+                                AppHaptics.selection();
                                 context.push(
                                   AppRoutes.mangaRead(
                                     ch.chapterId,

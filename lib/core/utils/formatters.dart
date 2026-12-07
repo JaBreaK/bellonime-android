@@ -126,6 +126,37 @@ String compactDownloadFormatLabel(String rawTitle) {
   return stripped.isNotEmpty ? stripped : trimmed;
 }
 
+/// Format rentang nomor episode/chapter ringkas (`Ep 1–10`, `Ch. 1–156`) tanpa menduplikasi jumlah tab.
+String? formatEntryRangeLabel(
+  Iterable<double?> numbers, {
+  required String prefix,
+}) {
+  double? minVal;
+  double? maxVal;
+  for (final n in numbers) {
+    if (n == null) continue;
+    if (minVal == null || n < minVal) minVal = n;
+    if (maxVal == null || n > maxVal) maxVal = n;
+  }
+  if (minVal == null || maxVal == null) return null;
+  final minStr = formatChapterNumber(minVal);
+  final maxStr = formatChapterNumber(maxVal);
+  if (minStr == maxStr) return '$prefix $minStr';
+  return '$prefix $minStr–$maxStr';
+}
+
+/// Format ukuran byte menjadi label mudah dibaca (`0 B`, `420 KB`, `14.2 MB`, `1.2 GB`).
+String formatBytes(int bytes) {
+  if (bytes <= 0) return '0 B';
+  if (bytes < 1024) return '$bytes B';
+  final kb = bytes / 1024;
+  if (kb < 1024) return '${kb.toStringAsFixed(kb >= 100 ? 0 : 1)} KB';
+  final mb = kb / 1024;
+  if (mb < 1024) return '${mb.toStringAsFixed(mb >= 100 ? 0 : 1)} MB';
+  final gb = mb / 1024;
+  return '${gb.toStringAsFixed(2)} GB';
+}
+
 /// Format angka integer bila tanpa desimal (`156.0` -> `156`, `12.5` -> `12.5`).
 String formatChapterNumber(dynamic raw) {
   if (raw == null) return '';

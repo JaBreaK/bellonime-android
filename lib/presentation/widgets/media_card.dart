@@ -3,8 +3,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import 'poster_image.dart';
 
-/// Kartu poster 3:4 monokrom minimalis tanpa BackdropFilter agar smooth di Android low-end.
-class MediaCard extends StatelessWidget {
+/// Kartu poster 3:4 monokrom minimalis dengan efek press-scale halus (tanpa BackdropFilter).
+class MediaCard extends StatefulWidget {
   const MediaCard({
     super.key,
     required this.title,
@@ -33,125 +33,144 @@ class MediaCard extends StatelessWidget {
   final int titleMaxLines;
 
   @override
+  State<MediaCard> createState() => _MediaCardState();
+}
+
+class _MediaCardState extends State<MediaCard> {
+  bool _pressed = false;
+
+  bool _hasTopBadge(String? cleanScore) {
+    return (widget.topLeftBadge != null && widget.topLeftBadge!.trim().isNotEmpty) ||
+        cleanScore != null ||
+        (widget.topRightBadge != null && widget.topRightBadge!.trim().isNotEmpty);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final cleanScore = formatScore(topRightScore);
+    final cleanScore = formatScore(widget.topRightScore);
     final Widget poster = PosterImage(
-      url: posterUrl,
-      memCacheWidth: memCacheWidth,
+      url: widget.posterUrl,
+      memCacheWidth: widget.memCacheWidth,
       fit: BoxFit.cover,
     );
 
     return SizedBox(
-      width: width,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          splashColor: Colors.white.withValues(alpha: 0.06),
-          highlightColor: Colors.white.withValues(alpha: 0.04),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AspectRatio(
-                aspectRatio: 3 / 4,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (heroTag != null && heroTag!.isNotEmpty)
-                        Hero(tag: heroTag!, child: poster)
-                      else
-                        poster,
-                      // Whisper-thin top gradient untuk kontras badge tanpa blur berat.
-                      if (_hasTopBadge(cleanScore))
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 52,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    AppColors.bgDeep.withValues(alpha: 0.56),
-                                    Colors.transparent,
-                                  ],
+      width: widget.width,
+      child: AnimatedScale(
+        scale: _pressed ? 0.965 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
+            onHighlightChanged: (v) {
+              if (v != _pressed) setState(() => _pressed = v);
+            },
+            borderRadius: BorderRadius.circular(12),
+            splashColor: Colors.white.withValues(alpha: 0.06),
+            highlightColor: Colors.white.withValues(alpha: 0.03),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: 3 / 4,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _pressed ? AppColors.borderMedium : AppColors.borderSubtle,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (widget.heroTag != null && widget.heroTag!.isNotEmpty)
+                          Hero(tag: widget.heroTag!, child: poster)
+                        else
+                          poster,
+                        // Whisper-thin top gradient untuk kontras badge tanpa blur berat.
+                        if (_hasTopBadge(cleanScore))
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: 52,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      AppColors.bgDeep.withValues(alpha: 0.56),
+                                      Colors.transparent,
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      if (topLeftBadge != null && topLeftBadge!.trim().isNotEmpty)
-                        Positioned(
-                          top: 6,
-                          left: 6,
-                          child: _PosterBadge(label: topLeftBadge!.trim()),
-                        ),
-                      if (cleanScore != null)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: _ScoreBadge(score: cleanScore),
-                        )
-                      else if (topRightBadge != null && topRightBadge!.trim().isNotEmpty)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: _PosterBadge(label: topRightBadge!.trim()),
-                        ),
-                    ],
+                        if (widget.topLeftBadge != null &&
+                            widget.topLeftBadge!.trim().isNotEmpty)
+                          Positioned(
+                            top: 6,
+                            left: 6,
+                            child: _PosterBadge(label: widget.topLeftBadge!.trim()),
+                          ),
+                        if (cleanScore != null)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: _ScoreBadge(score: cleanScore),
+                          )
+                        else if (widget.topRightBadge != null &&
+                            widget.topRightBadge!.trim().isNotEmpty)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: _PosterBadge(label: widget.topRightBadge!.trim()),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                title,
-                maxLines: titleMaxLines,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.28,
-                  letterSpacing: -0.1,
-                ),
-              ),
-              if (metaLine != null && metaLine!.trim().isNotEmpty) ...[
-                const SizedBox(height: 2.5),
+                const SizedBox(height: 7),
                 Text(
-                  metaLine!.trim(),
-                  maxLines: 1,
+                  widget.title,
+                  maxLines: widget.titleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: AppColors.textDim,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w400,
-                    fontFeatures: kTabularFigures,
+                    color: AppColors.textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.28,
+                    letterSpacing: -0.1,
                   ),
                 ),
+                if (widget.metaLine != null && widget.metaLine!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2.5),
+                  Text(
+                    widget.metaLine!.trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textDim,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
+                      fontFeatures: kTabularFigures,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
     );
-  }
-
-  bool _hasTopBadge(String? cleanScore) {
-    return (topLeftBadge != null && topLeftBadge!.trim().isNotEmpty) ||
-        cleanScore != null ||
-        (topRightBadge != null && topRightBadge!.trim().isNotEmpty);
   }
 }
 
