@@ -404,7 +404,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                             ),
                                             decoration: BoxDecoration(
                                               color: AppColors.surface,
-                                              borderRadius: BorderRadius.circular(999),
+                                              borderRadius: BorderRadius.circular(8),
                                               border: Border.all(color: AppColors.borderSubtle),
                                             ),
                                             child: Text(

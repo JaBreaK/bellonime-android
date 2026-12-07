@@ -41,7 +41,7 @@ class GenrePillStrip extends StatelessWidget {
           itemBuilder: (_, index) => PulseSkeleton(
             width: 56.0 + (index % 3) * 18,
             height: 32,
-            borderRadius: const BorderRadius.all(Radius.circular(999)),
+            borderRadius: const BorderRadius.all(Radius.circular(10)),
           ),
         ),
       );
@@ -83,10 +83,10 @@ class GenrePillStrip extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 140),
                 alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 13),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
                   color: active ? Colors.white : AppColors.surface,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: active ? Colors.white : AppColors.borderSubtle,
                   ),

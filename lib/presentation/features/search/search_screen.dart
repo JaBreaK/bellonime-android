@@ -571,7 +571,7 @@ class _SourceChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: active ? Colors.white : AppColors.surface,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: active ? Colors.white : AppColors.borderSubtle,
           ),
@@ -605,7 +605,7 @@ class _RecentChip extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Row(
@@ -613,7 +613,7 @@ class _RecentChip extends StatelessWidget {
         children: [
           InkWell(
             onTap: onTap,
-            borderRadius: const BorderRadius.horizontal(left: Radius.circular(999)),
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 7, 6, 7),
               child: Row(
@@ -634,7 +634,7 @@ class _RecentChip extends StatelessWidget {
           ),
           InkWell(
             onTap: onRemove,
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(999)),
+            borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
             child: const Padding(
               padding: EdgeInsets.fromLTRB(4, 7, 10, 7),
               child: Icon(Icons.close_rounded, size: 13.5, color: AppColors.textDim),
