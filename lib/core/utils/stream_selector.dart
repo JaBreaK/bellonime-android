@@ -1,8 +1,22 @@
 import '../../data/models/anime_models.dart';
 import 'formatters.dart';
 
-/// Perbaiki URL embed yang rusak/ganda (mis. Otakudesu `filedon.co/embed/https://filedon.co/view/<id>`)
-/// dan tolak placeholder seperti `no iframe found`.
+const List<String> _defunctHostFragments = [
+  'solidfiles',
+  'zippyshare',
+  'hadestream',
+];
+
+bool isDefunctStreamHost(String hostOrTitle) {
+  final lower = hostOrTitle.toLowerCase();
+  for (final frag in _defunctHostFragments) {
+    if (lower.contains(frag)) return true;
+  }
+  return false;
+}
+
+/// Perbaiki URL embed yang rusak/ganda (mis. Otakudesu `filedon.co/embed/https://filedon.co/view/<id>`),
+/// tolak placeholder (`no iframe found`), dan lewati domain mati permanen (`solidfiles`/`zippyshare`).
 String normalizeStreamUrl(String? raw) {
   if (raw == null) return '';
   var s = raw.trim();
@@ -31,6 +45,7 @@ String normalizeStreamUrl(String? raw) {
   if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
     return '';
   }
+  if (isDefunctStreamHost(uri.host)) return '';
   return s;
 }
 
@@ -64,35 +79,50 @@ class QualityOption {
   final List<StreamCandidate> candidates;
 }
 
-/// Skor stabilitas/kecepatan host (makin kecil makin cepat & ramah HP low-end).
+/// Skor stabilitas/kecepatan host berbasis uji live anime lama & terbaru (makin kecil makin baik).
 int computeHostPriority(String hostOrTitle, {String? knownUrl}) {
   final combined = '${hostOrTitle.toLowerCase()} ${(knownUrl ?? '').toLowerCase()}';
   if (RegExp(r'\.(mp4|m3u8)(\?|$)').hasMatch(combined)) return 0;
+  if (isDefunctStreamHost(combined)) return 95;
+  if (combined.contains('dood') || combined.contains('playmogo')) return 85;
   if (combined.contains('blogger') ||
       combined.contains('blogspot') ||
       combined.contains('odcdn')) {
     return 10;
   }
-  if (combined.contains('ondesu') ||
+  if (combined.contains('wibufile') ||
+      combined.contains('premium') ||
+      combined.contains('ondesu') ||
       combined.contains('odstream') ||
+      combined.contains('playdesu') ||
+      combined.contains('desudesu') ||
+      combined.contains('moedesu') ||
+      combined.contains('otakustream') ||
+      combined.contains('otakuplay') ||
+      combined.contains('desudrive') ||
       combined.contains('desustream') ||
-      combined.contains('pixeldrain') ||
-      combined.contains('pdrain') ||
       combined.contains('filedon') ||
       combined.contains('vip')) {
-    return 16;
+    return 14;
   }
   if (combined.contains('kraken') ||
       combined.contains('gdrive') ||
       combined.contains('acefile') ||
-      combined.contains('mp4upload') ||
       combined.contains('vidhide') ||
       combined.contains('streamwish') ||
       combined.contains('yourupload')) {
-    return 26;
+    return 28;
+  }
+  if (combined.contains('pixeldrain') ||
+      combined.contains('pdrain') ||
+      combined.contains('nakama') ||
+      combined.contains('filelions') ||
+      combined.contains('mp4upload') ||
+      combined.contains('mp4load')) {
+    return 34;
   }
   if (combined.contains('mega')) return 55;
-  return 35;
+  return 38;
 }
 
 String _canonicalQualityId(String rawTitle) {
@@ -174,6 +204,7 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
     for (final s in q.serverList) {
       if (s.serverId.isEmpty) continue;
       final cleanName = cleanServerTitle(s.title, q.title);
+      if (isDefunctStreamHost(cleanName)) continue;
       addCandidate(
         qId,
         StreamCandidate(

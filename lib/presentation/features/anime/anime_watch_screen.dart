@@ -53,6 +53,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   int _candidateIndex = 0;
   int _loadGeneration = 0;
   final Set<String> _triedUrls = {};
+  final Set<String> _downHosts = {};
 
   String _activeStreamUrl = '';
   bool _resolvingServer = false;
@@ -192,6 +193,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   Future<void> _loadEpisode() async {
     final gen = ++_loadGeneration;
     _triedUrls.clear();
+    _downHosts.clear();
 
     // Baca detik tersimpan sebelum upsert riwayat
     final existing = _historyNotifier.findForEpisode(widget.source, widget.episodeId);
@@ -290,6 +292,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
       final url = await repo.fetchServerUrl(widget.source, candidate.serverId);
       if (!mounted || gen != _loadGeneration) return;
       if (url == null || url.isEmpty) continue;
+      final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+      if (host.isNotEmpty && _downHosts.contains(host)) continue;
       if (!_triedUrls.add(url)) continue;
 
       setState(() {
@@ -309,6 +313,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
         final url = await repo.fetchServerUrl(widget.source, candidate.serverId);
         if (!mounted || gen != _loadGeneration) return;
         if (url == null || url.isEmpty) continue;
+        final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+        if (host.isNotEmpty && _downHosts.contains(host)) continue;
         if (!_triedUrls.add(url)) continue;
 
         setState(() {
@@ -338,6 +344,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     }
     ref.read(appSettingsProvider.notifier).setPreferredQuality(option.id);
     _triedUrls.clear();
+    _downHosts.clear();
     await _resolveFromQueue(
       option,
       startIndex: 0,
@@ -345,10 +352,14 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     );
   }
 
-  /// Auto-failover saat embed mengembalikan error HTTP/jaringan atau macet terlalu lama.
-  Future<void> _handleAutoFailover() async {
+  /// Auto-failover saat embed mengembalikan error HTTP/jaringan, soft-404, atau macet.
+  Future<void> _handleAutoFailover(bool hostDown) async {
     final active = _activeQuality;
     if (active == null || _resolvingServer) return;
+    if (hostDown) {
+      final failedHost = Uri.tryParse(_activeStreamUrl)?.host.toLowerCase() ?? '';
+      if (failedHost.isNotEmpty) _downHosts.add(failedHost);
+    }
     if (_lastPositionSeconds >= 5) {
       _resumeSeconds = _lastPositionSeconds;
       _shownResumeToast = true;
@@ -384,6 +395,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
 
     // Jika sudah mencoba semua jalur, reset daftar lalu putar ulang dari jalur tercepat.
     _triedUrls.clear();
+    _downHosts.clear();
     _showToast('Mencoba ulang dari jalur tercepat');
     await _resolveFromQueue(
       _qualityOptions.first,
@@ -562,6 +574,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                 FilledButton(
                                   onPressed: () {
                                     _triedUrls.clear();
+                                    _downHosts.clear();
                                     _resolveFromQueue(
                                       _activeQuality ?? _qualityOptions.first,
                                       startIndex: 0,
@@ -1107,7 +1120,7 @@ class _HybridVideoPlayer extends StatefulWidget {
   final int resumeSeconds;
   final void Function(int positionSeconds, int durationSeconds, bool resumed)
       onProgressReported;
-  final VoidCallback onPlaybackFailed;
+  final ValueChanged<bool> onPlaybackFailed;
   final ValueChanged<bool> onFullscreenChanged;
   final bool adBlockEnabled;
   final VoidCallback? onSwitchBackup;
@@ -1176,17 +1189,17 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
 
   void _startLoadTimeout() {
     _loadTimeoutTimer?.cancel();
-    _loadTimeoutTimer = Timer(const Duration(seconds: 14), () {
+    _loadTimeoutTimer = Timer(const Duration(seconds: 10), () {
       if (!mounted || _webProgress >= 35 || _useNativePlayer) return;
-      _notifyFailed();
+      _notifyFailed(hostDown: true);
     });
   }
 
-  void _notifyFailed() {
+  void _notifyFailed({bool hostDown = false}) {
     if (_failoverDispatched) return;
     _failoverDispatched = true;
     _loadTimeoutTimer?.cancel();
-    widget.onPlaybackFailed();
+    widget.onPlaybackFailed(hostDown);
   }
 
   bool _isDirectStream(String raw) {
@@ -1416,6 +1429,15 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                 return null;
               },
             );
+            controller.addJavaScriptHandler(
+              handlerName: 'bellonimeVideoDead',
+              callback: (_) {
+                if (mounted) {
+                  _notifyFailed();
+                }
+                return null;
+              },
+            );
           },
           onCreateWindow: (_, __) async => false,
           shouldOverrideUrlLoading: (controller, action) async {
@@ -1431,13 +1453,13 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           },
           onReceivedError: (_, request, __) {
             if (request.isForMainFrame == true && mounted) {
-              _notifyFailed();
+              _notifyFailed(hostDown: true);
             }
           },
           onReceivedHttpError: (_, request, errorResponse) {
             final status = errorResponse.statusCode ?? 0;
             if (request.isForMainFrame == true && status >= 400 && mounted) {
-              _notifyFailed();
+              _notifyFailed(hostDown: status >= 520);
             }
           },
           onEnterFullscreen: (_) async {

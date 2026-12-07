@@ -26,11 +26,42 @@ void main() {
       expect(normalizeStreamUrl('no iframe found'), '');
       expect(normalizeStreamUrl(''), '');
       expect(normalizeStreamUrl('javascript:alert(1)'), '');
+      expect(normalizeStreamUrl('https://www.solidfiles.com/e/Y8avxwKDnvzBv'), '');
+      expect(normalizeStreamUrl('https://www54.zippyshare.com/v/abc/file.html'), '');
+      expect(normalizeStreamUrl('https://hadestream.net/embed/123'), '');
+      expect(isDefunctStreamHost('solidfiles'), isTrue);
+      expect(isDefunctStreamHost('hadestream'), isTrue);
+      expect(isDefunctStreamHost('desustream'), isFalse);
+    });
+  });
+
+  group('computeHostPriority', () {
+    test('ranks direct mp4/m3u8 first, reliable CDNs high, and dood/defunct last', () {
+      expect(
+        computeHostPriority('Wibufile', knownUrl: 'https://s0.wibufile.com/video/ep1.mp4'),
+        0,
+      );
+      expect(
+        computeHostPriority('Blogspot'),
+        lessThan(computeHostPriority('desustream')),
+      );
+      expect(
+        computeHostPriority('desustream'),
+        lessThan(computeHostPriority('mp4load')),
+      );
+      expect(
+        computeHostPriority('mp4load'),
+        lessThan(computeHostPriority('Mega 720p')),
+      );
+      expect(
+        computeHostPriority('Mega 720p'),
+        lessThan(computeHostPriority('Doodstream')),
+      );
     });
   });
 
   group('buildQualityOptions & host prioritization', () {
-    test('ranks Blogger/odcdn/filedon ahead of Mega and collapses quality choices', () {
+    test('ranks Blogger/odcdn/desustream/wibufile ahead of flaky old hosts and filters defunct hosts', () {
       const detail = EpisodeDetail(
         title: 'Doumo Suki Episode 10',
         animeId: 'doumo-suki',
@@ -46,6 +77,8 @@ void main() {
           QualityServer(
             title: '480p',
             serverList: [
+              ServerItem(title: 'solidfiles', serverId: 's-dead'),
+              ServerItem(title: 'mp4load', serverId: 's-mp4'),
               ServerItem(title: 'Mega 480p', serverId: 's-m480'),
               ServerItem(title: 'odcdn', serverId: 's-od480'),
             ],
@@ -54,6 +87,7 @@ void main() {
             title: '720p',
             serverList: [
               ServerItem(title: 'Mega 720p', serverId: 's-m720'),
+              ServerItem(title: 'filelions', serverId: 's-fl'),
               ServerItem(title: 'ondesuhd', serverId: 's-hd720'),
             ],
           ),
@@ -69,12 +103,17 @@ void main() {
       final options = buildQualityOptions(detail);
       expect(options.map((o) => o.id).toList(), ['auto', '1080p', '720p', '480p']);
 
+      // Defunct solidfiles otomatis disaring keluar
+      final q480Ids = options.firstWhere((o) => o.id == '480p').candidates.map((c) => c.serverId).toList();
+      expect(q480Ids, isNot(contains('s-dead')));
+      expect(q480Ids.first, 's-od480');
+
       // Di Auto, default Blogger & host cepat selalu sebelum Mega
       final autoIds = options.first.candidates.map((c) => c.serverId).toList();
       expect(autoIds.first, 'direct:https://www.blogger.com/video.g?token=abc');
       expect(autoIds.indexOf('s-vip'), lessThan(autoIds.indexOf('s-m720')));
 
-      // Di 720p, ondesuhd diprioritaskan di atas Mega 720p
+      // Di 720p, ondesuhd diprioritaskan di atas filelions & Mega 720p
       final q720 = options.firstWhere((o) => o.id == '720p');
       expect(q720.candidates.first.serverId, 's-hd720');
       expect(q720.candidates.last.serverId, 's-m720');
@@ -86,10 +125,11 @@ void main() {
   });
 
   group('buildVideoBridgeScript', () {
-    test('embeds target resume position minus 3s context buffer', () {
+    test('embeds target resume position minus 3s context buffer and soft-404 detector', () {
       final script = buildVideoBridgeScript(resumeSeconds: 125);
       expect(script, contains('var TARGET_RESUME = 122;'));
       expect(script, contains('bellonimeVideoProgress'));
+      expect(script, contains('bellonimeVideoDead'));
 
       final fresh = buildVideoBridgeScript(resumeSeconds: 2);
       expect(fresh, contains('var TARGET_RESUME = 0;'));

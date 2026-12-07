@@ -1,6 +1,7 @@
 /// JavaScript UserScript lintas-frame (`forMainFrameOnly: false`) untuk WebView embed.
-/// Melacak posisi detik `<video>` (termasuk yang dimuat dinamis oleh JS atau di dalam cross-origin iframe)
-/// dan otomatis melompat ke detik terakhir yang tersimpan di riwayat.
+/// 1) Melacak posisi detik `<video>` (main frame & cross-origin iframe) dan auto-seek ke posisi terakhir.
+/// 2) Mendeteksi halaman soft-404 anime lama (HTTP 200 bertuliskan "Video removed" / "no longer available")
+///    lalu memberi sinyal `bellonimeVideoDead` agar app otomatis failover ke jalur cadangan.
 String buildVideoBridgeScript({required int resumeSeconds}) {
   final safeResume = resumeSeconds >= 5 ? (resumeSeconds - 3).clamp(0, 86400) : 0;
   return '''
@@ -12,8 +13,11 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
   var IS_TOP = (window === window.top);
   var resumeApplied = (TARGET_RESUME <= 0);
   var resumeNotified = false;
+  var deadReported = false;
   var lastSentPos = -1;
   var lastSentAt = 0;
+
+  var SOFT_DEAD_RX = /video\\s*(?:not\\s*found|unavailable|removed|deleted|has\\s*been\\s*deleted|does\\s*not\\s*exist)|file\\s*(?:not\\s*found|was\\s*deleted|does\\s*not\\s*exist|removed|expired)|no\\s*longer\\s*available|error\\s*loading\\s*media|this\\s*video\\s*is\\s*unavailable|file\\s*tidak\\s*ditemukan/i;
 
   function sendToFlutter(pos, dur, resumed) {
     var payload = {
@@ -31,13 +35,31 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
     } catch (_) {}
   }
 
+  function reportDead(reason) {
+    if (deadReported) return;
+    deadReported = true;
+    var payload = { __bellonimeDead: true, reason: String(reason || 'dead') };
+    try {
+      if (IS_TOP && window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
+        window.flutter_inappwebview.callHandler('bellonimeVideoDead', payload);
+      } else if (!IS_TOP && window.top && typeof window.top.postMessage === 'function') {
+        window.top.postMessage(payload, '*');
+      }
+    } catch (_) {}
+  }
+
   if (IS_TOP) {
     window.addEventListener('message', function(ev) {
       try {
         var d = ev && ev.data;
-        if (d && d.__bellonimeVideo === true) {
+        if (!d) return;
+        if (d.__bellonimeVideo === true) {
           if (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
             window.flutter_inappwebview.callHandler('bellonimeVideoProgress', d);
+          }
+        } else if (d.__bellonimeDead === true) {
+          if (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
+            window.flutter_inappwebview.callHandler('bellonimeVideoDead', d);
           }
         }
       } catch (_) {}
@@ -102,6 +124,28 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
     tryApplyResume(v);
   }
 
+  function checkSoftDead() {
+    if (deadReported) return;
+    try {
+      var videos = document.querySelectorAll('video');
+      for (var i = 0; i < videos.length; i++) {
+        if (videos[i].readyState >= 1 || (videos[i].currentSrc && videos[i].currentSrc.length > 0)) {
+          return;
+        }
+      }
+      var iframes = document.querySelectorAll('iframe');
+      for (var j = 0; j < iframes.length; j++) {
+        var src = iframes[j].getAttribute('src') || '';
+        if (src && src !== 'about:blank') return;
+      }
+      var text = ((document.title || '') + ' ' + ((document.body && document.body.innerText) || '')).trim();
+      if (text.length > 0 && text.length < 900) {
+        var m = text.match(SOFT_DEAD_RX);
+        if (m) reportDead(m[0]);
+      }
+    } catch (_) {}
+  }
+
   function scanVideos() {
     try {
       var list = document.querySelectorAll('video');
@@ -113,6 +157,8 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
 
   scanVideos();
   setInterval(scanVideos, 2000);
+  setTimeout(checkSoftDead, 1500);
+  setTimeout(checkSoftDead, 4200);
   try {
     if (document.documentElement && typeof MutationObserver !== 'undefined') {
       new MutationObserver(scanVideos).observe(document.documentElement, {
