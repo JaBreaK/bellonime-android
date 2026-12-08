@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/app_updater.dart';
 import '../../providers/app_providers.dart';
 import 'bottom_floating_dock.dart';
+import 'update_dialog_sheet.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({
@@ -21,6 +24,32 @@ class MainShellScreen extends ConsumerStatefulWidget {
 
 class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   DateTime? _lastBackPress;
+  Timer? _updateCheckTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateCheckTimer = Timer(const Duration(seconds: 2), _maybeCheckUpdate);
+  }
+
+  @override
+  void dispose() {
+    _updateCheckTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _maybeCheckUpdate() async {
+    if (!mounted) return;
+    if (!ref.read(appSettingsProvider).autoCheckUpdates) return;
+    if (ref.read(updateAutoCheckedSessionProvider)) return;
+    ref.read(updateAutoCheckedSessionProvider.notifier).state = true;
+
+    final res = await ref.read(appUpdaterProvider).checkForUpdate(force: false);
+    if (!mounted) return;
+    if (res.status == UpdateCheckStatus.available && res.update != null) {
+      await showUpdateBottomSheet(context, ref, res.update!);
+    }
+  }
 
   void _handleBack() {
     if (widget.navigationShell.currentIndex != 0) {

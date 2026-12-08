@@ -15,6 +15,8 @@ class LibraryRepository {
   static const String _lastSourceKey = 'bellonime_last_source_v1';
   static const String _readerModeKey = 'bellonime_reader_mode_v1';
   static const String _settingsKey = 'bellonime_settings_v1';
+  static const String _lastUpdateCheckKey = 'bellonime_last_update_check_v1';
+  static const String _skippedUpdateVersionKey = 'bellonime_skipped_update_v1';
 
   // --- Bookmarks ---
   List<BookmarkItem> loadBookmarks() {
@@ -213,6 +215,24 @@ class LibraryRepository {
 
   Future<void> saveSettings(AppSettings settings) async {
     await _prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  }
+
+  // --- In-App Update State ---
+  int loadLastUpdateCheckAt() => _prefs.getInt(_lastUpdateCheckKey) ?? 0;
+
+  Future<void> saveLastUpdateCheckAt(int epochMs) async {
+    await _prefs.setInt(_lastUpdateCheckKey, epochMs);
+  }
+
+  String loadSkippedUpdateVersion() =>
+      _prefs.getString(_skippedUpdateVersionKey) ?? '';
+
+  Future<void> saveSkippedUpdateVersion(String version) async {
+    if (version.isEmpty) {
+      await _prefs.remove(_skippedUpdateVersionKey);
+    } else {
+      await _prefs.setString(_skippedUpdateVersionKey, version);
+    }
   }
 
   // --- Backup & Restore JSON ---

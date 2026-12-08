@@ -76,8 +76,15 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.2.2';
-  static const int appBuildNumber = 6;
+  static const String appVersion = '1.3.0';
+  static const int appBuildNumber = 7;
+
+  static const String githubOwner = 'JaBreaK';
+  static const String githubRepo = 'bellonime-android';
+  static const String githubLatestReleaseApi =
+      'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
+  static const String githubReleasesPageUrl =
+      'https://github.com/$githubOwner/$githubRepo/releases';
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',

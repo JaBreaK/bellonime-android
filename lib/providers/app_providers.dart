@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_constants.dart';
 import '../core/network/dio_clients.dart';
 import '../core/utils/app_haptics.dart';
+import '../core/utils/app_updater.dart';
 import '../data/models/library_models.dart';
 import '../data/models/settings_models.dart';
 import '../data/repositories/anime_repository.dart';
@@ -34,6 +35,13 @@ final animeRepositoryProvider = Provider<AnimeRepository>((ref) {
 final mangaRepositoryProvider = Provider<MangaRepository>((ref) {
   return MangaRepository(ref.watch(apiClientsProvider));
 });
+
+final appUpdaterProvider = Provider<AppUpdaterService>((ref) {
+  return AppUpdaterService(ref.watch(libraryRepositoryProvider));
+});
+
+/// Pastikan auto-check update saat startup hanya berjalan sekali per sesi aplikasi.
+final updateAutoCheckedSessionProvider = StateProvider<bool>((ref) => false);
 
 /// Cache disk khusus cover/poster agar thumbnail tetap ringan dan tahan lama.
 final coverCacheManager = CacheManager(
@@ -91,6 +99,9 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setAdBlockEnabled(bool value) =>
       _update(state.copyWith(adBlockEnabled: value));
+
+  Future<void> setAutoCheckUpdates(bool value) =>
+      _update(state.copyWith(autoCheckUpdates: value));
 
   Future<void> setPreferredQuality(String qualityId) =>
       _update(state.copyWith(preferredQuality: qualityId.trim().toLowerCase()));

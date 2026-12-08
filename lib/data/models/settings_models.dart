@@ -60,6 +60,7 @@ class AppSettings {
     this.ambientGlowEnabled = true,
     this.wakelockEnabled = true,
     this.adBlockEnabled = true,
+    this.autoCheckUpdates = true,
     this.preferredQuality = '1080p',
     this.customApiBaseUrl = '',
   });
@@ -73,6 +74,7 @@ class AppSettings {
   final bool ambientGlowEnabled;
   final bool wakelockEnabled;
   final bool adBlockEnabled;
+  final bool autoCheckUpdates;
 
   /// Kualitas video preferensi (`auto`, `1080p`, `720p`, `480p`, `360p`).
   final String preferredQuality;
@@ -106,6 +108,7 @@ class AppSettings {
     bool? ambientGlowEnabled,
     bool? wakelockEnabled,
     bool? adBlockEnabled,
+    bool? autoCheckUpdates,
     String? preferredQuality,
     String? customApiBaseUrl,
   }) {
@@ -118,6 +121,7 @@ class AppSettings {
       ambientGlowEnabled: ambientGlowEnabled ?? this.ambientGlowEnabled,
       wakelockEnabled: wakelockEnabled ?? this.wakelockEnabled,
       adBlockEnabled: adBlockEnabled ?? this.adBlockEnabled,
+      autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
       preferredQuality: preferredQuality ?? this.preferredQuality,
       customApiBaseUrl: customApiBaseUrl ?? this.customApiBaseUrl,
     );
@@ -131,6 +135,7 @@ class AppSettings {
         'ambientGlowEnabled': ambientGlowEnabled,
         'wakelockEnabled': wakelockEnabled,
         'adBlockEnabled': adBlockEnabled,
+        'autoCheckUpdates': autoCheckUpdates,
         'preferredQuality': preferredQuality,
         'customApiBaseUrl': customApiBaseUrl,
       };
@@ -152,6 +157,9 @@ class AppSettings {
           : true,
       adBlockEnabled: json['adBlockEnabled'] is bool
           ? json['adBlockEnabled'] as bool
+          : true,
+      autoCheckUpdates: json['autoCheckUpdates'] is bool
+          ? json['autoCheckUpdates'] as bool
           : true,
       preferredQuality: prefQ.isNotEmpty ? prefQ : '1080p',
       customApiBaseUrl: (json['customApiBaseUrl'] ?? '').toString().trim(),

@@ -8,12 +8,14 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/app_updater.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../data/models/settings_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/bottom_floating_dock.dart';
+import '../../widgets/update_dialog_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -30,6 +32,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   bool _pinging = false;
   ({bool ok, int latencyMs, int? statusCode})? _pingResult;
+
+  bool _checkingUpdate = false;
+  bool _upToDateConfirmed = false;
 
   @override
   void initState() {
@@ -101,6 +106,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _pinging = false;
       _pingResult = res;
     });
+  }
+
+  Future<void> _checkForUpdateManual() async {
+    if (_checkingUpdate) return;
+    AppHaptics.selection();
+    setState(() {
+      _checkingUpdate = true;
+      _upToDateConfirmed = false;
+    });
+    final res = await ref.read(appUpdaterProvider).checkForUpdate(force: true);
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+
+    if (res.status == UpdateCheckStatus.available && res.update != null) {
+      await showUpdateBottomSheet(
+        context,
+        ref,
+        res.update!,
+        showSkipAction: false,
+      );
+    } else if (res.status == UpdateCheckStatus.upToDate) {
+      setState(() => _upToDateConfirmed = true);
+      _showToast('BelloNime sudah versi terbaru (v${AppConstants.appVersion})');
+    } else {
+      _showToast(res.errorMessage ?? 'Gagal memeriksa pembaruan');
+    }
   }
 
   void _showToast(String message) {
@@ -1062,11 +1093,70 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             color: AppColors.textDim,
                           ),
                         ),
-                        const _SettingRow(
+                        _SettingSwitchRow(
+                          icon: Icons.system_update_outlined,
+                          title: 'Cek Pembaruan Otomatis',
+                          subtitle: 'Periksa versi baru saat aplikasi dibuka',
+                          value: settings.autoCheckUpdates,
+                          onChanged: (v) {
+                            AppHaptics.selection();
+                            notifier.setAutoCheckUpdates(v);
+                          },
+                        ),
+                        _SettingRow(
                           icon: Icons.info_outline_rounded,
                           title: 'Versi Aplikasi',
                           subtitle:
                               'BelloNime v${AppConstants.appVersion} (build ${AppConstants.appBuildNumber})',
+                          onTap: _checkingUpdate ? null : _checkForUpdateManual,
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceElevated,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.borderSubtle),
+                            ),
+                            child: _checkingUpdate
+                                ? const SizedBox(
+                                    width: 12,
+                                    height: 12,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.6,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : _upToDateConfirmed
+                                    ? const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.check_rounded,
+                                            size: 12.5,
+                                            color: AppColors.emerald,
+                                          ),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Terbaru',
+                                            style: TextStyle(
+                                              color: AppColors.emerald,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : const Text(
+                                        'Cek Update',
+                                        style: TextStyle(
+                                          color: AppColors.textSecondary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                          ),
                           isLast: true,
                         ),
                       ],
