@@ -76,8 +76,47 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.4.0';
-  static const int appBuildNumber = 8;
+  static const String appVersion = '1.4.1';
+  static const int appBuildNumber = 9;
+
+  static const List<({String version, String tag, List<String> changes})>
+      appChangelog = [
+    (
+      version: '1.4.1',
+      tag: 'Terbaru',
+      changes: [
+        'Perbaiki video player agar tidak reload saat masuk maupun keluar fullscreen.',
+        'Layar penuh edge-to-edge hingga area poni/kamera (tanpa bar hitam) & bebas flicker saat baca komik.',
+        'Hapus indikator nomor halaman saat fullscreen & hapus tombol Webtoon/Halaman agar baca lebih fokus.',
+        'Floating Dock tetap tampil stabil tanpa auto-hide saat scroll.',
+        'Rapikan tipografi dialog pembaruan, tambah Catatan Perubahan (Changelog), dan hapus pengaturan Custom API.',
+      ],
+    ),
+    (
+      version: '1.4.0',
+      tag: 'v1.4.0',
+      changes: [
+        'Pindahkan seluruh banner notifikasi, offline, undo & auto-next ke pojok kanan atas.',
+        'Auto-hide Floating Dock saat scroll ke bawah & muncul kembali saat scroll naik.',
+        'Long-press poster untuk bookmark cepat, Auto-Next episode 5 detik, Auto-Scroll Webtoon, dan prefetch episode/chapter.',
+      ],
+    ),
+    (
+      version: '1.3.0',
+      tag: 'v1.3.0',
+      changes: [
+        'Fitur In-App Auto-Update dari GitHub Releases dengan deteksi arsitektur CPU (arm64-v8a / armeabi-v7a).',
+      ],
+    ),
+    (
+      version: '1.2.2',
+      tag: 'v1.2.2',
+      changes: [
+        'Gabungkan tombol ganti sumber ke Floating Dock, samakan curve pil genre, dan default kualitas 1080p (Otakudesu otomatis 720p).',
+        'Pemilihan server otomatis dengan auto-failover & simpan detik tontonan di riwayat.',
+      ],
+    ),
+  ];
 
   static const String githubOwner = 'JaBreaK';
   static const String githubRepo = 'bellonime-android';

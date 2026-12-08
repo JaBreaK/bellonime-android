@@ -5,8 +5,8 @@ import '../constants/app_constants.dart';
 
 /// HTTP client untuk backend Anime (Samehadaku & Otakudesu) dan API Shinigami v1 (direct).
 class ApiClients {
-  ApiClients({Dio? animeClient, Dio? shngmClient, String? initialAnimeBaseUrl})
-      : animeDio = animeClient ?? _createAnimeDio(baseUrl: initialAnimeBaseUrl),
+  ApiClients({Dio? animeClient, Dio? shngmClient})
+      : animeDio = animeClient ?? _createAnimeDio(),
         shngmDio = shngmClient ?? _createShngmDio();
 
   final Dio animeDio;
@@ -44,47 +44,10 @@ class ApiClients {
     checkOnlineNow().whenComplete(() => _probingOffline = false);
   }
 
-  void updateAnimeBaseUrl(String baseUrl) {
-    final cleaned = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
-    animeDio.options.baseUrl = cleaned.isNotEmpty ? cleaned : AppConstants.apiBaseUrl;
-  }
-
-  /// Cek kesehatan & latensi endpoint `/health` backend anime.
-  Future<({bool ok, int latencyMs, int? statusCode})> pingAnimeHealth({
-    String? overrideBaseUrl,
-  }) async {
-    final targetBase = (overrideBaseUrl ?? animeDio.options.baseUrl)
-        .trim()
-        .replaceFirst(RegExp(r'/+$'), '');
-    final sw = Stopwatch()..start();
-    try {
-      final probe = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 8),
-          receiveTimeout: const Duration(seconds: 8),
-          validateStatus: (_) => true,
-        ),
-      );
-      final res = await probe.get<dynamic>('$targetBase/health');
-      sw.stop();
-      final code = res.statusCode;
-      return (
-        ok: code != null && code >= 200 && code < 300,
-        latencyMs: sw.elapsedMilliseconds,
-        statusCode: code,
-      );
-    } catch (_) {
-      sw.stop();
-      return (ok: false, latencyMs: sw.elapsedMilliseconds, statusCode: null);
-    }
-  }
-
-  static Dio _createAnimeDio({String? baseUrl}) {
+  static Dio _createAnimeDio() {
     final dio = Dio(
       BaseOptions(
-        baseUrl: (baseUrl != null && baseUrl.trim().isNotEmpty)
-            ? baseUrl.trim().replaceFirst(RegExp(r'/+$'), '')
-            : AppConstants.apiBaseUrl,
+        baseUrl: AppConstants.apiBaseUrl,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 18),
         headers: const {

@@ -329,7 +329,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     ref.listen<MediaSource>(activeSourceProvider, (prev, next) {
       if (prev != next) {
-        ref.read(dockVisibleProvider.notifier).state = true;
         _ensureSourceLoaded(next);
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0);

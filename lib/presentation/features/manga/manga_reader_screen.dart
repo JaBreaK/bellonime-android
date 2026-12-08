@@ -52,7 +52,10 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 
   final ScrollController _webtoonScroll = ScrollController();
   final TransformationController _webtoonTransform = TransformationController();
-  PageController? _pageController;
+
+  // Simpan inset stabil agar toggle fullscreen/HUD tidak menyebabkan flicker atau lompatan layout
+  double _stableTopInset = 0;
+  double _stableBottomInset = 0;
 
   final Map<int, double> _aspectRatios = {};
   final Set<int> _precachedIndices = {};
@@ -86,6 +89,14 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final vp = MediaQuery.viewPaddingOf(context);
+    if (vp.top > _stableTopInset) _stableTopInset = vp.top;
+    if (vp.bottom > _stableBottomInset) _stableBottomInset = vp.bottom;
+  }
+
+  @override
   void dispose() {
     _savePageTimer?.cancel();
     _autoScrollTimer?.cancel();
@@ -94,7 +105,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     _webtoonScroll.dispose();
     _webtoonTransform.removeListener(_onTransformChanged);
     _webtoonTransform.dispose();
-    _pageController?.dispose();
     _disableWakelock();
     _restoreSystemUi();
     super.dispose();
@@ -114,7 +124,10 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 
   void _applySystemUi({required bool visible}) {
     if (visible) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: SystemUiOverlay.values,
+      );
       SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -160,9 +173,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
         ? saved!.lastPageIndex!.clamp(0, total - 1)
         : 0;
 
-    _pageController?.dispose();
-    _pageController = PageController(initialPage: resumeIndex);
-
     setState(() {
       _chapter = ch;
       _mangaId = resolvedMangaId;
@@ -178,11 +188,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
       _syncMangaMetadata(resolvedMangaId, ch);
     }
 
-    // Auto-resume posisi halaman di Webtoon mode + precache 3 halaman ke depan
+    // Auto-resume posisi halaman + precache 3 halaman ke depan
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _precacheAhead(resumeIndex);
-      if (resumeIndex > 0 && ref.read(readerModeProvider) == ReaderMode.webtoon) {
+      if (resumeIndex > 0) {
         _jumpWebtoonToPage(resumeIndex, animate: false);
         showTopRightBanner(
           context,
@@ -194,7 +204,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   void _startAutoScroll() {
-    if (ref.read(readerModeProvider) != ReaderMode.webtoon) return;
     _autoScrollTimer?.cancel();
     setState(() {
       _autoScrolling = true;
@@ -448,10 +457,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final mode = ref.watch(readerModeProvider);
     final chapter = _chapter;
-    final topInset = MediaQuery.paddingOf(context).top;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final viewPad = MediaQuery.viewPaddingOf(context);
+    final topInset = viewPad.top > _stableTopInset ? viewPad.top : _stableTopInset;
+    final bottomInset =
+        viewPad.bottom > _stableBottomInset ? viewPad.bottom : _stableBottomInset;
     final totalPages = chapter?.imageUrls.length ?? 0;
 
     return Scaffold(
@@ -491,7 +501,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
               actionLabel: 'Kembali',
               onAction: () => context.pop(),
             )
-          else if (mode == ReaderMode.webtoon)
+          else
             Listener(
               onPointerDown: (_) {
                 if (_autoScrolling) _stopAutoScroll();
@@ -523,7 +533,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                   panEnabled: _isZoomed,
                   child: ListView.builder(
                     controller: _webtoonScroll,
-                    padding: EdgeInsets.only(top: topInset + 64, bottom: bottomInset + 24),
+                    // Padding tetap (EdgeInsets.zero) agar gambar penuh hingga area kamera/poni & 0 flicker saat toggle fullscreen
+                    padding: EdgeInsets.zero,
                     cacheExtent: 1400,
                     itemCount: totalPages + 1,
                     itemBuilder: (context, index) {
@@ -548,73 +559,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                         },
                       );
                     },
-                  ),
-                ),
-              ),
-            )
-          else
-            // Paged mode (horizontal swipe + tap zona kiri/tengah/kanan + zoom)
-            PageView.builder(
-              controller: _pageController,
-              itemCount: totalPages,
-              onPageChanged: (index) {
-                setState(() => _currentPage = index);
-                _precacheAhead(index);
-                _scheduleSavePageProgress(index);
-              },
-              itemBuilder: (context, index) {
-                return _ZoomablePagedPage(
-                  url: chapter.imageUrls[index],
-                  pageNumber: index + 1,
-                  chapterId: widget.chapterId,
-                  cachedAspectRatio: _aspectRatios[index],
-                  onAspectRatioKnown: (ratio) => _aspectRatios[index] = ratio,
-                  onTapLeft: () {
-                    if (index > 0) {
-                      _pageController?.previousPage(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                      );
-                    } else if (chapter.prevChapterId != null) {
-                      _openChapter(chapter.prevChapterId!);
-                    }
-                  },
-                  onTapRight: () {
-                    if (index < totalPages - 1) {
-                      _pageController?.nextPage(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                      );
-                    } else if (chapter.nextChapterId != null) {
-                      _openChapter(chapter.nextChapterId!);
-                    }
-                  },
-                  onTapCenter: _toggleHud,
-                );
-              },
-            ),
-
-          // Mini page indicator saat HUD tersembunyi
-          if (!_showHud && totalPages > 0)
-            Positioned(
-              right: 12,
-              bottom: bottomInset + 10,
-              child: IgnorePointer(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.68),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 0.6),
-                  ),
-                  child: Text(
-                    '${_currentPage + 1}/$totalPages',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: kTabularFigures,
-                    ),
                   ),
                 ),
               ),
@@ -768,11 +712,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                       },
                                       onChangeEnd: (v) {
                                         final target = v.round();
-                                        if (mode == ReaderMode.paged) {
-                                          _pageController?.jumpToPage(target);
-                                        } else {
-                                          _jumpWebtoonToPage(target, animate: false);
-                                        }
+                                        _jumpWebtoonToPage(target, animate: false);
                                         _precacheAhead(target);
                                         _scheduleSavePageProgress(target);
                                       },
@@ -804,96 +744,59 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              if (mode == ReaderMode.webtoon) ...[
-                                GestureDetector(
-                                  onTap: () {
-                                    AppHaptics.selection();
-                                    if (_autoScrolling) {
-                                      _stopAutoScroll();
-                                    } else {
-                                      _startAutoScroll();
-                                    }
-                                  },
-                                  onLongPress: _cycleAutoScrollSpeed,
-                                  child: Container(
-                                    height: 40,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                                    decoration: BoxDecoration(
+                              GestureDetector(
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  if (_autoScrolling) {
+                                    _stopAutoScroll();
+                                  } else {
+                                    _startAutoScroll();
+                                  }
+                                },
+                                onLongPress: _cycleAutoScrollSpeed,
+                                child: Container(
+                                  height: 40,
+                                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                                  decoration: BoxDecoration(
+                                    color: _autoScrolling
+                                        ? Colors.white
+                                        : AppColors.surface,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
                                       color: _autoScrolling
                                           ? Colors.white
-                                          : AppColors.surface,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: _autoScrolling
-                                            ? Colors.white
-                                            : AppColors.borderSubtle,
-                                      ),
+                                          : AppColors.borderSubtle,
                                     ),
-                                    alignment: Alignment.center,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          _autoScrolling
-                                              ? Icons.pause_rounded
-                                              : Icons.slow_motion_video_rounded,
-                                          size: 16,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _autoScrolling
+                                            ? Icons.pause_rounded
+                                            : Icons.slow_motion_video_rounded,
+                                        size: 16,
+                                        color: _autoScrolling
+                                            ? AppColors.bgDeep
+                                            : AppColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _autoScrollSpeed ==
+                                                _autoScrollSpeed.truncateToDouble()
+                                            ? '${_autoScrollSpeed.toInt()}×'
+                                            : '$_autoScrollSpeed×',
+                                        style: TextStyle(
                                           color: _autoScrolling
                                               ? AppColors.bgDeep
                                               : AppColors.textSecondary,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: kTabularFigures,
                                         ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          _autoScrollSpeed ==
-                                                  _autoScrollSpeed.truncateToDouble()
-                                              ? '${_autoScrollSpeed.toInt()}×'
-                                              : '$_autoScrollSpeed×',
-                                          style: TextStyle(
-                                            color: _autoScrolling
-                                                ? AppColors.bgDeep
-                                                : AppColors.textSecondary,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            fontFeatures: kTabularFigures,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                              GestureDetector(
-                                onTap: () {
-                                  _stopAutoScroll();
-                                  AppHaptics.selection();
-                                  final cur = _currentPage;
-                                  ref.read(readerModeProvider.notifier).toggle();
-                                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                                    if (!mounted) return;
-                                    if (ref.read(readerModeProvider) == ReaderMode.paged) {
-                                      _pageController?.jumpToPage(cur);
-                                    } else {
-                                      _jumpWebtoonToPage(cur, animate: false);
-                                    }
-                                  });
-                                },
-                                child: Container(
-                                  height: 40,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: AppColors.borderSubtle),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    mode == ReaderMode.webtoon ? 'Webtoon' : 'Halaman',
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -920,96 +823,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// Wrapper halaman Paged mode dengan double-tap zoom 2.2x di titik ketukan.
-class _ZoomablePagedPage extends StatefulWidget {
-  const _ZoomablePagedPage({
-    required this.url,
-    required this.pageNumber,
-    required this.chapterId,
-    required this.onAspectRatioKnown,
-    required this.onTapLeft,
-    required this.onTapRight,
-    required this.onTapCenter,
-    this.cachedAspectRatio,
-  });
-
-  final String url;
-  final int pageNumber;
-  final String chapterId;
-  final double? cachedAspectRatio;
-  final ValueChanged<double> onAspectRatioKnown;
-  final VoidCallback onTapLeft;
-  final VoidCallback onTapRight;
-  final VoidCallback onTapCenter;
-
-  @override
-  State<_ZoomablePagedPage> createState() => _ZoomablePagedPageState();
-}
-
-class _ZoomablePagedPageState extends State<_ZoomablePagedPage> {
-  final TransformationController _controller = TransformationController();
-  Offset? _doubleTapPos;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _handleDoubleTap() {
-    final currentScale = _controller.value.getMaxScaleOnAxis();
-    if (currentScale > 1.05) {
-      _controller.value = Matrix4.identity();
-      return;
-    }
-    final size = MediaQuery.sizeOf(context);
-    final pos = _doubleTapPos ?? Offset(size.width / 2, size.height / 2);
-    const scale = 2.2;
-    final tx = (-pos.dx * (scale - 1)).clamp(-size.width * (scale - 1), 0.0);
-    final ty = (-pos.dy * (scale - 1)).clamp(-size.height * (scale - 1), 0.0);
-    _controller.value = Matrix4.diagonal3Values(scale, scale, 1.0)
-      ..setTranslationRaw(tx, ty, 0.0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onDoubleTapDown: (d) => _doubleTapPos = d.localPosition,
-      onDoubleTap: _handleDoubleTap,
-      onTapUp: (details) {
-        if (_controller.value.getMaxScaleOnAxis() > 1.05) {
-          widget.onTapCenter();
-          return;
-        }
-        final w = MediaQuery.sizeOf(context).width;
-        final dx = details.localPosition.dx;
-        if (dx < w * 0.24) {
-          widget.onTapLeft();
-        } else if (dx > w * 0.76) {
-          widget.onTapRight();
-        } else {
-          widget.onTapCenter();
-        }
-      },
-      child: InteractiveViewer(
-        transformationController: _controller,
-        minScale: 1.0,
-        maxScale: 3.5,
-        child: Center(
-          child: _FullResReaderPage(
-            key: ValueKey('pg-${widget.chapterId}-${widget.pageNumber}'),
-            url: widget.url,
-            pageNumber: widget.pageNumber,
-            fit: BoxFit.contain,
-            cachedAspectRatio: widget.cachedAspectRatio,
-            onAspectRatioKnown: widget.onAspectRatioKnown,
-          ),
-        ),
       ),
     );
   }

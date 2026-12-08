@@ -10,7 +10,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/app_updater.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../data/models/library_models.dart';
 import '../../../data/models/settings_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
@@ -30,9 +29,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _readerCacheBytes = 0;
   bool _loadingCache = true;
   bool _clearingCache = false;
-
-  bool _pinging = false;
-  ({bool ok, int latencyMs, int? statusCode})? _pingResult;
 
   bool _checkingUpdate = false;
   bool _upToDateConfirmed = false;
@@ -90,23 +86,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     setState(() => _clearingCache = false);
     _showToast('Cache gambar berhasil dibersihkan');
-  }
-
-  Future<void> _pingHealth() async {
-    AppHaptics.selection();
-    setState(() {
-      _pinging = true;
-      _pingResult = null;
-    });
-    final baseUrl = ref.read(appSettingsProvider).effectiveApiBaseUrl;
-    final res = await ref
-        .read(apiClientsProvider)
-        .pingAnimeHealth(overrideBaseUrl: baseUrl);
-    if (!mounted) return;
-    setState(() {
-      _pinging = false;
-      _pingResult = res;
-    });
   }
 
   Future<void> _checkForUpdateManual() async {
@@ -471,150 +450,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     controller.dispose();
   }
 
-  Future<void> _openApiUrlSheet(AppSettings settings) async {
-    AppHaptics.selection();
-    final controller = TextEditingController(text: settings.customApiBaseUrl);
-    String? errorMsg;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom +
-                MediaQuery.paddingOf(ctx).bottom;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(18, 0, 18, bottomInset + 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Custom Server API Anime',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Kosongkan untuk memakai server bawaan (${AppConstants.apiBaseUrl}).',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.bgDeep,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: errorMsg != null
-                            ? AppColors.danger.withValues(alpha: 0.6)
-                            : AppColors.borderSubtle,
-                      ),
-                    ),
-                    child: TextField(
-                      controller: controller,
-                      keyboardType: TextInputType.url,
-                      style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-                      cursorColor: Colors.white,
-                      decoration: const InputDecoration(
-                        hintText: AppConstants.apiBaseUrl,
-                        hintStyle: TextStyle(color: AppColors.textDim, fontSize: 12.5),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 12,
-                        ),
-                      ),
-                      onChanged: (_) {
-                        if (errorMsg != null) setSheetState(() => errorMsg = null);
-                      },
-                    ),
-                  ),
-                  if (errorMsg != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      errorMsg!,
-                      style: const TextStyle(color: AppColors.danger, fontSize: 11.5),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () async {
-                            AppHaptics.selection();
-                            await ref
-                                .read(appSettingsProvider.notifier)
-                                .setCustomApiBaseUrl('');
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                            if (mounted) {
-                              setState(() => _pingResult = null);
-                              _showToast('Server API direset ke default');
-                            }
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textSecondary,
-                            side: BorderSide(color: AppColors.borderMedium),
-                            minimumSize: const Size.fromHeight(44),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text('Reset Default'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () async {
-                            final raw = controller.text.trim();
-                            if (raw.isNotEmpty &&
-                                AppSettings.normalizeBaseUrl(raw).isEmpty) {
-                              setSheetState(
-                                () => errorMsg = 'URL harus diawali http:// atau https://',
-                              );
-                              return;
-                            }
-                            AppHaptics.light();
-                            await ref
-                                .read(appSettingsProvider.notifier)
-                                .setCustomApiBaseUrl(raw);
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                            if (mounted) {
-                              setState(() => _pingResult = null);
-                              _showToast('URL server API disimpan');
-                            }
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: AppColors.bgDeep,
-                            minimumSize: const Size.fromHeight(44),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          child: const Text('Simpan'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-    controller.dispose();
-  }
-
   Future<void> _confirmAction({
     required String title,
     required String message,
@@ -691,7 +526,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings = ref.watch(appSettingsProvider);
     final notifier = ref.read(appSettingsProvider.notifier);
     final activeSource = ref.watch(activeSourceProvider);
-    final readerMode = ref.watch(readerModeProvider);
     final historyCount = ref.watch(historyProvider).length;
     final recentCount = ref.watch(recentSearchesProvider).length;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -825,22 +659,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             AppHaptics.selection();
                             notifier.setPreferredQuality(v);
                           },
-                        ),
-                        _SettingRow(
-                          icon: Icons.auto_stories_outlined,
-                          title: 'Mode Reader Default',
-                          subtitle: 'Gaya baca komik',
-                          trailing: _InlineChoicePills<ReaderMode>(
-                            value: readerMode,
-                            options: const [
-                              (value: ReaderMode.webtoon, label: 'Webtoon'),
-                              (value: ReaderMode.paged, label: 'Halaman'),
-                            ],
-                            onChanged: (v) {
-                              AppHaptics.selection();
-                              ref.read(readerModeProvider.notifier).setMode(v);
-                            },
-                          ),
                         ),
                         _SettingSwitchRow(
                           icon: Icons.light_mode_outlined,
@@ -985,86 +803,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
 
                     const SizedBox(height: 22),
-                    const _SectionHeader(label: 'Koneksi & Tentang'),
+                    const _SectionHeader(label: 'Aplikasi & Tentang'),
                     _SettingsGroup(
                       children: [
-                        _SettingRow(
-                          icon: Icons.dns_outlined,
-                          title: 'Server API Anime',
-                          subtitle: settings.effectiveApiBaseUrl,
-                          onTap: () => _openApiUrlSheet(settings),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              GestureDetector(
-                                onTap: _pinging ? null : _pingHealth,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surfaceElevated,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(color: AppColors.borderSubtle),
-                                  ),
-                                  child: _pinging
-                                      ? const SizedBox(
-                                          width: 12,
-                                          height: 12,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 1.6,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : _pingResult != null
-                                          ? Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  _pingResult!.ok
-                                                      ? Icons.check_rounded
-                                                      : Icons.close_rounded,
-                                                  size: 12,
-                                                  color: _pingResult!.ok
-                                                      ? AppColors.emerald
-                                                      : AppColors.danger,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  _pingResult!.ok
-                                                      ? '${_pingResult!.latencyMs} ms'
-                                                      : 'Gagal',
-                                                  style: TextStyle(
-                                                    color: _pingResult!.ok
-                                                        ? AppColors.emerald
-                                                        : AppColors.danger,
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.w600,
-                                                    fontFeatures: kTabularFigures,
-                                                  ),
-                                                ),
-                                              ],
-                                            )
-                                          : const Text(
-                                              'Cek',
-                                              style: TextStyle(
-                                                color: AppColors.textSecondary,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                size: 18,
-                                color: AppColors.textDim,
-                              ),
-                            ],
-                          ),
-                        ),
                         _SettingRow(
                           icon: Icons.explore_outlined,
                           title: 'Buka Portal Sumber',
@@ -1088,6 +829,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             AppHaptics.selection();
                             notifier.setAutoCheckUpdates(v);
                           },
+                        ),
+                        _SettingRow(
+                          icon: Icons.history_edu_rounded,
+                          title: 'Catatan Perubahan',
+                          subtitle: 'Lihat fitur baru & perbaikan tiap versi',
+                          onTap: () => showChangelogBottomSheet(context),
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 19,
+                            color: AppColors.textDim,
+                          ),
                         ),
                         _SettingRow(
                           icon: Icons.info_outline_rounded,

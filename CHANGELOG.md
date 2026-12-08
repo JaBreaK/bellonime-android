@@ -1,0 +1,21 @@
+# Changelog BelloNime Android
+
+## v1.4.1
+- Perbaiki video player agar tidak reload saat masuk maupun keluar fullscreen.
+- Dukungan layar penuh hingga area poni/kamera (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` / `shortEdges`) tanpa bar hitam & bebas flicker di Belloreaper Reader.
+- Hapus indikator halaman (`9/19`) saat fullscreen dan hapus tombol mode Webtoon/Halaman agar pengalaman baca lebih bersih.
+- Floating Dock tetap tampil stabil tanpa auto-hide saat scroll.
+- Rapikan tipografi dialog pembaruan aplikasi, tambahkan Catatan Perubahan (Changelog), dan hapus pengaturan Custom API di Setelan.
+
+## v1.4.0
+- Seluruh banner notifikasi, status offline, tombol Urungkan (Undo), dan hitung mundur Auto-Next dipindah ke pojok kanan atas.
+- Auto-hide Floating Dock saat scroll ke bawah & otomatis muncul saat scroll ke atas.
+- Long-press poster untuk bookmark instan, Auto-Next episode 5 detik, Auto-Scroll Webtoon (1×/1.5×/2×), prefetch episode/chapter, dan deteksi offline + auto-retry.
+
+## v1.3.0
+- In-App Auto-Update langsung dari GitHub Releases dengan deteksi CPU (`arm64-v8a` / `armeabi-v7a`) dan installer APK native Android.
+
+## v1.2.2
+- Gabungkan tombol Ganti Sumber ke dalam Floating Dock di samping kiri Cari.
+- Samakan bentuk curve pil genre & filter, hapus titik warna dekoratif, serta default kualitas `1080p` (otomatis `720p` di Otakudesu).
+- Server video otomatis + auto-failover (termasuk anime lama & soft-404) serta simpan detik tontonan di riwayat.

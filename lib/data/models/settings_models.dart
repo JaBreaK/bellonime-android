@@ -62,7 +62,6 @@ class AppSettings {
     this.adBlockEnabled = true,
     this.autoCheckUpdates = true,
     this.preferredQuality = '1080p',
-    this.customApiBaseUrl = '',
   });
 
   final StartPage startPage;
@@ -78,26 +77,6 @@ class AppSettings {
 
   /// Kualitas video preferensi (`auto`, `1080p`, `720p`, `480p`, `360p`).
   final String preferredQuality;
-  final String customApiBaseUrl;
-
-  String get effectiveApiBaseUrl {
-    final cleaned = normalizeBaseUrl(customApiBaseUrl);
-    return cleaned.isNotEmpty ? cleaned : AppConstants.apiBaseUrl;
-  }
-
-  bool get hasCustomApiUrl => normalizeBaseUrl(customApiBaseUrl).isNotEmpty;
-
-  static String normalizeBaseUrl(String raw) {
-    final trimmed = raw.trim().replaceFirst(RegExp(r'/+$'), '');
-    if (trimmed.isEmpty) return '';
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null ||
-        !(uri.scheme == 'http' || uri.scheme == 'https') ||
-        uri.host.isEmpty) {
-      return '';
-    }
-    return trimmed;
-  }
 
   AppSettings copyWith({
     StartPage? startPage,
@@ -110,7 +89,6 @@ class AppSettings {
     bool? adBlockEnabled,
     bool? autoCheckUpdates,
     String? preferredQuality,
-    String? customApiBaseUrl,
   }) {
     return AppSettings(
       startPage: startPage ?? this.startPage,
@@ -123,7 +101,6 @@ class AppSettings {
       adBlockEnabled: adBlockEnabled ?? this.adBlockEnabled,
       autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
       preferredQuality: preferredQuality ?? this.preferredQuality,
-      customApiBaseUrl: customApiBaseUrl ?? this.customApiBaseUrl,
     );
   }
 
@@ -137,7 +114,6 @@ class AppSettings {
         'adBlockEnabled': adBlockEnabled,
         'autoCheckUpdates': autoCheckUpdates,
         'preferredQuality': preferredQuality,
-        'customApiBaseUrl': customApiBaseUrl,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -162,7 +138,6 @@ class AppSettings {
           ? json['autoCheckUpdates'] as bool
           : true,
       preferredQuality: prefQ.isNotEmpty ? prefQ : '1080p',
-      customApiBaseUrl: (json['customApiBaseUrl'] ?? '').toString().trim(),
     );
   }
 }

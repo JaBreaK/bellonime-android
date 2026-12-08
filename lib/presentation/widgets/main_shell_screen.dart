@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -87,7 +86,6 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
   void _handleBack() {
     if (widget.navigationShell.currentIndex != 0) {
-      ref.read(dockVisibleProvider.notifier).state = true;
       widget.navigationShell.goBranch(0);
       return;
     }
@@ -106,26 +104,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     );
   }
 
-  bool _onUserScroll(UserScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-    final currentVisible = ref.read(dockVisibleProvider);
-    final pixels = notification.metrics.pixels;
-
-    if (notification.direction == ScrollDirection.reverse && pixels > 80) {
-      if (currentVisible) {
-        ref.read(dockVisibleProvider.notifier).state = false;
-      }
-    } else if (notification.direction == ScrollDirection.forward || pixels <= 40) {
-      if (!currentVisible) {
-        ref.read(dockVisibleProvider.notifier).state = true;
-      }
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final dockVisible = ref.watch(dockVisibleProvider);
     final topInset = MediaQuery.paddingOf(context).top;
 
     return PopScope(
@@ -138,10 +118,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         extendBody: true,
         body: Stack(
           children: [
-            NotificationListener<UserScrollNotification>(
-              onNotification: _onUserScroll,
-              child: widget.navigationShell,
-            ),
+            widget.navigationShell,
             // Banner offline ringkas di pojok kanan atas
             Positioned(
               top: topInset + 10,
@@ -202,42 +179,27 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: IgnorePointer(
-                ignoring: !dockVisible,
-                child: AnimatedSlide(
-                  offset: dockVisible ? Offset.zero : const Offset(0, 1.35),
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: dockVisible ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 160),
-                    child: BottomFloatingDock(
-                      currentIndex: widget.navigationShell.currentIndex,
-                      onSelectBranch: (index) {
-                        ref.read(dockVisibleProvider.notifier).state = true;
-                        final reTapped =
-                            index == widget.navigationShell.currentIndex;
-                        if (reTapped) {
-                          if (index == 0) {
-                            ref.read(homeScrollToTopProvider.notifier).state++;
-                          } else if (index == 1) {
-                            ref
-                                .read(libraryScrollToTopProvider.notifier)
-                                .state++;
-                          }
-                        }
-                        widget.navigationShell.goBranch(
-                          index,
-                          initialLocation: reTapped,
-                        );
-                      },
-                      onOpenSearch: () {
-                        final src = ref.read(activeSourceProvider);
-                        context.push(AppRoutes.search(source: src));
-                      },
-                    ),
-                  ),
-                ),
+              child: BottomFloatingDock(
+                currentIndex: widget.navigationShell.currentIndex,
+                onSelectBranch: (index) {
+                  final reTapped =
+                      index == widget.navigationShell.currentIndex;
+                  if (reTapped) {
+                    if (index == 0) {
+                      ref.read(homeScrollToTopProvider.notifier).state++;
+                    } else if (index == 1) {
+                      ref.read(libraryScrollToTopProvider.notifier).state++;
+                    }
+                  }
+                  widget.navigationShell.goBranch(
+                    index,
+                    initialLocation: reTapped,
+                  );
+                },
+                onOpenSearch: () {
+                  final src = ref.read(activeSourceProvider);
+                  context.push(AppRoutes.search(source: src));
+                },
               ),
             ),
           ],

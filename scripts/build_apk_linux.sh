@@ -130,8 +130,31 @@ if [[ -n "$RELEASE_TAG" ]]; then
   if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
     gh release upload "$RELEASE_TAG" dist_apks/*.apk dist_apks/SHA256SUMS.txt --clobber
   else
+    NOTES="Native Android Flutter build (arm64-v8a, armeabi-v7a, universal). Backend: $API_BASE_URL"
+    if [[ -f "CHANGELOG.md" ]]; then
+      EXTRACTED="$(python3 - "$RELEASE_TAG" <<'PY'
+import sys, pathlib
+tag = sys.argv[1].lstrip('v')
+lines = pathlib.Path('CHANGELOG.md').read_text().splitlines()
+out, capture = [], False
+for line in lines:
+    if line.startswith('## '):
+        if capture:
+            break
+        if tag in line:
+            capture = True
+            continue
+    elif capture:
+        out.append(line)
+print('\n'.join(out).strip())
+PY
+)"
+      if [[ -n "$EXTRACTED" ]]; then
+        NOTES="$EXTRACTED"
+      fi
+    fi
     gh release create "$RELEASE_TAG" dist_apks/*.apk dist_apks/SHA256SUMS.txt \
       --title "BelloNime Android $RELEASE_TAG" \
-      --notes "Native Android Flutter build (arm64-v8a, armeabi-v7a, universal). Backend: $API_BASE_URL"
+      --notes "$NOTES"
   fi
 fi

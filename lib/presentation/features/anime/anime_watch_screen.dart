@@ -531,14 +531,16 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
         backgroundColor: isFs ? Colors.black : AppColors.bg,
         body: Column(
           children: [
-            if (!isFs)
-              Container(
-                height: topInset,
-                color: Colors.black,
-              ),
-
-            // Sticky 16:9 Hybrid Video Player (SizedBox tetap di posisi tree agar toggle fullscreen tidak reload video)
+            // Tetap pertahankan slot index 0 agar toggle fullscreen TIDAK menggeser/unmount WebView video!
             SizedBox(
+              width: screenSize.width,
+              height: isFs ? 0 : topInset,
+              child: const ColoredBox(color: Colors.black),
+            ),
+
+            // Sticky 16:9 Hybrid Video Player (key & posisi tree stabil agar tidak reload saat fullscreen)
+            SizedBox(
+              key: const ValueKey('bellonime-player-slot'),
               width: screenSize.width,
               height: isFs
                   ? screenSize.height

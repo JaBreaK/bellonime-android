@@ -24,8 +24,7 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
 });
 
 final apiClientsProvider = Provider<ApiClients>((ref) {
-  final initialSettings = ref.read(libraryRepositoryProvider).loadSettings();
-  return ApiClients(initialAnimeBaseUrl: initialSettings.effectiveApiBaseUrl);
+  return ApiClients();
 });
 
 final animeRepositoryProvider = Provider<AnimeRepository>((ref) {
@@ -62,18 +61,15 @@ final readerCacheManager = CacheManager(
 );
 
 class AppSettingsNotifier extends StateNotifier<AppSettings> {
-  AppSettingsNotifier(this._repo, this._clients) : super(_repo.loadSettings()) {
+  AppSettingsNotifier(this._repo) : super(_repo.loadSettings()) {
     AppHaptics.enabled = state.hapticsEnabled;
-    _clients.updateAnimeBaseUrl(state.effectiveApiBaseUrl);
   }
 
   final LibraryRepository _repo;
-  final ApiClients _clients;
 
   Future<void> _update(AppSettings next) async {
     state = next;
     AppHaptics.enabled = next.hapticsEnabled;
-    _clients.updateAnimeBaseUrl(next.effectiveApiBaseUrl);
     await _repo.saveSettings(next);
   }
 
@@ -105,19 +101,11 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setPreferredQuality(String qualityId) =>
       _update(state.copyWith(preferredQuality: qualityId.trim().toLowerCase()));
-
-  Future<void> setCustomApiBaseUrl(String rawUrl) {
-    final cleaned = AppSettings.normalizeBaseUrl(rawUrl);
-    return _update(state.copyWith(customApiBaseUrl: cleaned));
-  }
 }
 
 final appSettingsProvider =
     StateNotifierProvider<AppSettingsNotifier, AppSettings>((ref) {
-  return AppSettingsNotifier(
-    ref.watch(libraryRepositoryProvider),
-    ref.watch(apiClientsProvider),
-  );
+  return AppSettingsNotifier(ref.watch(libraryRepositoryProvider));
 });
 
 class ActiveSourceNotifier extends StateNotifier<MediaSource> {
@@ -147,9 +135,6 @@ final pendingGenreFilterProvider =
 /// Signal scroll-to-top saat user tap ulang tab Beranda / Koleksi yang sedang aktif.
 final homeScrollToTopProvider = StateProvider<int>((ref) => 0);
 final libraryScrollToTopProvider = StateProvider<int>((ref) => 0);
-
-/// Kontrol visibilitas Floating Dock (auto-hide saat scroll ke bawah, muncul saat scroll naik).
-final dockVisibleProvider = StateProvider<bool>((ref) => true);
 
 /// Counter naik setiap kali koneksi internet pulih dari offline untuk auto-retry halaman gagal.
 final connectivityRestoredProvider = StateProvider<int>((ref) => 0);

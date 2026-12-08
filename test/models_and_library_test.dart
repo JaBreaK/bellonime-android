@@ -343,11 +343,10 @@ void main() {
       expect(repo.loadReaderMode(), ReaderMode.paged);
     });
 
-    test('persists AppSettings and normalizes custom API base URL', () async {
+    test('persists AppSettings cleanly', () async {
       expect(repo.loadSettings().startPage, StartPage.portal);
       expect(repo.loadSettings().preferredQuality, '1080p');
-      expect(AppSettings.normalizeBaseUrl('https://my-api.example.com///'), 'https://my-api.example.com');
-      expect(AppSettings.normalizeBaseUrl('ftp://bad.host'), '');
+      expect(repo.loadSettings().autoCheckUpdates, isTrue);
       expect(GridDensity.two.resolveColumns(390), 2);
       expect(GridDensity.three.resolveColumns(390), 3);
 
@@ -359,7 +358,8 @@ void main() {
         ambientGlowEnabled: false,
         wakelockEnabled: false,
         adBlockEnabled: false,
-        customApiBaseUrl: 'https://custom.bellonime.dev/',
+        autoCheckUpdates: false,
+        preferredQuality: '720p',
       );
       await repo.saveSettings(custom);
       final loaded = repo.loadSettings();
@@ -371,7 +371,8 @@ void main() {
       expect(loaded.ambientGlowEnabled, isFalse);
       expect(loaded.wakelockEnabled, isFalse);
       expect(loaded.adBlockEnabled, isFalse);
-      expect(loaded.effectiveApiBaseUrl, 'https://custom.bellonime.dev');
+      expect(loaded.autoCheckUpdates, isFalse);
+      expect(loaded.preferredQuality, '720p');
     });
 
     test('exports and imports JSON collection backup with merge & overwrite', () async {
