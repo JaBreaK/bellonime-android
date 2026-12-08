@@ -836,14 +836,12 @@ class _FullResReaderPage extends StatefulWidget {
     required this.pageNumber,
     required this.onAspectRatioKnown,
     this.cachedAspectRatio,
-    this.fit = BoxFit.fitWidth,
   });
 
   final String url;
   final int pageNumber;
   final ValueChanged<double> onAspectRatioKnown;
   final double? cachedAspectRatio;
-  final BoxFit fit;
 
   @override
   State<_FullResReaderPage> createState() => _FullResReaderPageState();
@@ -863,16 +861,16 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
       imageUrl: widget.url,
       cacheManager: readerCacheManager,
       httpHeaders: const {'User-Agent': AppConstants.userAgent},
-      width: widget.fit == BoxFit.fitWidth ? double.infinity : null,
-      fit: widget.fit,
+      width: double.infinity,
+      fit: BoxFit.fitWidth,
       filterQuality: FilterQuality.medium,
       fadeInDuration: const Duration(milliseconds: 120),
       fadeOutDuration: Duration.zero,
       imageBuilder: (context, imageProvider) {
         return Image(
           image: imageProvider,
-          width: widget.fit == BoxFit.fitWidth ? double.infinity : null,
-          fit: widget.fit,
+          width: double.infinity,
+          fit: BoxFit.fitWidth,
           gaplessPlayback: true,
           frameBuilder: (context, child, frame, _) {
             if (frame != null && widget.cachedAspectRatio == null) {
@@ -884,7 +882,7 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
       },
       placeholder: (context, _) => Container(
         width: double.infinity,
-        height: widget.fit == BoxFit.fitWidth ? placeholderHeight : 360,
+        height: placeholderHeight,
         color: AppColors.bgDeep,
         alignment: Alignment.center,
         child: Column(
