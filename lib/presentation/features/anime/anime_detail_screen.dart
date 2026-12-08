@@ -113,6 +113,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
     final isBookmarked =
         bookmarks.any((b) => b.mediaId == widget.animeId && b.source == widget.source);
     final history = ref.watch(historyProvider);
+    final entryProgressMap = ref.watch(entryProgressProvider);
     HistoryItem? resumeItem;
     for (final h in history) {
       if (h.source == widget.source && h.seriesId == widget.animeId) {
@@ -197,30 +198,17 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
                               color: AppColors.bgDeep.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(999),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: AppColors.borderSubtle),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: widget.source.accentColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  widget.source.label,
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              widget.source.label,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.1,
+                              ),
                             ),
                           ),
                           const Spacer(),
@@ -293,7 +281,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(999),
+                                            borderRadius: BorderRadius.circular(8),
                                             border: Border.all(color: AppColors.borderMedium),
                                           ),
                                           child: Row(
@@ -335,10 +323,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                     title,
                                     style: const TextStyle(
                                       color: AppColors.textPrimary,
-                                      fontSize: 19,
+                                      fontSize: 19.5,
                                       fontWeight: FontWeight.w700,
-                                      height: 1.22,
-                                      letterSpacing: -0.4,
+                                      height: 1.2,
+                                      letterSpacing: -0.45,
                                     ),
                                   )
                                 else
@@ -357,9 +345,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: AppColors.textMuted,
+                                      color: Color(0xFF91919B),
                                       fontSize: 12,
-                                      height: 1.35,
+                                      height: 1.38,
+                                      letterSpacing: -0.05,
                                     ),
                                   ),
                                 ],
@@ -573,19 +562,20 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   ? TextOverflow.visible
                                   : TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: AppColors.textMuted,
+                                color: Color(0xFFB4B4BE),
                                 fontSize: 13,
-                                height: 1.55,
+                                height: 1.56,
+                                letterSpacing: -0.05,
                               ),
                             ),
                             if (synopsisText.length > 160) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 5),
                               Text(
                                 _synopsisExpanded ? 'Ringkas' : 'Selengkapnya',
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -646,12 +636,15 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               ),
                               child: TextField(
                                 controller: _epSearchController,
+                                textAlignVertical: TextAlignVertical.center,
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
-                                  fontSize: 12.5,
+                                  fontSize: 13,
+                                  height: 1.2,
                                 ),
                                 cursorColor: Colors.white,
                                 decoration: InputDecoration(
+                                  isDense: true,
                                   hintText: 'Cari episode...',
                                   hintStyle: const TextStyle(
                                     color: AppColors.textDim,
@@ -662,6 +655,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                     size: 16,
                                     color: AppColors.textDim,
                                   ),
+                                  prefixIconConstraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 38,
+                                  ),
                                   suffixIcon: _epQuery.isNotEmpty
                                       ? IconButton(
                                           onPressed: () {
@@ -670,10 +667,15 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                           },
                                           icon: const Icon(Icons.close_rounded, size: 15),
                                           color: AppColors.textDim,
+                                          padding: EdgeInsets.zero,
                                         )
                                       : null,
+                                  suffixIconConstraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 38,
+                                  ),
                                   border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                                  contentPadding: const EdgeInsets.only(right: 10),
                                 ),
                                 onChanged: (v) => setState(() {
                                   _epQuery = v;
@@ -767,17 +769,42 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             : (MediaQuery.sizeOf(context).width >= 600 ? 3 : 2),
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 8,
-                        mainAxisExtent: 48,
+                        mainAxisExtent: 60,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final ep = displayedEps[index];
                           final isLastWatched = resumeItem?.entryId == ep.episodeId;
+                          final savedProg = entryProgressMap[
+                              EntryProgress.keyOf(widget.source, ep.episodeId)];
+                          final prog = savedProg ??
+                              (isLastWatched &&
+                                      (resumeItem?.lastPositionSeconds ?? 0) > 0
+                                  ? EntryProgress(
+                                      position: resumeItem!.lastPositionSeconds!,
+                                      total: resumeItem.totalDurationSeconds ?? 0,
+                                      updatedAt: resumeItem.watchedAt,
+                                    )
+                                  : null);
+                          final hasProg = prog != null && prog.position > 0;
+                          final isDone = prog?.isAnimeCompleted ?? false;
+                          final progColor = isDone
+                              ? AppColors.emerald
+                              : widget.source.accentColor;
+                          final String? progLabel = !hasProg
+                              ? (isLastWatched ? 'Terakhir ditonton' : null)
+                              : isDone
+                                  ? 'Selesai'
+                                  : (prog.total > 0
+                                      ? '${formatDurationTimestamp(prog.position)} / ${formatDurationTimestamp(prog.total)}'
+                                      : formatDurationTimestamp(prog.position));
+
                           return Material(
                             color: isLastWatched
                                 ? AppColors.surfaceActive
                                 : AppColors.surface,
                             borderRadius: BorderRadius.circular(11),
+                            clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () {
                                 AppHaptics.selection();
@@ -791,7 +818,6 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               },
                               borderRadius: BorderRadius.circular(11),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(11),
                                   border: Border.all(
@@ -800,34 +826,97 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                         : AppColors.borderSubtle,
                                   ),
                                 ),
-                                child: Row(
+                                clipBehavior: Clip.antiAlias,
+                                child: Column(
                                   children: [
                                     Expanded(
-                                      child: Text(
-                                        _compactEpisodeLabel(ep.title),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: isLastWatched
-                                              ? AppColors.textPrimary
-                                              : AppColors.textSecondary,
-                                          fontSize: 12.5,
-                                          fontWeight: isLastWatched
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          fontFeatures: kTabularFigures,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    _compactEpisodeLabel(ep.title),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: isLastWatched ||
+                                                              hasProg
+                                                          ? AppColors.textPrimary
+                                                          : AppColors.textSecondary,
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w600,
+                                                      letterSpacing: -0.1,
+                                                      fontFeatures:
+                                                          kTabularFigures,
+                                                    ),
+                                                  ),
+                                                  if (progLabel != null) ...[
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      progLabel,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: hasProg
+                                                            ? progColor
+                                                            : AppColors.textMuted,
+                                                        fontSize: 10.5,
+                                                        fontWeight: hasProg
+                                                            ? FontWeight.w600
+                                                            : FontWeight.w500,
+                                                        fontFeatures:
+                                                            kTabularFigures,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Icon(
+                                              isDone
+                                                  ? Icons.check_circle_rounded
+                                                  : (isLastWatched
+                                                      ? Icons
+                                                          .play_circle_filled_rounded
+                                                      : Icons
+                                                          .play_arrow_rounded),
+                                              size: isDone ? 15.5 : 16,
+                                              color: isDone
+                                                  ? AppColors.emerald
+                                                  : (isLastWatched
+                                                      ? Colors.white
+                                                      : AppColors.textDim),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
-                                    Icon(
-                                      isLastWatched
-                                          ? Icons.play_circle_filled_rounded
-                                          : Icons.play_arrow_rounded,
-                                      size: 16,
-                                      color: isLastWatched
-                                          ? Colors.white
-                                          : AppColors.textDim,
-                                    ),
+                                    if (hasProg)
+                                      SizedBox(
+                                        height: 2.2,
+                                        width: double.infinity,
+                                        child: LinearProgressIndicator(
+                                          value: isDone ? 1.0 : prog.fraction,
+                                          backgroundColor: Colors.white
+                                              .withValues(alpha: 0.06),
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                            progColor.withValues(alpha: 0.85),
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -922,31 +1011,14 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
     if (epCount.isNotEmpty) parts.add('$epCount EP');
     if (parts.isEmpty) return const SizedBox.shrink();
 
-    final isOngoing = (d.status ?? '').toLowerCase().contains('ongoing');
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: isOngoing ? AppColors.emerald : AppColors.textMuted,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            parts.join(' · '),
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              fontFeatures: kTabularFigures,
-            ),
-          ),
-        ),
-      ],
+    return Text(
+      parts.join(' · '),
+      style: const TextStyle(
+        color: Color(0xFF91919B),
+        fontSize: 11.5,
+        fontWeight: FontWeight.w500,
+        fontFeatures: kTabularFigures,
+      ),
     );
   }
 }
@@ -1062,7 +1134,11 @@ class _InfoRow extends StatelessWidget {
             width: 112,
             child: Text(
               label,
-              style: const TextStyle(color: AppColors.textDim, fontSize: 12.5),
+              style: const TextStyle(
+                color: Color(0xFF91919B),
+                fontSize: 12.5,
+                height: 1.35,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -1071,9 +1147,10 @@ class _InfoRow extends StatelessWidget {
               text.isEmpty ? '-' : text,
               textAlign: TextAlign.right,
               style: const TextStyle(
-                color: AppColors.textSecondary,
+                color: AppColors.textPrimary,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
+                height: 1.35,
                 fontFeatures: kTabularFigures,
               ),
             ),

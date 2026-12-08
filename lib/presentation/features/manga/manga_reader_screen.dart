@@ -168,10 +168,16 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 
     final resolvedMangaId = ch.mangaId.isNotEmpty ? ch.mangaId : _mangaId;
     final saved = _historyNotifier.findForChapter(widget.chapterId);
+    final savedEntry = ref
+        .read(entryProgressProvider.notifier)
+        .forEntry(MediaSource.belloreaper, widget.chapterId);
     final total = ch.imageUrls.length;
-    final resumeIndex = (saved?.lastPageIndex != null && total > 0)
-        ? saved!.lastPageIndex!.clamp(0, total - 1)
-        : 0;
+    final rawPageIdx = saved?.lastPageIndex ??
+        (savedEntry != null && savedEntry.position > 0
+            ? savedEntry.position - 1
+            : null);
+    final resumeIndex =
+        (rawPageIdx != null && total > 0) ? rawPageIdx.clamp(0, total - 1) : 0;
 
     setState(() {
       _chapter = ch;
@@ -1178,6 +1184,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final sheetHeight = MediaQuery.sizeOf(context).height * 0.72;
+    final entryProgressMap = ref.watch(entryProgressProvider);
 
     final list = _chapters == null ? const <ChapterItem>[] : List<ChapterItem>.from(_chapters!);
     list.sort(
@@ -1223,7 +1230,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: AppColors.borderSubtle),
                     ),
                     child: Row(
@@ -1259,15 +1266,25 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
               ),
               child: TextField(
                 controller: _searchController,
-                style: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
+                textAlignVertical: TextAlignVertical.center,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13,
+                  height: 1.2,
+                ),
                 cursorColor: Colors.white,
                 decoration: InputDecoration(
+                  isDense: true,
                   hintText: 'Cari nomor atau judul chapter...',
                   hintStyle: const TextStyle(color: AppColors.textDim, fontSize: 12.5),
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     size: 17,
                     color: AppColors.textDim,
+                  ),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 40,
                   ),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
@@ -1277,10 +1294,15 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                           },
                           icon: const Icon(Icons.close_rounded, size: 16),
                           color: AppColors.textDim,
+                          padding: EdgeInsets.zero,
                         )
                       : null,
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 40,
+                  ),
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  contentPadding: const EdgeInsets.only(right: 10),
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),
@@ -1317,19 +1339,31 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                 final ch = filtered[index];
                                 final active = ch.chapterId == widget.currentChapterId;
                                 final dateStr = formatShortDateId(ch.releaseDate);
+                                final prog = entryProgressMap[EntryProgress.keyOf(
+                                  MediaSource.belloreaper,
+                                  ch.chapterId,
+                                )];
+                                final hasProg = prog != null && prog.total > 0;
+                                final isDone = prog?.isMangaCompleted ?? false;
+                                final progColor = isDone
+                                    ? AppColors.emerald
+                                    : MediaSource.belloreaper.accentColor;
+                                final progLabel = !hasProg
+                                    ? null
+                                    : isDone
+                                        ? 'Selesai'
+                                        : 'Hal. ${prog.position.clamp(1, prog.total)}/${prog.total}';
+
                                 return Material(
                                   color: active
                                       ? AppColors.surfaceActive
                                       : AppColors.surface,
                                   borderRadius: BorderRadius.circular(10),
+                                  clipBehavior: Clip.antiAlias,
                                   child: InkWell(
                                     onTap: () => widget.onSelect(ch),
                                     borderRadius: BorderRadius.circular(10),
                                     child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 13,
-                                        vertical: 11,
-                                      ),
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
@@ -1338,56 +1372,125 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                               : AppColors.borderSubtle,
                                         ),
                                       ),
-                                      child: Row(
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          if (active) ...[
-                                            Container(
-                                              width: 6,
-                                              height: 6,
-                                              decoration: BoxDecoration(
-                                                color: MediaSource.belloreaper.accentColor,
-                                                shape: BoxShape.circle,
-                                              ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 13,
+                                              vertical: 10,
                                             ),
-                                            const SizedBox(width: 8),
-                                          ],
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                            child: Row(
                                               children: [
-                                                Text(
-                                                  'Chapter ${ch.chapterNumber}',
-                                                  style: TextStyle(
-                                                    color: active
-                                                        ? Colors.white
-                                                        : AppColors.textSecondary,
-                                                    fontSize: 13,
-                                                    fontWeight: active
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w500,
-                                                    fontFeatures: kTabularFigures,
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment.start,
+                                                    children: [
+                                                      Row(
+                                                        children: [
+                                                          Flexible(
+                                                            child: Text(
+                                                              'Chapter ${ch.chapterNumber}',
+                                                              maxLines: 1,
+                                                              overflow: TextOverflow.ellipsis,
+                                                              style: TextStyle(
+                                                                color: active || hasProg
+                                                                    ? Colors.white
+                                                                    : AppColors.textSecondary,
+                                                                fontSize: 13,
+                                                                fontWeight: active
+                                                                    ? FontWeight.w700
+                                                                    : FontWeight.w600,
+                                                                fontFeatures: kTabularFigures,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          if (active) ...[
+                                                            const SizedBox(width: 6),
+                                                            Container(
+                                                              padding: const EdgeInsets.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 1.5,
+                                                              ),
+                                                              decoration: BoxDecoration(
+                                                                color: Colors.white
+                                                                    .withValues(alpha: 0.14),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(5),
+                                                              ),
+                                                              child: const Text(
+                                                                'Dibaca',
+                                                                style: TextStyle(
+                                                                  color: Colors.white,
+                                                                  fontSize: 9.5,
+                                                                  fontWeight: FontWeight.w600,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                      if (ch.hasUniqueTitle) ...[
+                                                        const SizedBox(height: 2),
+                                                        Text(
+                                                          ch.chapterTitle,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: const TextStyle(
+                                                            color: Color(0xFF8E8E98),
+                                                            fontSize: 11,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
                                                   ),
                                                 ),
-                                                if (ch.hasUniqueTitle)
+                                                const SizedBox(width: 8),
+                                                if (progLabel != null)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 6.5,
+                                                      vertical: 2.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: progColor.withValues(alpha: 0.14),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                    ),
+                                                    child: Text(
+                                                      progLabel,
+                                                      style: TextStyle(
+                                                        color: progColor,
+                                                        fontSize: 10.5,
+                                                        fontWeight: FontWeight.w600,
+                                                        fontFeatures: kTabularFigures,
+                                                      ),
+                                                    ),
+                                                  )
+                                                else if (dateStr != null)
                                                   Text(
-                                                    ch.chapterTitle,
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
+                                                    dateStr,
                                                     style: const TextStyle(
                                                       color: AppColors.textDim,
                                                       fontSize: 11,
+                                                      fontFeatures: kTabularFigures,
                                                     ),
                                                   ),
                                               ],
                                             ),
                                           ),
-                                          if (dateStr != null)
-                                            Text(
-                                              dateStr,
-                                              style: const TextStyle(
-                                                color: AppColors.textDim,
-                                                fontSize: 11,
-                                                fontFeatures: kTabularFigures,
+                                          if (hasProg)
+                                            SizedBox(
+                                              height: 2.2,
+                                              width: double.infinity,
+                                              child: LinearProgressIndicator(
+                                                value: isDone ? 1.0 : prog.fraction,
+                                                backgroundColor: Colors.white
+                                                    .withValues(alpha: 0.06),
+                                                valueColor: AlwaysStoppedAnimation<Color>(
+                                                  progColor.withValues(alpha: 0.85),
+                                                ),
                                               ),
                                             ),
                                         ],

@@ -76,14 +76,23 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.4.1';
-  static const int appBuildNumber = 9;
+  static const String appVersion = '1.5.0';
+  static const int appBuildNumber = 10;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.4.1',
+      version: '1.5.0',
       tag: 'Terbaru',
+      changes: [
+        'Notifikasi HP & kotak masuk di kanan atas Beranda untuk episode/chapter terbaru bookmark dan pembaruan aplikasi (aktif di foreground maupun latar belakang).',
+        'Progress tontonan & bacaan (bar + menit/halaman) kini tampil di setiap daftar episode anime dan daftar chapter komik.',
+        'Perbaiki tipografi halaman Detail Anime/Komik, ratakan vertikal kotak pencarian episode/chapter, dan hapus sisa titik warna.',
+      ],
+    ),
+    (
+      version: '1.4.1',
+      tag: 'v1.4.1',
       changes: [
         'Perbaiki video player agar tidak reload saat masuk maupun keluar fullscreen.',
         'Layar penuh edge-to-edge hingga area poni/kamera (tanpa bar hitam) & bebas flicker saat baca komik.',

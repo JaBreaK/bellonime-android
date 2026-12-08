@@ -87,22 +87,9 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
           onPressed: () => context.pop(),
           icon: const Icon(Icons.arrow_back_rounded, size: 21),
         ),
-        title: Row(
-          children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: widget.source.accentColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              'Batch Download',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ],
+        title: const Text(
+          'Batch Download',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
       body: _loading

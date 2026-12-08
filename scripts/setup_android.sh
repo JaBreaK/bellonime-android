@@ -20,7 +20,12 @@ if [ -f "android_overrides/MainActivity.kt.template" ]; then
     PKG_NAME="$(grep -m 1 '^package ' "$MAIN_ACT" | awk '{print $2}' | tr -d '\r\n')"
     if [ -n "$PKG_NAME" ]; then
       sed "s/__BELLONIME_PACKAGE__/${PKG_NAME}/g" android_overrides/MainActivity.kt.template > "$MAIN_ACT"
-      echo "==> Installed updater MethodChannel into $MAIN_ACT (package $PKG_NAME)"
+      echo "==> Installed updater & notification MethodChannel into $MAIN_ACT (package $PKG_NAME)"
+      if [ -f "android_overrides/NotificationCheckJobService.kt.template" ]; then
+        JOB_DEST="$(dirname "$MAIN_ACT")/NotificationCheckJobService.kt"
+        sed "s/__BELLONIME_PACKAGE__/${PKG_NAME}/g" android_overrides/NotificationCheckJobService.kt.template > "$JOB_DEST"
+        echo "==> Installed background NotificationCheckJobService into $JOB_DEST"
+      fi
     fi
   fi
 fi

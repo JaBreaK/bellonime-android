@@ -133,6 +133,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       (b) => b.mediaId == widget.mangaId && b.source == MediaSource.belloreaper,
     );
     final history = ref.watch(historyProvider);
+    final entryProgressMap = ref.watch(entryProgressProvider);
     HistoryItem? resumeItem;
     for (final h in history) {
       if (h.source == MediaSource.belloreaper && h.seriesId == widget.mangaId) {
@@ -216,30 +217,17 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
                               color: AppColors.bgDeep.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(999),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: AppColors.borderSubtle),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: MediaSource.belloreaper.accentColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  'Belloreaper',
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
+                            child: const Text(
+                              'Belloreaper',
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.1,
+                              ),
                             ),
                           ),
                           const Spacer(),
@@ -311,7 +299,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(999),
+                                            borderRadius: BorderRadius.circular(8),
                                             border: Border.all(color: AppColors.borderMedium),
                                           ),
                                           child: Row(
@@ -353,10 +341,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                     title,
                                     style: const TextStyle(
                                       color: AppColors.textPrimary,
-                                      fontSize: 19,
+                                      fontSize: 19.5,
                                       fontWeight: FontWeight.w700,
-                                      height: 1.22,
-                                      letterSpacing: -0.4,
+                                      height: 1.2,
+                                      letterSpacing: -0.45,
                                     ),
                                   )
                                 else
@@ -375,9 +363,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: AppColors.textMuted,
+                                      color: Color(0xFF91919B),
                                       fontSize: 12,
-                                      height: 1.35,
+                                      height: 1.38,
+                                      letterSpacing: -0.05,
                                     ),
                                   ),
                                 ],
@@ -598,19 +587,20 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                   ? TextOverflow.visible
                                   : TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: AppColors.textMuted,
+                                color: Color(0xFFB4B4BE),
                                 fontSize: 13,
-                                height: 1.55,
+                                height: 1.56,
+                                letterSpacing: -0.05,
                               ),
                             ),
                             if (detail.description.length > 160) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 5),
                               Text(
                                 _descExpanded ? 'Ringkas' : 'Selengkapnya',
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -700,12 +690,15 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                               ),
                               child: TextField(
                                 controller: _chSearchController,
+                                textAlignVertical: TextAlignVertical.center,
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
-                                  fontSize: 12.5,
+                                  fontSize: 13,
+                                  height: 1.2,
                                 ),
                                 cursorColor: Colors.white,
                                 decoration: InputDecoration(
+                                  isDense: true,
                                   hintText: 'Cari chapter...',
                                   hintStyle: const TextStyle(
                                     color: AppColors.textDim,
@@ -716,6 +709,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                     size: 16,
                                     color: AppColors.textDim,
                                   ),
+                                  prefixIconConstraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 38,
+                                  ),
                                   suffixIcon: _chQuery.isNotEmpty
                                       ? IconButton(
                                           onPressed: () {
@@ -724,10 +721,15 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                           },
                                           icon: const Icon(Icons.close_rounded, size: 15),
                                           color: AppColors.textDim,
+                                          padding: EdgeInsets.zero,
                                         )
                                       : null,
+                                  suffixIconConstraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 38,
+                                  ),
                                   border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                                  contentPadding: const EdgeInsets.only(right: 10),
                                 ),
                                 onChanged: (v) => setState(() {
                                   _chQuery = v;
@@ -821,18 +823,44 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                             : (MediaQuery.sizeOf(context).width >= 600 ? 3 : 2),
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 8,
-                        mainAxisExtent: 56,
+                        mainAxisExtent: 66,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final ch = displayed[index];
                           final isCurrent = resumeItem?.entryId == ch.chapterId;
+                          final savedProg = entryProgressMap[EntryProgress.keyOf(
+                            MediaSource.belloreaper,
+                            ch.chapterId,
+                          )];
+                          final prog = savedProg ??
+                              (isCurrent &&
+                                      resumeItem?.lastPageIndex != null &&
+                                      (resumeItem?.totalPages ?? 0) > 0
+                                  ? EntryProgress(
+                                      position: resumeItem!.lastPageIndex! + 1,
+                                      total: resumeItem.totalPages!,
+                                      updatedAt: resumeItem.watchedAt,
+                                    )
+                                  : null);
+                          final hasProg = prog != null && prog.total > 0;
+                          final isDone = prog?.isMangaCompleted ?? false;
+                          final progColor = isDone
+                              ? AppColors.emerald
+                              : MediaSource.belloreaper.accentColor;
                           final sub = ch.hasUniqueTitle
                               ? ch.chapterTitle
                               : formatShortDateId(ch.releaseDate);
+                          final String? secondLine = hasProg
+                              ? (isDone
+                                  ? 'Selesai · ${prog.total} hal.'
+                                  : 'Hal. ${prog.position.clamp(1, prog.total)}/${prog.total}')
+                              : sub;
+
                           return Material(
                             color: isCurrent ? AppColors.surfaceActive : AppColors.surface,
                             borderRadius: BorderRadius.circular(11),
+                            clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () {
                                 AppHaptics.selection();
@@ -847,10 +875,6 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                               },
                               borderRadius: BorderRadius.circular(11),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(11),
                                   border: Border.all(
@@ -859,49 +883,92 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                         : AppColors.borderSubtle,
                                   ),
                                 ),
+                                clipBehavior: Clip.antiAlias,
                                 child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            'Ch. ${ch.chapterNumber}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: isCurrent
-                                                  ? AppColors.textPrimary
-                                                  : AppColors.textSecondary,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: kTabularFigures,
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    'Ch. ${ch.chapterNumber}',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: isCurrent || hasProg
+                                                          ? AppColors.textPrimary
+                                                          : AppColors.textSecondary,
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w600,
+                                                      letterSpacing: -0.1,
+                                                      fontFeatures:
+                                                          kTabularFigures,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Icon(
+                                                  isDone
+                                                      ? Icons.check_circle_rounded
+                                                      : Icons
+                                                          .chevron_right_rounded,
+                                                  size: isDone ? 14.5 : 15,
+                                                  color: isDone
+                                                      ? AppColors.emerald
+                                                      : (isCurrent
+                                                          ? Colors.white
+                                                          : AppColors.textDim),
+                                                ),
+                                              ],
                                             ),
-                                          ),
-                                        ),
-                                        Icon(
-                                          Icons.chevron_right_rounded,
-                                          size: 15,
-                                          color: isCurrent
-                                              ? Colors.white
-                                              : AppColors.textDim,
-                                        ),
-                                      ],
-                                    ),
-                                    if (sub != null && sub.isNotEmpty) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        sub,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.textDim,
-                                          fontSize: 10.5,
-                                          fontFeatures: kTabularFigures,
+                                            if (secondLine != null &&
+                                                secondLine.isNotEmpty) ...[
+                                              const SizedBox(height: 2.5),
+                                              Text(
+                                                secondLine,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: hasProg
+                                                      ? progColor
+                                                      : const Color(0xFF8E8E98),
+                                                  fontSize: 10.5,
+                                                  fontWeight: hasProg
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w400,
+                                                  fontFeatures: kTabularFigures,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                                    ],
+                                    ),
+                                    if (hasProg)
+                                      SizedBox(
+                                        height: 2.2,
+                                        width: double.infinity,
+                                        child: LinearProgressIndicator(
+                                          value: isDone ? 1.0 : prog.fraction,
+                                          backgroundColor: Colors.white
+                                              .withValues(alpha: 0.06),
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                            progColor.withValues(alpha: 0.85),
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -1001,31 +1068,14 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     if (d.releaseYear != null && d.releaseYear!.isNotEmpty) {
       parts.add(d.releaseYear!);
     }
-    final isOngoing = d.status == 1;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: isOngoing ? AppColors.emerald : MediaSource.otakudesu.accentColor,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            parts.join(' · '),
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              fontFeatures: kTabularFigures,
-            ),
-          ),
-        ),
-      ],
+    return Text(
+      parts.join(' · '),
+      style: const TextStyle(
+        color: Color(0xFF91919B),
+        fontSize: 11.5,
+        fontWeight: FontWeight.w500,
+        fontFeatures: kTabularFigures,
+      ),
     );
   }
 }
@@ -1087,7 +1137,11 @@ class _MangaInfoRow extends StatelessWidget {
             width: 112,
             child: Text(
               label,
-              style: const TextStyle(color: AppColors.textDim, fontSize: 12.5),
+              style: const TextStyle(
+                color: Color(0xFF91919B),
+                fontSize: 12.5,
+                height: 1.35,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -1096,9 +1150,10 @@ class _MangaInfoRow extends StatelessWidget {
               text.isEmpty ? '-' : text,
               textAlign: TextAlign.right,
               style: const TextStyle(
-                color: AppColors.textSecondary,
+                color: AppColors.textPrimary,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w500,
+                height: 1.35,
                 fontFeatures: kTabularFigures,
               ),
             ),

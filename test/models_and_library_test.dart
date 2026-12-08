@@ -70,6 +70,7 @@ void main() {
       expect(detail.synopsisParagraphs, ['Setelah mengalahkan Raja Iblis.']);
       expect(detail.batchId, 'frieren-batch-1');
       expect(detail.firstEpisode?.episodeId, 'frieren-ep-1');
+      expect(detail.latestEpisode?.episodeId, 'frieren-ep-28');
     });
 
     test('parses EpisodeDetail with servers, downloads and seriesTitle', () {
@@ -347,6 +348,7 @@ void main() {
       expect(repo.loadSettings().startPage, StartPage.portal);
       expect(repo.loadSettings().preferredQuality, '1080p');
       expect(repo.loadSettings().autoCheckUpdates, isTrue);
+      expect(repo.loadSettings().notificationsEnabled, isTrue);
       expect(GridDensity.two.resolveColumns(390), 2);
       expect(GridDensity.three.resolveColumns(390), 3);
 
@@ -359,6 +361,7 @@ void main() {
         wakelockEnabled: false,
         adBlockEnabled: false,
         autoCheckUpdates: false,
+        notificationsEnabled: false,
         preferredQuality: '720p',
       );
       await repo.saveSettings(custom);
@@ -372,7 +375,102 @@ void main() {
       expect(loaded.wakelockEnabled, isFalse);
       expect(loaded.adBlockEnabled, isFalse);
       expect(loaded.autoCheckUpdates, isFalse);
+      expect(loaded.notificationsEnabled, isFalse);
       expect(loaded.preferredQuality, '720p');
+    });
+
+    test('persists per-episode & per-chapter EntryProgress across series entries', () async {
+      await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ep-1',
+          entryTitle: 'Episode 1',
+          seriesId: 'frieren',
+          seriesTitle: 'Frieren',
+          poster: '',
+          source: MediaSource.samehadaku,
+          watchedAt: 1000,
+        ),
+      );
+      await repo.updateAnimePlaybackProgress(
+        source: MediaSource.samehadaku,
+        episodeId: 'ep-1',
+        positionSeconds: 1380,
+        durationSeconds: 1440,
+      );
+      // Lanjut ke Episode 2 (menimpa entri riwayat seri, tapi progress Ep 1 tetap tersimpan)
+      await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ep-2',
+          entryTitle: 'Episode 2',
+          seriesId: 'frieren',
+          seriesTitle: 'Frieren',
+          poster: '',
+          source: MediaSource.samehadaku,
+          watchedAt: 2000,
+        ),
+      );
+      await repo.updateAnimePlaybackProgress(
+        source: MediaSource.samehadaku,
+        episodeId: 'ep-2',
+        positionSeconds: 420,
+        durationSeconds: 1440,
+      );
+      await repo.updateMangaPageProgress(
+        chapterId: 'ch-12',
+        pageIndex: 8,
+        totalPages: 19,
+      );
+
+      final prog = repo.loadEntryProgress();
+      final ep1 = prog[EntryProgress.keyOf(MediaSource.samehadaku, 'ep-1')];
+      final ep2 = prog[EntryProgress.keyOf(MediaSource.samehadaku, 'ep-2')];
+      final ch12 = prog[EntryProgress.keyOf(MediaSource.belloreaper, 'ch-12')];
+
+      expect(ep1?.isAnimeCompleted, isTrue);
+      expect(ep2?.position, 420);
+      expect(ep2?.isAnimeCompleted, isFalse);
+      expect(ch12?.position, 9);
+      expect(ch12?.total, 19);
+      expect(ch12?.isMangaCompleted, isFalse);
+
+      await repo.clearHistory();
+      expect(repo.loadEntryProgress(), isEmpty);
+    });
+
+    test('persists AppNotificationItem inbox & bookmark snapshots', () async {
+      const items = [
+        AppNotificationItem(
+          id: 'update::1.5.0',
+          type: 'appUpdate',
+          title: 'Pembaruan BelloNime v1.5.0',
+          body: 'Versi baru tersedia.',
+          seriesId: '1.5.0',
+          createdAt: 123456,
+        ),
+        AppNotificationItem(
+          id: 'ep::samehadaku::ep-99',
+          type: 'episode',
+          title: 'Episode Baru · Frieren',
+          body: 'Episode 99 sudah tersedia.',
+          source: MediaSource.samehadaku,
+          seriesId: 'frieren',
+          entryId: 'ep-99',
+          createdAt: 123457,
+          read: true,
+        ),
+      ];
+      await repo.saveNotifications(items);
+      await repo.saveNotifSnapshots({'samehadaku::frieren': 'ep-99'});
+      await repo.saveNotifiedAppVersion('1.5.0');
+
+      final loaded = repo.loadNotifications();
+      expect(loaded.length, 2);
+      expect(loaded.first.type, 'appUpdate');
+      expect(loaded.first.read, isFalse);
+      expect(loaded.last.source, MediaSource.samehadaku);
+      expect(loaded.last.read, isTrue);
+      expect(repo.loadNotifSnapshots()['samehadaku::frieren'], 'ep-99');
+      expect(repo.loadNotifiedAppVersion(), '1.5.0');
     });
 
     test('exports and imports JSON collection backup with merge & overwrite', () async {

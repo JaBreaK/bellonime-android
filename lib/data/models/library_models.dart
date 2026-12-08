@@ -177,3 +177,119 @@ enum ReaderMode {
   static ReaderMode fromId(String? value) =>
       value == 'paged' ? ReaderMode.paged : ReaderMode.webtoon;
 }
+
+/// Progress per-episode (detik) atau per-chapter (halaman) agar daftar episode/chapter
+/// selalu menampilkan progress bar & keterangan yang sama seperti di Riwayat.
+class EntryProgress {
+  const EntryProgress({
+    required this.position,
+    required this.total,
+    required this.updatedAt,
+  });
+
+  /// Anime: detik terakhir; Komik: halaman 1-based (`lastPageIndex + 1`).
+  final int position;
+
+  /// Anime: durasi total (detik); Komik: jumlah total halaman.
+  final int total;
+  final int updatedAt;
+
+  static String keyOf(MediaSource source, String entryId) =>
+      '${source.id}::$entryId';
+
+  double get fraction {
+    if (total <= 0) return position > 0 ? 0.08 : 0.0;
+    return (position / total).clamp(0.0, 1.0);
+  }
+
+  bool get isAnimeCompleted => total > 20 && position >= total * 0.92;
+  bool get isMangaCompleted => total > 0 && position >= total;
+
+  Map<String, dynamic> toJson() => {
+        'p': position,
+        't': total,
+        'u': updatedAt,
+      };
+
+  static EntryProgress? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final p = raw['p'] is num ? (raw['p'] as num).toInt() : 0;
+    final t = raw['t'] is num ? (raw['t'] as num).toInt() : 0;
+    final u = raw['u'] is num ? (raw['u'] as num).toInt() : 0;
+    if (p <= 0 && t <= 0) return null;
+    return EntryProgress(position: p, total: t, updatedAt: u);
+  }
+}
+
+/// Item kotak masuk notifikasi (episode baru bookmark, chapter baru, & update aplikasi).
+class AppNotificationItem {
+  const AppNotificationItem({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.body,
+    required this.createdAt,
+    this.source,
+    this.seriesId = '',
+    this.entryId,
+    this.poster = '',
+    this.read = false,
+  });
+
+  final String id;
+
+  /// `'episode'`, `'chapter'`, atau `'appUpdate'`
+  final String type;
+  final String title;
+  final String body;
+  final MediaSource? source;
+  final String seriesId;
+  final String? entryId;
+  final String poster;
+  final int createdAt;
+  final bool read;
+
+  AppNotificationItem copyWith({bool? read}) => AppNotificationItem(
+        id: id,
+        type: type,
+        title: title,
+        body: body,
+        source: source,
+        seriesId: seriesId,
+        entryId: entryId,
+        poster: poster,
+        createdAt: createdAt,
+        read: read ?? this.read,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'title': title,
+        'body': body,
+        'source': source?.id,
+        'seriesId': seriesId,
+        'entryId': entryId,
+        'poster': poster,
+        'createdAt': createdAt,
+        'read': read,
+      };
+
+  static AppNotificationItem? fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] ?? '').toString().trim();
+    final title = (json['title'] ?? '').toString().trim();
+    if (id.isEmpty || title.isEmpty) return null;
+    return AppNotificationItem(
+      id: id,
+      type: (json['type'] ?? 'episode').toString().trim(),
+      title: title,
+      body: (json['body'] ?? '').toString().trim(),
+      source: MediaSource.fromId(json['source']?.toString()),
+      seriesId: (json['seriesId'] ?? '').toString().trim(),
+      entryId: json['entryId']?.toString().trim(),
+      poster: (json['poster'] ?? '').toString().trim(),
+      createdAt: json['createdAt'] is num ? (json['createdAt'] as num).toInt() : 0,
+      read: json['read'] == true,
+    );
+  }
+}

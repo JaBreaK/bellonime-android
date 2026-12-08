@@ -185,6 +185,20 @@ class AnimeDetail {
     return minEp;
   }
 
+  EpisodeSummary? get latestEpisode {
+    if (episodeList.isEmpty) return null;
+    var maxEp = episodeList.first;
+    var maxNum = parseEpisodeNumber(maxEp.title);
+    for (final ep in episodeList) {
+      final num = parseEpisodeNumber(ep.title);
+      if (num != null && (maxNum == null || num > maxNum)) {
+        maxNum = num;
+        maxEp = ep;
+      }
+    }
+    return maxEp;
+  }
+
   factory AnimeDetail.fromJson(Map<String, dynamic> json) {
     final rawScore = json['score'];
     final scoreStr = rawScore is Map ? rawScore['value']?.toString() : rawScore?.toString();

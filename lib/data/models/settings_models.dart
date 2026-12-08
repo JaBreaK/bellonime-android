@@ -61,6 +61,7 @@ class AppSettings {
     this.wakelockEnabled = true,
     this.adBlockEnabled = true,
     this.autoCheckUpdates = true,
+    this.notificationsEnabled = true,
     this.preferredQuality = '1080p',
   });
 
@@ -74,6 +75,7 @@ class AppSettings {
   final bool wakelockEnabled;
   final bool adBlockEnabled;
   final bool autoCheckUpdates;
+  final bool notificationsEnabled;
 
   /// Kualitas video preferensi (`auto`, `1080p`, `720p`, `480p`, `360p`).
   final String preferredQuality;
@@ -88,6 +90,7 @@ class AppSettings {
     bool? wakelockEnabled,
     bool? adBlockEnabled,
     bool? autoCheckUpdates,
+    bool? notificationsEnabled,
     String? preferredQuality,
   }) {
     return AppSettings(
@@ -100,6 +103,7 @@ class AppSettings {
       wakelockEnabled: wakelockEnabled ?? this.wakelockEnabled,
       adBlockEnabled: adBlockEnabled ?? this.adBlockEnabled,
       autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       preferredQuality: preferredQuality ?? this.preferredQuality,
     );
   }
@@ -113,6 +117,7 @@ class AppSettings {
         'wakelockEnabled': wakelockEnabled,
         'adBlockEnabled': adBlockEnabled,
         'autoCheckUpdates': autoCheckUpdates,
+        'notificationsEnabled': notificationsEnabled,
         'preferredQuality': preferredQuality,
       };
 
@@ -136,6 +141,9 @@ class AppSettings {
           : true,
       autoCheckUpdates: json['autoCheckUpdates'] is bool
           ? json['autoCheckUpdates'] as bool
+          : true,
+      notificationsEnabled: json['notificationsEnabled'] is bool
+          ? json['notificationsEnabled'] as bool
           : true,
       preferredQuality: prefQ.isNotEmpty ? prefQ : '1080p',
     );

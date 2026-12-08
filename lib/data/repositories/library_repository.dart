@@ -17,6 +17,13 @@ class LibraryRepository {
   static const String _settingsKey = 'bellonime_settings_v1';
   static const String _lastUpdateCheckKey = 'bellonime_last_update_check_v1';
   static const String _skippedUpdateVersionKey = 'bellonime_skipped_update_v1';
+  static const String _entryProgressKey = 'bellonime_entry_progress_v1';
+  static const String _notificationsKey = 'bellonime_notifications_v1';
+  static const String _notifSnapshotsKey = 'bellonime_notif_snapshots_v1';
+  static const String _notifiedAppVerKey = 'bellonime_notified_app_ver_v1';
+  static const String _notifPermPromptedKey = 'bellonime_notif_perm_prompted_v1';
+
+  Future<void> reloadFromDisk() => _prefs.reload();
 
   // --- Bookmarks ---
   List<BookmarkItem> loadBookmarks() {
@@ -91,6 +98,32 @@ class LibraryRepository {
 
     final updated = [merged, ...filtered].take(AppConstants.maxHistoryItems).toList();
     await _saveHistory(updated);
+
+    if (merged.source.isManga &&
+        merged.lastPageIndex != null &&
+        (merged.totalPages ?? 0) > 0) {
+      await upsertEntryProgress(
+        EntryProgress.keyOf(MediaSource.belloreaper, merged.entryId),
+        EntryProgress(
+          position: merged.lastPageIndex! + 1,
+          total: merged.totalPages!,
+          updatedAt: merged.watchedAt > 0
+              ? merged.watchedAt
+              : DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    } else if (merged.source.isAnime && (merged.lastPositionSeconds ?? 0) > 0) {
+      await upsertEntryProgress(
+        EntryProgress.keyOf(merged.source, merged.entryId),
+        EntryProgress(
+          position: merged.lastPositionSeconds!,
+          total: merged.totalDurationSeconds ?? 0,
+          updatedAt: merged.watchedAt > 0
+              ? merged.watchedAt
+              : DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    }
     return updated;
   }
 
@@ -99,6 +132,14 @@ class LibraryRepository {
     required int pageIndex,
     required int totalPages,
   }) async {
+    await upsertEntryProgress(
+      EntryProgress.keyOf(MediaSource.belloreaper, chapterId),
+      EntryProgress(
+        position: pageIndex + 1,
+        total: totalPages,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
     final current = loadHistory();
     final idx = current.indexWhere(
       (h) => h.source == MediaSource.belloreaper && h.entryId == chapterId,
@@ -120,18 +161,29 @@ class LibraryRepository {
     required int positionSeconds,
     required int durationSeconds,
   }) async {
+    final safePos = positionSeconds < 0 ? 0 : positionSeconds;
     final current = loadHistory();
     final idx = current.indexWhere(
       (h) => h.source == source && h.entryId == episodeId,
+    );
+    final safeDur = durationSeconds > 0
+        ? durationSeconds
+        : (idx != -1 ? (current[idx].totalDurationSeconds ?? 0) : 0);
+    await upsertEntryProgress(
+      EntryProgress.keyOf(source, episodeId),
+      EntryProgress(
+        position: safePos,
+        total: safeDur,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ),
     );
     if (idx == -1) return current;
 
     final updated = List<HistoryItem>.from(current);
     final prev = updated[idx];
     updated[idx] = prev.copyWith(
-      lastPositionSeconds: positionSeconds < 0 ? 0 : positionSeconds,
-      totalDurationSeconds:
-          durationSeconds > 0 ? durationSeconds : prev.totalDurationSeconds,
+      lastPositionSeconds: safePos,
+      totalDurationSeconds: safeDur > 0 ? safeDur : null,
     );
     await _saveHistory(updated);
     return updated;
@@ -151,6 +203,7 @@ class LibraryRepository {
 
   Future<void> clearHistory() async {
     await _prefs.remove(_historyKey);
+    await _prefs.remove(_entryProgressKey);
   }
 
   Future<void> _saveHistory(List<HistoryItem> items) async {
@@ -235,14 +288,118 @@ class LibraryRepository {
     }
   }
 
+  // --- Per-Entry Progress (setiap episode & chapter) ---
+  Map<String, EntryProgress> loadEntryProgress() {
+    final raw = _prefs.getString(_entryProgressKey);
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      final out = <String, EntryProgress>{};
+      decoded.forEach((key, value) {
+        final parsed = EntryProgress.fromJson(value);
+        if (parsed != null) out[key.toString()] = parsed;
+      });
+      return out;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<Map<String, EntryProgress>> upsertEntryProgress(
+    String key,
+    EntryProgress progress,
+  ) async {
+    final current = Map<String, EntryProgress>.from(loadEntryProgress());
+    final prev = current[key];
+    final effectiveTotal = progress.total > 0 ? progress.total : (prev?.total ?? 0);
+    current[key] = EntryProgress(
+      position: progress.position,
+      total: effectiveTotal,
+      updatedAt: progress.updatedAt,
+    );
+    if (current.length > 600) {
+      final sorted = current.entries.toList()
+        ..sort((a, b) => b.value.updatedAt.compareTo(a.value.updatedAt));
+      final trimmed = Map<String, EntryProgress>.fromEntries(sorted.take(550));
+      await _saveEntryProgress(trimmed);
+      return trimmed;
+    }
+    await _saveEntryProgress(current);
+    return current;
+  }
+
+  Future<void> _saveEntryProgress(Map<String, EntryProgress> map) async {
+    final payload = <String, dynamic>{
+      for (final e in map.entries) e.key: e.value.toJson(),
+    };
+    await _prefs.setString(_entryProgressKey, jsonEncode(payload));
+  }
+
+  // --- Notifications Inbox & Snapshots ---
+  List<AppNotificationItem> loadNotifications() {
+    final raw = _prefs.getString(_notificationsKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(AppNotificationItem.fromJson)
+          .whereType<AppNotificationItem>()
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveNotifications(List<AppNotificationItem> items) async {
+    final trimmed = items.take(40).map((e) => e.toJson()).toList();
+    await _prefs.setString(_notificationsKey, jsonEncode(trimmed));
+  }
+
+  Map<String, String> loadNotifSnapshots() {
+    final raw = _prefs.getString(_notifSnapshotsKey);
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return const {};
+      return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> saveNotifSnapshots(Map<String, String> snapshots) async {
+    await _prefs.setString(_notifSnapshotsKey, jsonEncode(snapshots));
+  }
+
+  String loadNotifiedAppVersion() =>
+      _prefs.getString(_notifiedAppVerKey) ?? '';
+
+  Future<void> saveNotifiedAppVersion(String version) async {
+    await _prefs.setString(_notifiedAppVerKey, version);
+  }
+
+  bool loadNotifPermissionPrompted() =>
+      _prefs.getBool(_notifPermPromptedKey) ?? false;
+
+  Future<void> markNotifPermissionPrompted() async {
+    await _prefs.setBool(_notifPermPromptedKey, true);
+  }
+
   // --- Backup & Restore JSON ---
   String exportBackupJson() {
+    final progressMap = loadEntryProgress();
     final payload = {
       'app': 'BelloNime',
       'version': 1,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'bookmarks': loadBookmarks().map((e) => e.toJson()).toList(),
       'history': loadHistory().map((e) => e.toJson()).toList(),
+      'entryProgress': {
+        for (final e in progressMap.entries) e.key: e.value.toJson(),
+      },
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -330,6 +487,27 @@ class LibraryRepository {
 
     await saveBookmarks(finalBm);
     await _saveHistory(finalHist);
+
+    if (decoded['entryProgress'] is Map) {
+      final incomingProg = <String, EntryProgress>{};
+      (decoded['entryProgress'] as Map).forEach((k, v) {
+        final parsed = EntryProgress.fromJson(v);
+        if (parsed != null) incomingProg[k.toString()] = parsed;
+      });
+      if (merge) {
+        final mergedProg = Map<String, EntryProgress>.from(loadEntryProgress());
+        for (final e in incomingProg.entries) {
+          final prev = mergedProg[e.key];
+          if (prev == null || e.value.updatedAt >= prev.updatedAt) {
+            mergedProg[e.key] = e.value;
+          }
+        }
+        await _saveEntryProgress(mergedProg);
+      } else {
+        await _saveEntryProgress(incomingProg);
+      }
+    }
+
     return (bookmarks: finalBm.length, history: finalHist.length);
   }
 }

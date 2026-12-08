@@ -219,11 +219,25 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     _triedUrls.clear();
     _downHosts.clear();
 
-    // Baca detik tersimpan sebelum upsert riwayat
+    // Baca detik tersimpan sebelum upsert riwayat (cek riwayat & progress per-episode)
     final existing = _historyNotifier.findForEpisode(widget.source, widget.episodeId);
-    final savedSec = (existing != null && existing.hasResumableVideoProgress)
-        ? existing.lastPositionSeconds!
-        : 0;
+    final savedEntry = ref
+        .read(entryProgressProvider.notifier)
+        .forEntry(widget.source, widget.episodeId);
+    final int savedSec;
+    final int savedDur;
+    if (existing != null && existing.hasResumableVideoProgress) {
+      savedSec = existing.lastPositionSeconds!;
+      savedDur = existing.totalDurationSeconds ?? 0;
+    } else if (savedEntry != null &&
+        savedEntry.position >= 5 &&
+        !savedEntry.isAnimeCompleted) {
+      savedSec = savedEntry.position;
+      savedDur = savedEntry.total;
+    } else {
+      savedSec = 0;
+      savedDur = existing?.totalDurationSeconds ?? savedEntry?.total ?? 0;
+    }
 
     setState(() {
       _loading = true;
@@ -235,7 +249,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
       _candidateIndex = 0;
       _resumeSeconds = savedSec;
       _lastPositionSeconds = savedSec;
-      _totalDurationSeconds = existing?.totalDurationSeconds ?? 0;
+      _totalDurationSeconds = savedDur;
       _shownResumeToast = false;
       _statusNote = 'Mencari jalur tercepat...';
     });
@@ -505,6 +519,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   Widget build(BuildContext context) {
     final detail = _detail;
     final settings = ref.watch(appSettingsProvider);
+    final entryProgressMap = ref.watch(entryProgressProvider);
     final screenSize = MediaQuery.sizeOf(context);
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -1147,7 +1162,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           color: AppColors.surface,
-                                          borderRadius: BorderRadius.circular(999),
+                                          borderRadius: BorderRadius.circular(10),
                                           border: Border.all(color: AppColors.borderSubtle),
                                         ),
                                         child: Row(
@@ -1182,6 +1197,10 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                     seriesTitle: detail.seriesTitle,
                                     isPlaying: ep.episodeId == widget.episodeId,
                                     accentColor: widget.source.accentColor,
+                                    progress: entryProgressMap[EntryProgress.keyOf(
+                                      widget.source,
+                                      ep.episodeId,
+                                    )],
                                     fallbackPoster: detail.poster.isNotEmpty
                                         ? detail.poster
                                         : (widget.fallbackPoster ?? ''),
@@ -1666,6 +1685,7 @@ class _RelatedEpisodeTile extends StatelessWidget {
     required this.isPlaying,
     required this.accentColor,
     required this.fallbackPoster,
+    this.progress,
     this.onTap,
   });
 
@@ -1674,99 +1694,152 @@ class _RelatedEpisodeTile extends StatelessWidget {
   final bool isPlaying;
   final Color accentColor;
   final String fallbackPoster;
+  final EntryProgress? progress;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final shortLabel = compactEpisodeTitle(episode.title);
+    final hasProg = progress != null && progress!.position > 0;
+    final isDone = progress?.isAnimeCompleted ?? false;
+    final progColor = isDone ? AppColors.emerald : accentColor;
+    final String? progText = !hasProg
+        ? null
+        : isDone
+            ? 'Selesai'
+            : (progress!.total > 0
+                ? '${formatDurationTimestamp(progress!.position)} / ${formatDurationTimestamp(progress!.total)}'
+                : formatDurationTimestamp(progress!.position));
     final showSubtitle = !isPlaying &&
+        progText == null &&
         seriesTitle.trim().isNotEmpty &&
         seriesTitle.trim().toLowerCase() != shortLabel.toLowerCase();
 
     return Material(
       color: isPlaying ? AppColors.surfaceActive : AppColors.surface,
       borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isPlaying ? AppColors.borderStrong : AppColors.borderSubtle,
             ),
           ),
-          child: Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              PosterImage(
-                url: episode.poster.isNotEmpty ? episode.poster : fallbackPoster,
-                fallbackUrl: fallbackPoster,
-                width: 68,
-                height: 46,
-                memCacheWidth: 200,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
                   children: [
-                    Text(
-                      shortLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isPlaying ? Colors.white : AppColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: kTabularFigures,
-                      ),
+                    PosterImage(
+                      url: episode.poster.isNotEmpty ? episode.poster : fallbackPoster,
+                      fallbackUrl: fallbackPoster,
+                      width: 68,
+                      height: 46,
+                      memCacheWidth: 200,
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    if (isPlaying) ...[
-                      const SizedBox(height: 3),
-                      Row(
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 5.5,
-                            height: 5.5,
-                            decoration: BoxDecoration(
-                              color: accentColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          const Text(
-                            'Sedang diputar',
+                          Text(
+                            shortLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
+                              color: isPlaying ? Colors.white : AppColors.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.1,
+                              fontFeatures: kTabularFigures,
                             ),
                           ),
+                          if (isPlaying) ...[
+                            const SizedBox(height: 2.5),
+                            Text(
+                              progText != null
+                                  ? 'Sedang diputar · $progText'
+                                  : 'Sedang diputar',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF91919B),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: kTabularFigures,
+                              ),
+                            ),
+                          ] else if (progText != null) ...[
+                            const SizedBox(height: 3),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: progColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                progText,
+                                style: TextStyle(
+                                  color: progColor,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: kTabularFigures,
+                                ),
+                              ),
+                            ),
+                          ] else if (showSubtitle) ...[
+                            const SizedBox(height: 2.5),
+                            Text(
+                              seriesTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF8E8E98),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
-                    ] else if (showSubtitle) ...[
-                      const SizedBox(height: 2.5),
-                      Text(
-                        seriesTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textDim,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
+                    ),
+                    Icon(
+                      isPlaying
+                          ? Icons.equalizer_rounded
+                          : (isDone
+                              ? Icons.check_circle_rounded
+                              : Icons.play_arrow_rounded),
+                      size: isDone && !isPlaying ? 16.5 : 18,
+                      color: isPlaying
+                          ? Colors.white
+                          : (isDone ? AppColors.emerald : AppColors.textDim),
+                    ),
+                    const SizedBox(width: 4),
                   ],
                 ),
               ),
-              Icon(
-                isPlaying ? Icons.equalizer_rounded : Icons.play_arrow_rounded,
-                size: 18,
-                color: isPlaying ? Colors.white : AppColors.textDim,
-              ),
-              const SizedBox(width: 4),
+              if (hasProg)
+                SizedBox(
+                  height: 2.2,
+                  width: double.infinity,
+                  child: LinearProgressIndicator(
+                    value: isDone ? 1.0 : progress!.fraction,
+                    backgroundColor: Colors.white.withValues(alpha: 0.06),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      progColor.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

@@ -1,0 +1,426 @@
+package __BELLONIME_PACKAGE__
+
+import android.Manifest
+import android.app.PendingIntent
+import android.app.job.JobParameters
+import android.app.job.JobService
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Executors
+
+/**
+ * JobService latar belakang ringan (tanpa plugin eksternal) untuk memeriksa:
+ * 1) Episode terbaru anime yang di-bookmark (Samehadaku & Otakudesu)
+ * 2) Rilis pembaruan aplikasi BelloNime di GitHub Releases
+ */
+class NotificationCheckJobService : JobService() {
+    companion object {
+        private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+        private const val KEY_BOOKMARKS = "flutter.bellonime_bookmarks_v1"
+        private const val KEY_SETTINGS = "flutter.bellonime_settings_v1"
+        private const val KEY_SNAPSHOTS = "flutter.bellonime_notif_snapshots_v1"
+        private const val KEY_NOTIFICATIONS = "flutter.bellonime_notifications_v1"
+        private const val KEY_NOTIFIED_APP_VER = "flutter.bellonime_notified_app_ver_v1"
+        private const val API_BASE = "https://bellonime-api.vercel.app"
+        private const val SHNGM_API_BASE = "https://api.shinigami.io/v1"
+        private const val GITHUB_RELEASE_API =
+            "https://api.github.com/repos/JaBreaK/bellonime-android/releases/latest"
+    }
+
+    private val executor = Executors.newSingleThreadExecutor()
+
+    override fun onStartJob(params: JobParameters?): Boolean {
+        executor.execute {
+            try {
+                runChecks()
+            } catch (_: Exception) {
+            } finally {
+                jobFinished(params, false)
+            }
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters?): Boolean = false
+
+    private fun canPostNotifications(): Boolean {
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+        return true
+    }
+
+    private fun runChecks() {
+        val prefs = getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val settingsRaw = prefs.getString(KEY_SETTINGS, null)
+        if (!settingsRaw.isNullOrBlank()) {
+            try {
+                val s = JSONObject(settingsRaw)
+                if (s.has("notificationsEnabled") && !s.optBoolean("notificationsEnabled", true)) {
+                    return
+                }
+            } catch (_: Exception) {}
+        }
+
+        val inbox = try {
+            JSONArray(prefs.getString(KEY_NOTIFICATIONS, "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        var inboxChanged = false
+
+        // 1) Cek update aplikasi terbaru di GitHub Releases
+        try {
+            val relJson = httpGetJson(GITHUB_RELEASE_API)
+            if (relJson != null && !relJson.optBoolean("draft", false) && !relJson.optBoolean("prerelease", false)) {
+                val tag = relJson.optString("tag_name", "").trim()
+                val latestVer = normalizeVer(tag)
+                val currentVer = normalizeVer(getInstalledVersionName())
+                val lastNotified = normalizeVer(prefs.getString(KEY_NOTIFIED_APP_VER, "") ?: "")
+                if (latestVer.isNotEmpty() && compareSemver(latestVer, currentVer) > 0 && latestVer != lastNotified) {
+                    val title = "Pembaruan BelloNime v$latestVer"
+                    val body = "Versi baru tersedia. Ketuk untuk lihat changelog & pasang pembaruan."
+                    val payload = JSONObject().apply {
+                        put("type", "appUpdate")
+                        put("version", latestVer)
+                    }.toString()
+                    prependInbox(
+                        inbox,
+                        id = "update::$latestVer",
+                        type = "appUpdate",
+                        title = title,
+                        body = body,
+                        source = null,
+                        seriesId = latestVer,
+                        entryId = null,
+                        poster = ""
+                    )
+                    inboxChanged = true
+                    prefs.edit().putString(KEY_NOTIFIED_APP_VER, latestVer).apply()
+                    if (canPostNotifications()) {
+                        postNotification(
+                            id = 9500,
+                            channelId = MainActivity.CHANNEL_UPDATES,
+                            title = title,
+                            body = body,
+                            payload = payload
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 2) Cek episode terbaru anime yang di-bookmark (maks 10 bookmark per siklus agar hemat kuota)
+        try {
+            val bmRaw = prefs.getString(KEY_BOOKMARKS, null)
+            if (!bmRaw.isNullOrBlank()) {
+                val bookmarks = JSONArray(bmRaw)
+                val snapshots = try {
+                    JSONObject(prefs.getString(KEY_SNAPSHOTS, "{}") ?: "{}")
+                } catch (_: Exception) {
+                    JSONObject()
+                }
+                var snapChanged = false
+                var checked = 0
+
+                for (i in 0 until bookmarks.length()) {
+                    if (checked >= 10) break
+                    val item = bookmarks.optJSONObject(i) ?: continue
+                    val source = item.optString("source", "")
+                    val mediaId = item.optString("mediaId", "")
+                    val seriesTitle = item.optString("title", "")
+                    val poster = item.optString("poster", "")
+                    if ((source != "samehadaku" && source != "otakudesu" && source != "belloreaper") || mediaId.isBlank()) continue
+                    checked++
+
+                    val encodedId = URLEncoder.encode(mediaId, "UTF-8")
+                    if (source == "belloreaper") {
+                        val chJson = httpGetJson("$SHNGM_API_BASE/chapter/$encodedId/list?limit=5") ?: continue
+                        val chList = chJson.optJSONArray("data") ?: continue
+                        if (chList.length() == 0) continue
+
+                        var latestCh = chList.optJSONObject(0) ?: continue
+                        var maxNum = latestCh.optDouble("chapter_number", -1.0)
+                        for (j in 1 until chList.length()) {
+                            val cand = chList.optJSONObject(j) ?: continue
+                            val num = cand.optDouble("chapter_number", -1.0)
+                            if (num > maxNum) {
+                                maxNum = num
+                                latestCh = cand
+                            }
+                        }
+                        val chId = latestCh.optString("chapter_id", "").trim()
+                        val rawChNum = latestCh.opt("chapter_number")?.toString()?.trim() ?: ""
+                        if (chId.isEmpty()) continue
+
+                        val snapKey = "belloreaper::$mediaId"
+                        val prevChId = snapshots.optString(snapKey, "")
+                        if (prevChId.isEmpty()) {
+                            snapshots.put(snapKey, chId)
+                            snapChanged = true
+                        } else if (prevChId != chId) {
+                            snapshots.put(snapKey, chId)
+                            snapChanged = true
+                            val chLabel = if (rawChNum.isNotEmpty()) "Chapter $rawChNum" else "Chapter terbaru"
+                            val notifTitle = "Chapter Baru · $seriesTitle"
+                            val notifBody = "$chLabel sudah tersedia di Belloreaper."
+                            val payload = JSONObject().apply {
+                                put("type", "chapter")
+                                put("source", "belloreaper")
+                                put("seriesId", mediaId)
+                                put("entryId", chId)
+                                put("title", seriesTitle)
+                                put("poster", poster)
+                            }.toString()
+                            prependInbox(
+                                inbox,
+                                id = "ch::belloreaper::$chId",
+                                type = "chapter",
+                                title = notifTitle,
+                                body = notifBody,
+                                source = "belloreaper",
+                                seriesId = mediaId,
+                                entryId = chId,
+                                poster = poster
+                            )
+                            inboxChanged = true
+                            if (canPostNotifications()) {
+                                postNotification(
+                                    id = ("ch::belloreaper::$chId".hashCode() and 0x7fffffff),
+                                    channelId = MainActivity.CHANNEL_EPISODES,
+                                    title = notifTitle,
+                                    body = notifBody,
+                                    payload = payload
+                                )
+                            }
+                        }
+                        continue
+                    }
+
+                    val detJson = httpGetJson("$API_BASE/$source/anime/$encodedId") ?: continue
+                    val data = detJson.optJSONObject("data") ?: continue
+                    val epList = data.optJSONArray("episodeList") ?: continue
+                    if (epList.length() == 0) continue
+
+                    var latestEp = epList.optJSONObject(0) ?: continue
+                    var maxEpNum = parseEpNumber(latestEp.optString("title", ""))
+                    for (j in 1 until epList.length()) {
+                        val cand = epList.optJSONObject(j) ?: continue
+                        val num = parseEpNumber(cand.optString("title", ""))
+                        if (num != null && (maxEpNum == null || num > maxEpNum)) {
+                            maxEpNum = num
+                            latestEp = cand
+                        }
+                    }
+                    val epId = latestEp.optString("episodeId", "").trim()
+                    val epTitle = latestEp.optString("title", "").trim()
+                    if (epId.isEmpty()) continue
+
+                    val snapKey = "$source::$mediaId"
+                    val prevEpId = snapshots.optString(snapKey, "")
+                    if (prevEpId.isEmpty()) {
+                        // Simpan baseline pertama kali tanpa spam notifikasi lama
+                        snapshots.put(snapKey, epId)
+                        snapChanged = true
+                    } else if (prevEpId != epId) {
+                        snapshots.put(snapKey, epId)
+                        snapChanged = true
+                        val srcLabel = if (source == "samehadaku") "Samehadaku" else "Otakudesu"
+                        val notifTitle = "Episode Baru · $seriesTitle"
+                        val notifBody = "${if (epTitle.isNotEmpty()) epTitle else "Episode terbaru"} sudah tersedia di $srcLabel."
+                        val payload = JSONObject().apply {
+                            put("type", "episode")
+                            put("source", source)
+                            put("seriesId", mediaId)
+                            put("entryId", epId)
+                            put("poster", poster)
+                        }.toString()
+                        prependInbox(
+                            inbox,
+                            id = "ep::$source::$epId",
+                            type = "episode",
+                            title = notifTitle,
+                            body = notifBody,
+                            source = source,
+                            seriesId = mediaId,
+                            entryId = epId,
+                            poster = poster
+                        )
+                        inboxChanged = true
+                        if (canPostNotifications()) {
+                            postNotification(
+                                id = ("ep::$source::$epId".hashCode() and 0x7fffffff),
+                                channelId = MainActivity.CHANNEL_EPISODES,
+                                title = notifTitle,
+                                body = notifBody,
+                                payload = payload
+                            )
+                        }
+                    }
+                }
+
+                if (snapChanged) {
+                    prefs.edit().putString(KEY_SNAPSHOTS, snapshots.toString()).apply()
+                }
+            }
+        } catch (_: Exception) {}
+
+        if (inboxChanged) {
+            val trimmed = JSONArray()
+            val maxItems = minOf(inbox.length(), 40)
+            for (i in 0 until maxItems) {
+                trimmed.put(inbox.get(i))
+            }
+            prefs.edit().putString(KEY_NOTIFICATIONS, trimmed.toString()).apply()
+        }
+    }
+
+    private fun prependInbox(
+        arr: JSONArray,
+        id: String,
+        type: String,
+        title: String,
+        body: String,
+        source: String?,
+        seriesId: String,
+        entryId: String?,
+        poster: String
+    ) {
+        for (i in 0 until arr.length()) {
+            if (arr.optJSONObject(i)?.optString("id") == id) return
+        }
+        val obj = JSONObject().apply {
+            put("id", id)
+            put("type", type)
+            put("title", title)
+            put("body", body)
+            if (source != null) put("source", source)
+            put("seriesId", seriesId)
+            if (entryId != null) put("entryId", entryId)
+            put("poster", poster)
+            put("createdAt", System.currentTimeMillis())
+            put("read", false)
+        }
+        val existing = mutableListOf<Any>()
+        for (i in 0 until arr.length()) existing.add(arr.get(i))
+        while (arr.length() > 0) arr.remove(0)
+        arr.put(obj)
+        for (item in existing) arr.put(item)
+    }
+
+    private fun httpGetJson(urlStr: String): JSONObject? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 12000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "BelloNime-Android-BgCheck")
+            }
+            if (conn.responseCode in 200..299) {
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                JSONObject(text)
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun postNotification(
+        id: Int,
+        channelId: String,
+        title: String,
+        body: String,
+        payload: String
+    ) {
+        MainActivity.ensureNotificationChannels(this)
+        val tapIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_NOTIF_PAYLOAD, payload)
+        }
+        val pending = PendingIntent.getActivity(
+            this,
+            id,
+            tapIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(
+                if (channelId == MainActivity.CHANNEL_UPDATES) NotificationCompat.PRIORITY_HIGH
+                else NotificationCompat.PRIORITY_DEFAULT
+            )
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(id, notif)
+        } catch (_: SecurityException) {}
+    }
+
+    private fun getInstalledVersionName(): String {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                ).versionName ?: "0.0.0"
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+            }
+        } catch (_: Exception) {
+            "0.0.0"
+        }
+    }
+
+    private fun parseEpNumber(raw: String): Double? {
+        val m = Regex("""(?:episode|ep\.?)\s*(\d+(?:\.\d+)?)""", RegexOption.IGNORE_CASE).find(raw)
+            ?: Regex("""\b(\d+(?:\.\d+)?)\b""").find(raw)
+        return m?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+    }
+
+    private fun normalizeVer(raw: String): String {
+        var v = raw.trim()
+        if (v.startsWith("v", ignoreCase = true)) v = v.substring(1)
+        val plus = v.indexOf('+')
+        if (plus >= 0) v = v.substring(0, plus)
+        val dash = v.indexOf('-')
+        if (dash >= 0) v = v.substring(0, dash)
+        return v.trim()
+    }
+
+    private fun compareSemver(a: String, b: String): Int {
+        val pa = a.split('.').map { it.toIntOrNull() ?: 0 }
+        val pb = b.split('.').map { it.toIntOrNull() ?: 0 }
+        val len = maxOf(pa.size, pb.size)
+        for (i in 0 until len) {
+            val va = if (i < pa.size) pa[i] else 0
+            val vb = if (i < pb.size) pb[i] else 0
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+}

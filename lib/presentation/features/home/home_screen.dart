@@ -16,6 +16,7 @@ import '../../widgets/bottom_floating_dock.dart';
 import '../../widgets/error_state_view.dart';
 import '../../widgets/genre_pill_strip.dart';
 import '../../widgets/media_card.dart';
+import '../../widgets/notifications_sheet.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/quick_media_sheet.dart';
@@ -375,6 +376,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final settings = ref.watch(appSettingsProvider);
     final history = ref.watch(historyProvider);
     final dismissedKey = ref.watch(dismissedResumeKeyProvider);
+    final unreadNotifCount = ref.watch(unreadNotificationsCountProvider);
     final st = _cache[source]!;
     final feedKey = st.currentFeedKey;
     final feed = st.feedFor(feedKey);
@@ -478,6 +480,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                         ),
+                      ),
+                      const SizedBox(width: 10),
+                      _HomeNotificationButton(
+                        unreadCount: unreadNotifCount,
+                        onTap: () => showNotificationsSheet(context, ref),
                       ),
                     ],
                   ),
@@ -1050,6 +1057,80 @@ class _MiniResumeBanner extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _HomeNotificationButton extends StatelessWidget {
+  const _HomeNotificationButton({
+    required this.unreadCount,
+    required this.onTap,
+  });
+
+  final int unreadCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final badgeText = unreadCount > 9 ? '9+' : '$unreadCount';
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: unreadCount > 0
+                      ? AppColors.borderStrong
+                      : AppColors.borderSubtle,
+                ),
+              ),
+              child: Icon(
+                unreadCount > 0
+                    ? Icons.notifications_rounded
+                    : Icons.notifications_none_rounded,
+                size: 18,
+                color: unreadCount > 0 ? Colors.white : AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        if (unreadCount > 0)
+          Positioned(
+            top: -4,
+            right: -4,
+            child: IgnorePointer(
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.bg, width: 1.5),
+                ),
+                child: Text(
+                  badgeText,
+                  style: const TextStyle(
+                    color: AppColors.bgDeep,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                    fontFeatures: kTabularFigures,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

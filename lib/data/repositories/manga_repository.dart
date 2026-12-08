@@ -204,6 +204,26 @@ class MangaRepository {
     return all;
   }
 
+  /// Ambil chapter terbaru secara ringan (`limit=5`) untuk pengecekan notifikasi bookmark.
+  Future<ChapterItem?> fetchLatestChapter(String mangaId) async {
+    final json = await _clients.getShngmJson(
+      '/chapter/${Uri.encodeComponent(mangaId)}/list',
+      queryParameters: const {'limit': 5},
+    );
+    if (json == null || json['data'] is! List) return null;
+    final items = (json['data'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(ChapterItem.fromJson)
+        .where((c) => c.chapterId.isNotEmpty)
+        .toList();
+    if (items.isEmpty) return null;
+    var latest = items.first;
+    for (final c in items) {
+      if (c.numericOrder > latest.numericOrder) latest = c;
+    }
+    return latest;
+  }
+
   Future<ChapterDetail?> fetchChapterDetail(String chapterId) async {
     final cached = _chapterCache[chapterId];
     if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {

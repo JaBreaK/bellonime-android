@@ -415,6 +415,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               .importBackupJson(raw, merge: mergeMode);
                           ref.read(bookmarksProvider.notifier).reload();
                           ref.read(historyProvider.notifier).reload();
+                          ref.read(entryProgressProvider.notifier).reload();
                           AppHaptics.medium();
                           if (ctx.mounted) Navigator.of(ctx).pop();
                           if (mounted) {
@@ -819,6 +820,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             size: 19,
                             color: AppColors.textDim,
                           ),
+                        ),
+                        _SettingSwitchRow(
+                          icon: Icons.notifications_active_outlined,
+                          title: 'Notifikasi HP',
+                          subtitle: 'Episode baru bookmark & pembaruan aplikasi',
+                          value: settings.notificationsEnabled,
+                          onChanged: (v) async {
+                            AppHaptics.selection();
+                            final service = ref.read(notificationServiceProvider);
+                            if (v) {
+                              final granted = await service.requestPermission();
+                              await notifier.setNotificationsEnabled(true);
+                              await service.scheduleBackgroundChecks(true);
+                              if (!mounted) return;
+                              if (!granted) {
+                                _showToast(
+                                  'Aktifkan izin notifikasi di setelan HP agar tampil di status bar',
+                                );
+                              } else {
+                                _showToast('Notifikasi HP aktif');
+                              }
+                            } else {
+                              await notifier.setNotificationsEnabled(false);
+                              await service.scheduleBackgroundChecks(false);
+                            }
+                          },
                         ),
                         _SettingSwitchRow(
                           icon: Icons.system_update_outlined,

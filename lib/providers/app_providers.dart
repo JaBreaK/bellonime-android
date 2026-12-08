@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,6 +6,7 @@ import '../core/constants/app_constants.dart';
 import '../core/network/dio_clients.dart';
 import '../core/utils/app_haptics.dart';
 import '../core/utils/app_updater.dart';
+import '../core/utils/notification_service.dart';
 import '../data/models/library_models.dart';
 import '../data/models/settings_models.dart';
 import '../data/repositories/anime_repository.dart';
@@ -37,6 +39,10 @@ final mangaRepositoryProvider = Provider<MangaRepository>((ref) {
 
 final appUpdaterProvider = Provider<AppUpdaterService>((ref) {
   return AppUpdaterService(ref.watch(libraryRepositoryProvider));
+});
+
+final notificationServiceProvider = Provider<AppNotificationService>((ref) {
+  return AppNotificationService(ref.watch(libraryRepositoryProvider));
 });
 
 /// Pastikan auto-check update saat startup hanya berjalan sekali per sesi aplikasi.
@@ -98,6 +104,9 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setAutoCheckUpdates(bool value) =>
       _update(state.copyWith(autoCheckUpdates: value));
+
+  Future<void> setNotificationsEnabled(bool value) =>
+      _update(state.copyWith(notificationsEnabled: value));
 
   Future<void> setPreferredQuality(String qualityId) =>
       _update(state.copyWith(preferredQuality: qualityId.trim().toLowerCase()));
@@ -180,10 +189,84 @@ final bookmarksProvider =
   return BookmarksNotifier(ref.watch(libraryRepositoryProvider));
 });
 
-class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
-  HistoryNotifier(this._repo) : super(_repo.loadHistory());
+class EntryProgressNotifier extends StateNotifier<Map<String, EntryProgress>> {
+  EntryProgressNotifier(this._repo) : super(_repo.loadEntryProgress());
 
   final LibraryRepository _repo;
+
+  void reload() {
+    state = _repo.loadEntryProgress();
+  }
+
+  EntryProgress? forEntry(MediaSource source, String entryId) {
+    return state[EntryProgress.keyOf(source, entryId)];
+  }
+}
+
+final entryProgressProvider =
+    StateNotifierProvider<EntryProgressNotifier, Map<String, EntryProgress>>(
+  (ref) => EntryProgressNotifier(ref.watch(libraryRepositoryProvider)),
+);
+
+class NotificationsNotifier extends StateNotifier<List<AppNotificationItem>> {
+  NotificationsNotifier(this._repo) : super(_repo.loadNotifications());
+
+  final LibraryRepository _repo;
+
+  void reload() {
+    state = _repo.loadNotifications();
+  }
+
+  Future<void> addNew(List<AppNotificationItem> incoming) async {
+    if (incoming.isEmpty) return;
+    final existingIds = state.map((e) => e.id).toSet();
+    final unique = incoming.where((e) => existingIds.add(e.id)).toList();
+    if (unique.isEmpty) return;
+    final updated = [...unique, ...state].take(40).toList();
+    state = updated;
+    await _repo.saveNotifications(updated);
+  }
+
+  Future<void> markRead(String id) async {
+    final updated = [
+      for (final n in state) n.id == id ? n.copyWith(read: true) : n,
+    ];
+    state = updated;
+    await _repo.saveNotifications(updated);
+  }
+
+  Future<void> markAllRead() async {
+    final updated = [for (final n in state) n.copyWith(read: true)];
+    state = updated;
+    await _repo.saveNotifications(updated);
+  }
+
+  Future<void> remove(String id) async {
+    final updated = state.where((n) => n.id != id).toList();
+    state = updated;
+    await _repo.saveNotifications(updated);
+  }
+
+  Future<void> clear() async {
+    state = const [];
+    await _repo.saveNotifications(const []);
+  }
+}
+
+final notificationsProvider =
+    StateNotifierProvider<NotificationsNotifier, List<AppNotificationItem>>(
+  (ref) => NotificationsNotifier(ref.watch(libraryRepositoryProvider)),
+);
+
+final unreadNotificationsCountProvider = Provider<int>((ref) {
+  return ref.watch(notificationsProvider).where((n) => !n.read).length;
+});
+
+class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
+  HistoryNotifier(this._repo, this._onProgressChanged) : super(_repo.loadHistory());
+
+  final LibraryRepository _repo;
+  final VoidCallback _onProgressChanged;
 
   void reload() {
     state = _repo.loadHistory();
@@ -215,6 +298,7 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
 
   Future<void> upsert(HistoryItem item) async {
     state = await _repo.upsertHistory(item);
+    _onProgressChanged();
   }
 
   Future<void> updateMangaPage({
@@ -227,6 +311,7 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
       pageIndex: pageIndex,
       totalPages: totalPages,
     );
+    _onProgressChanged();
   }
 
   Future<void> updateAnimeProgress({
@@ -241,6 +326,7 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
       positionSeconds: positionSeconds,
       durationSeconds: durationSeconds,
     );
+    _onProgressChanged();
   }
 
   Future<void> remove(HistoryItem item) async {
@@ -250,11 +336,15 @@ class HistoryNotifier extends StateNotifier<List<HistoryItem>> {
   Future<void> clear() async {
     await _repo.clearHistory();
     state = const [];
+    _onProgressChanged();
   }
 }
 
 final historyProvider = StateNotifierProvider<HistoryNotifier, List<HistoryItem>>((ref) {
-  return HistoryNotifier(ref.watch(libraryRepositoryProvider));
+  return HistoryNotifier(
+    ref.watch(libraryRepositoryProvider),
+    () => ref.read(entryProgressProvider.notifier).reload(),
+  );
 });
 
 class RecentSearchesNotifier extends StateNotifier<List<String>> {

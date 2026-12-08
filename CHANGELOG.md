@@ -1,5 +1,10 @@
 # Changelog BelloNime Android
 
+## v1.5.0
+- Notifikasi HP native & tombol lonceng notifikasi di pojok kanan atas Beranda untuk episode/chapter terbaru yang di-bookmark dan pembaruan aplikasi terbaru (berjalan di foreground & latar belakang).
+- Progress tontonan (detik + progress bar) dan bacaan (halaman + progress bar) sekarang muncul di setiap kartu daftar episode & chapter seperti di Riwayat.
+- Perbaiki tipografi halaman Detail Anime & Komik, sejajarkan teks kotak pencarian episode/chapter, dan bersihkan sisa titik warna.
+
 ## v1.4.1
 - Perbaiki video player agar tidak reload saat masuk maupun keluar fullscreen.
 - Dukungan layar penuh hingga area poni/kamera (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` / `shortEdges`) tanpa bar hitam & bebas flicker di Belloreaper Reader.

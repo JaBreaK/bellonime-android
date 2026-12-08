@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/constants/app_constants.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_updater.dart';
@@ -23,7 +25,8 @@ class MainShellScreen extends ConsumerStatefulWidget {
   ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen>
+    with WidgetsBindingObserver {
   DateTime? _lastBackPress;
   Timer? _updateCheckTimer;
   Timer? _offlineProbeTimer;
@@ -33,18 +36,136 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _offlineNotifier = ref.read(apiClientsProvider).isOfflineNotifier;
     _isOffline = _offlineNotifier.value;
     _offlineNotifier.addListener(_onOfflineChanged);
-    _updateCheckTimer = Timer(const Duration(seconds: 2), _maybeCheckUpdate);
+
+    final notifService = ref.read(notificationServiceProvider);
+    notifService.setTapListener(_handleNotificationPayload);
+    notifService.scheduleBackgroundChecks(
+      ref.read(appSettingsProvider).notificationsEnabled,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final initialPayload = await notifService.consumeInitialPayload();
+      if (initialPayload != null && mounted) {
+        _handleNotificationPayload(initialPayload);
+      }
+    });
+
+    _updateCheckTimer = Timer(const Duration(seconds: 2), _runStartupChecks);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _updateCheckTimer?.cancel();
     _offlineProbeTimer?.cancel();
     _offlineNotifier.removeListener(_onOfflineChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncBackgroundNotifications();
+    }
+  }
+
+  Future<void> _syncBackgroundNotifications() async {
+    await ref.read(libraryRepositoryProvider).reloadFromDisk();
+    if (!mounted) return;
+    ref.read(notificationsProvider.notifier).reload();
+  }
+
+  Future<void> _handleNotificationPayload(String rawPayload) async {
+    if (!mounted || rawPayload.trim().isEmpty) return;
+    await _syncBackgroundNotifications();
+    if (!mounted) return;
+    try {
+      final decoded = jsonDecode(rawPayload);
+      if (decoded is! Map) return;
+      final type = (decoded['type'] ?? '').toString().trim();
+      final sourceId = (decoded['source'] ?? '').toString().trim();
+      final seriesId = (decoded['seriesId'] ?? '').toString().trim();
+      final entryId = (decoded['entryId'] ?? '').toString().trim();
+      final title = (decoded['title'] ?? '').toString().trim();
+      final poster = (decoded['poster'] ?? '').toString().trim();
+
+      if (type == 'appUpdate') {
+        final ver = (decoded['version'] ?? '').toString().trim();
+        if (ver.isNotEmpty) {
+          await ref
+              .read(notificationsProvider.notifier)
+              .markRead('update::$ver');
+        }
+        final res =
+            await ref.read(appUpdaterProvider).checkForUpdate(force: true);
+        if (!mounted) return;
+        if (res.status == UpdateCheckStatus.available && res.update != null) {
+          await showUpdateBottomSheet(
+            context,
+            ref,
+            res.update!,
+            showSkipAction: false,
+          );
+        }
+        return;
+      }
+
+      if (type == 'chapter') {
+        if (entryId.isNotEmpty) {
+          await ref
+              .read(notificationsProvider.notifier)
+              .markRead('ch::belloreaper::$entryId');
+          if (!mounted) return;
+          context.push(
+            AppRoutes.mangaRead(
+              entryId,
+              mangaId: seriesId,
+              title: title.isNotEmpty ? title : null,
+              poster: poster.isNotEmpty ? poster : null,
+            ),
+          );
+        } else if (seriesId.isNotEmpty) {
+          context.push(
+            AppRoutes.mangaDetail(
+              seriesId,
+              title: title.isNotEmpty ? title : null,
+              poster: poster.isNotEmpty ? poster : null,
+            ),
+          );
+        }
+        return;
+      }
+
+      final src = MediaSource.fromId(sourceId);
+      if (src != null) {
+        if (entryId.isNotEmpty) {
+          await ref
+              .read(notificationsProvider.notifier)
+              .markRead('ep::${src.id}::$entryId');
+          if (!mounted) return;
+          context.push(
+            AppRoutes.animeWatch(
+              src,
+              entryId,
+              poster: poster.isNotEmpty ? poster : null,
+            ),
+          );
+        } else if (seriesId.isNotEmpty) {
+          context.push(
+            AppRoutes.animeDetail(
+              src,
+              seriesId,
+              poster: poster.isNotEmpty ? poster : null,
+            ),
+          );
+        }
+      }
+    } catch (_) {}
   }
 
   void _onOfflineChanged() {
@@ -71,16 +192,50 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     }
   }
 
-  Future<void> _maybeCheckUpdate() async {
+  Future<void> _runStartupChecks() async {
     if (!mounted) return;
-    if (!ref.read(appSettingsProvider).autoCheckUpdates) return;
     if (ref.read(updateAutoCheckedSessionProvider)) return;
     ref.read(updateAutoCheckedSessionProvider.notifier).state = true;
 
-    final res = await ref.read(appUpdaterProvider).checkForUpdate(force: false);
+    final settings = ref.read(appSettingsProvider);
+    final repo = ref.read(libraryRepositoryProvider);
+    final notifService = ref.read(notificationServiceProvider);
+
+    if (settings.notificationsEnabled && !repo.loadNotifPermissionPrompted()) {
+      await repo.markNotifPermissionPrompted();
+      final hasPerm = await notifService.hasPermission();
+      if (!hasPerm) {
+        await notifService.requestPermission();
+      }
+      if (!mounted) return;
+    }
+
+    UpdateCheckResult? updRes;
+    if (settings.autoCheckUpdates || settings.notificationsEnabled) {
+      updRes = await ref.read(appUpdaterProvider).checkForUpdate(force: false);
+    }
+
     if (!mounted) return;
-    if (res.status == UpdateCheckStatus.available && res.update != null) {
-      await showUpdateBottomSheet(context, ref, res.update!);
+    if (settings.notificationsEnabled) {
+      final found = await notifService.checkAllUpdates(
+        bookmarks: ref.read(bookmarksProvider),
+        animeRepo: ref.read(animeRepositoryProvider),
+        mangaRepo: ref.read(mangaRepositoryProvider),
+        updater: ref.read(appUpdaterProvider),
+        notifyPhone: true,
+        precheckedUpdate: updRes,
+      );
+      if (found.isNotEmpty && mounted) {
+        await ref.read(notificationsProvider.notifier).addNew(found);
+      }
+    }
+
+    if (!mounted) return;
+    if (settings.autoCheckUpdates &&
+        updRes != null &&
+        updRes.status == UpdateCheckStatus.available &&
+        updRes.update != null) {
+      await showUpdateBottomSheet(context, ref, updRes.update!);
     }
   }
 
