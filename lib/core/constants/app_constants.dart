@@ -76,14 +76,22 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.5.0';
-  static const int appBuildNumber = 10;
+  static const String appVersion = '1.5.1';
+  static const int appBuildNumber = 11;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.5.0',
+      version: '1.5.1',
       tag: 'Terbaru',
+      changes: [
+        'Floating Dock kini ramping (icon-only di tengah) dengan efek kaca blur (frosted glass) seperti versi web.',
+        'Animasi fisika spring (dock bounce, sliding circular bubble elastis, icon spring pop, & touch magnetic nudge) yang ringan di GPU.',
+      ],
+    ),
+    (
+      version: '1.5.0',
+      tag: 'v1.5.0',
       changes: [
         'Notifikasi HP & kotak masuk di kanan atas Beranda untuk episode/chapter terbaru bookmark dan pembaruan aplikasi (aktif di foreground maupun latar belakang).',
         'Progress tontonan & bacaan (bar + menit/halaman) kini tampil di setiap daftar episode anime dan daftar chapter komik.',

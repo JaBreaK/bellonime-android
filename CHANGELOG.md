@@ -1,5 +1,9 @@
 # Changelog BelloNime Android
 
+## v1.5.1
+- Floating Dock kini ramping (*icon-only* di tengah) dengan efek kaca blur (*frosted glass*) & ikon sumber berwarna aksen seperti di web.
+- Fisika animasi *spring* di Floating Dock: *sliding circular bubble* elastis antar tab, *capsule spring bounce*, *icon spring pop*, dan *touch magnetic nudge* halus di GPU.
+
 ## v1.5.0
 - Notifikasi HP native & tombol lonceng notifikasi di pojok kanan atas Beranda untuk episode/chapter terbaru yang di-bookmark dan pembaruan aplikasi terbaru (berjalan di foreground & latar belakang).
 - Progress tontonan (detik + progress bar) dan bacaan (halaman + progress bar) sekarang muncul di setiap kartu daftar episode & chapter seperti di Riwayat.
