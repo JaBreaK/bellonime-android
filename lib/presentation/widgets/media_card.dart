@@ -10,6 +10,7 @@ class MediaCard extends StatefulWidget {
     required this.title,
     required this.posterUrl,
     required this.onTap,
+    this.onLongPress,
     this.topLeftBadge,
     this.topRightScore,
     this.topRightBadge,
@@ -23,6 +24,7 @@ class MediaCard extends StatefulWidget {
   final String title;
   final String posterUrl;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final String? topLeftBadge;
   final String? topRightScore;
   final String? topRightBadge;
@@ -64,6 +66,7 @@ class _MediaCardState extends State<MediaCard> {
           color: Colors.transparent,
           child: InkWell(
             onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
             onHighlightChanged: (v) {
               if (v != _pressed) setState(() => _pressed = v);
             },

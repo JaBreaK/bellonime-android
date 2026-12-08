@@ -14,6 +14,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/segmented_tab_bar.dart';
+import '../../widgets/top_banner.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -240,10 +241,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     return Dismissible(
                       key: ValueKey('hist-${item.source.id}-${item.seriesId}-${item.entryId}'),
                       direction: DismissDirection.endToStart,
-                      onDismissed: (_) {
-                        AppHaptics.light();
-                        ref.read(historyProvider.notifier).remove(item);
-                      },
+                      onDismissed: (_) => _removeHistoryWithUndo(item),
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.only(right: 18),
@@ -266,10 +264,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         onOpenSeries: item.seriesId.isNotEmpty
                             ? () => _openHistorySeries(item)
                             : null,
-                        onRemove: () {
-                          AppHaptics.light();
-                          ref.read(historyProvider.notifier).remove(item);
-                        },
+                        onRemove: () => _removeHistoryWithUndo(item),
                       ),
                     );
                   },
@@ -375,6 +370,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
         ],
       ),
+    );
+  }
+
+  void _removeHistoryWithUndo(HistoryItem item) {
+    AppHaptics.light();
+    ref.read(historyProvider.notifier).remove(item);
+    showTopRightBanner(
+      context,
+      message: 'Riwayat dihapus',
+      icon: Icons.delete_outline_rounded,
+      actionLabel: 'Urungkan',
+      onAction: () {
+        AppHaptics.selection();
+        ref.read(historyProvider.notifier).upsert(item);
+      },
     );
   }
 

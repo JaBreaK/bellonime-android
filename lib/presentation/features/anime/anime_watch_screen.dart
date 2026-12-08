@@ -24,6 +24,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
+import '../../widgets/top_banner.dart';
 
 class AnimeWatchScreen extends ConsumerStatefulWidget {
   const AnimeWatchScreen({
@@ -67,6 +68,10 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   bool _shownResumeToast = false;
   Timer? _saveProgressTimer;
 
+  // Auto-Next Episode countdown saat video selesai
+  int? _autoNextSeconds;
+  Timer? _autoNextTimer;
+
   bool _synopsisExpanded = false;
   bool _relatedNewestFirst = true;
   bool _isEmbedFullscreen = false;
@@ -92,6 +97,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   @override
   void dispose() {
     _saveProgressTimer?.cancel();
+    _autoNextTimer?.cancel();
     _flushVideoProgress();
     _disableWakelock();
     _restorePortraitUi();
@@ -140,27 +146,45 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
 
   void _showToast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 12),
-          ),
-          backgroundColor: AppColors.surfaceElevated,
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(
-            48,
-            0,
-            48,
-            MediaQuery.paddingOf(context).bottom + 20,
-          ),
-          shape: const StadiumBorder(),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    showTopRightBanner(
+      context,
+      message: message,
+      icon: Icons.play_circle_outline_rounded,
+    );
+  }
+
+  void _cancelAutoNext() {
+    _autoNextTimer?.cancel();
+    _autoNextTimer = null;
+    if (_autoNextSeconds != null && mounted) {
+      setState(() => _autoNextSeconds = null);
+    }
+  }
+
+  void _startAutoNextCountdown() {
+    final nextId = _detail?.nextEpisodeId;
+    if (nextId == null || nextId.isEmpty || _autoNextTimer != null || !mounted) {
+      return;
+    }
+    setState(() => _autoNextSeconds = 5);
+    _autoNextTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final rem = (_autoNextSeconds ?? 1) - 1;
+      if (rem <= 0) {
+        timer.cancel();
+        _autoNextTimer = null;
+        setState(() => _autoNextSeconds = null);
+        final poster = (_detail?.poster.isNotEmpty ?? false)
+            ? _detail!.poster
+            : (widget.fallbackPoster ?? '');
+        _navigateEpisode(nextId, poster);
+      } else {
+        setState(() => _autoNextSeconds = rem);
+      }
+    });
   }
 
   void _onVideoProgress(int posSeconds, int durSeconds, bool resumed) {
@@ -265,6 +289,14 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
         _serverError = 'Sumber video belum tersedia untuk episode ini.';
       });
       return;
+    }
+
+    // Diam-diam prefetch metadata episode berikutnya agar perpindahan instan
+    if (detail.nextEpisodeId != null && detail.nextEpisodeId!.isNotEmpty) {
+      ref.read(animeRepositoryProvider).prefetchEpisode(
+            widget.source,
+            detail.nextEpisodeId!,
+          );
     }
 
     await _resolveFromQueue(initialQuality, startIndex: 0, note: 'Mencari jalur tercepat...');
@@ -448,6 +480,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   }
 
   void _navigateEpisode(String episodeId, String poster) {
+    _cancelAutoNext();
     AppHaptics.light();
     _flushVideoProgress();
     context.pushReplacement(
@@ -507,7 +540,10 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
             // Sticky 16:9 Hybrid Video Player (SizedBox tetap di posisi tree agar toggle fullscreen tidak reload video)
             SizedBox(
               width: screenSize.width,
-              height: isFs ? screenSize.height : (screenSize.width * 9 / 16),
+              height: isFs
+                  ? screenSize.height
+                  : (screenSize.width * 9 / 16)
+                      .clamp(200.0, screenSize.height * 0.54),
               child: Container(
                 color: Colors.black,
                 child: Stack(
@@ -610,6 +646,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                         resumeSeconds: _resumeSeconds,
                         adBlockEnabled: settings.adBlockEnabled,
                         onProgressReported: _onVideoProgress,
+                        onPlaybackEnded: _startAutoNextCountdown,
                         onPlaybackFailed: _handleAutoFailover,
                         onFullscreenChanged: (isEmbedFs) {
                           if (mounted) {
@@ -652,7 +689,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                     if (!_loading &&
                         !_resolvingServer &&
                         _activeStreamUrl.isNotEmpty &&
-                        !_isEmbedFullscreen)
+                        !_isEmbedFullscreen &&
+                        _autoNextSeconds == null)
                       Positioned(
                         top: 8,
                         right: 8,
@@ -673,6 +711,84 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                                 size: 19,
                               ),
                             ),
+                          ),
+                        ),
+                      ),
+
+                    // Banner Auto-Next Episode di pojok kanan atas player (tidak tutupi subtitle)
+                    if (_autoNextSeconds != null && detail?.nextEpisodeId != null)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceElevated.withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: AppColors.borderMedium),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.55),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Berikutnya · ${_autoNextSeconds}s',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: kTabularFigures,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: () {
+                                  final poster = detail!.poster.isNotEmpty
+                                      ? detail.poster
+                                      : (widget.fallbackPoster ?? '');
+                                  _navigateEpisode(detail.nextEpisodeId!, poster);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    'Putar',
+                                    style: TextStyle(
+                                      color: AppColors.bgDeep,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                onTap: () {
+                                  AppHaptics.selection();
+                                  _cancelAutoNext();
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -1099,6 +1215,7 @@ class _HybridVideoPlayer extends StatefulWidget {
     required this.url,
     required this.resumeSeconds,
     required this.onProgressReported,
+    required this.onPlaybackEnded,
     required this.onPlaybackFailed,
     required this.onFullscreenChanged,
     this.adBlockEnabled = true,
@@ -1109,6 +1226,7 @@ class _HybridVideoPlayer extends StatefulWidget {
   final int resumeSeconds;
   final void Function(int positionSeconds, int durationSeconds, bool resumed)
       onProgressReported;
+  final VoidCallback onPlaybackEnded;
   final ValueChanged<bool> onPlaybackFailed;
   final ValueChanged<bool> onFullscreenChanged;
   final bool adBlockEnabled;
@@ -1149,6 +1267,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   ChewieController? _chewieController;
   bool _nativeLoading = false;
   int _lastNativeReportedSec = -1;
+  bool _endedDispatched = false;
 
   InAppWebViewController? _webController;
   int _webProgress = 0;
@@ -1207,6 +1326,13 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     if (shouldEmit && posSec != _lastNativeReportedSec) {
       _lastNativeReportedSec = posSec;
       widget.onProgressReported(posSec, durSec, false);
+    }
+    if (!_endedDispatched &&
+        durSec > 10 &&
+        posSec >= durSec - 1 &&
+        !ctrl.value.isPlaying) {
+      _endedDispatched = true;
+      widget.onPlaybackEnded();
     }
   }
 
@@ -1412,8 +1538,13 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                     ? (data['duration'] as num).toInt()
                     : int.tryParse('${data['duration']}') ?? 0;
                 final resumed = data['resumed'] == true;
+                final ended = data['ended'] == true;
                 if (mounted) {
                   widget.onProgressReported(pos, dur, resumed);
+                  if (ended && !_endedDispatched) {
+                    _endedDispatched = true;
+                    widget.onPlaybackEnded();
+                  }
                 }
                 return null;
               },

@@ -19,12 +19,13 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
 
   var SOFT_DEAD_RX = /video\\s*(?:not\\s*found|unavailable|removed|deleted|has\\s*been\\s*deleted|does\\s*not\\s*exist)|file\\s*(?:not\\s*found|was\\s*deleted|does\\s*not\\s*exist|removed|expired)|no\\s*longer\\s*available|error\\s*loading\\s*media|this\\s*video\\s*is\\s*unavailable|file\\s*tidak\\s*ditemukan/i;
 
-  function sendToFlutter(pos, dur, resumed) {
+  function sendToFlutter(pos, dur, resumed, ended) {
     var payload = {
       __bellonimeVideo: true,
       position: Math.floor(pos),
       duration: Math.floor(dur || 0),
-      resumed: !!resumed
+      resumed: !!resumed,
+      ended: !!ended
     };
     try {
       if (IS_TOP && window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
@@ -91,19 +92,19 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
     } catch (_) {}
   }
 
-  function reportVideo(v, force) {
+  function reportVideo(v, force, ended) {
     if (!v) return;
     try {
       var pos = v.currentTime || 0;
       var dur = (typeof v.duration === 'number' && isFinite(v.duration) && v.duration > 0) ? v.duration : 0;
-      if (pos < 1 && !force) return;
+      if (pos < 1 && !force && !ended) return;
       var now = Date.now();
       var sec = Math.floor(pos);
-      if (!force && sec === lastSentPos && (now - lastSentAt) < 4000) return;
-      if (!force && (now - lastSentAt) < 1800) return;
+      if (!force && !ended && sec === lastSentPos && (now - lastSentAt) < 4000) return;
+      if (!force && !ended && (now - lastSentAt) < 1800) return;
       lastSentPos = sec;
       lastSentAt = now;
-      sendToFlutter(pos, dur, false);
+      sendToFlutter(pos, dur, false, !!ended);
     } catch (_) {}
   }
 
@@ -116,11 +117,11 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
     v.addEventListener('playing', onReady, false);
     v.addEventListener('timeupdate', function() {
       if (!resumeApplied) tryApplyResume(v);
-      reportVideo(v, false);
+      reportVideo(v, false, false);
     }, false);
-    v.addEventListener('pause', function() { reportVideo(v, true); }, false);
-    v.addEventListener('seeked', function() { reportVideo(v, true); }, false);
-    v.addEventListener('ended', function() { reportVideo(v, true); }, false);
+    v.addEventListener('pause', function() { reportVideo(v, true, false); }, false);
+    v.addEventListener('seeked', function() { reportVideo(v, true, false); }, false);
+    v.addEventListener('ended', function() { reportVideo(v, true, true); }, false);
     tryApplyResume(v);
   }
 

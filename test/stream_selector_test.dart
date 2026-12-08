@@ -153,11 +153,12 @@ void main() {
   });
 
   group('buildVideoBridgeScript', () {
-    test('embeds target resume position minus 3s context buffer and soft-404 detector', () {
+    test('embeds target resume position minus 3s context buffer, ended flag & soft-404 detector', () {
       final script = buildVideoBridgeScript(resumeSeconds: 125);
       expect(script, contains('var TARGET_RESUME = 122;'));
       expect(script, contains('bellonimeVideoProgress'));
       expect(script, contains('bellonimeVideoDead'));
+      expect(script, contains('ended: !!ended'));
 
       final fresh = buildVideoBridgeScript(resumeSeconds: 2);
       expect(fresh, contains('var TARGET_RESUME = 0;'));

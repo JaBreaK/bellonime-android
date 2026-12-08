@@ -14,6 +14,7 @@ import '../../../providers/app_providers.dart';
 import '../../widgets/error_state_view.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/pulse_skeleton.dart';
+import '../../widgets/quick_media_sheet.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.initialSource});
@@ -477,6 +478,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             ),
                           );
                         },
+                        onLongPress: () => showQuickMediaSheet(
+                          context,
+                          ref,
+                          mediaId: m.mangaId,
+                          title: m.title,
+                          poster: m.coverUrl,
+                          source: MediaSource.belloreaper,
+                          score: m.formattedRate,
+                          subtitle: m.latestChapterNumber != null
+                              ? 'Ch. ${m.latestChapterNumber}'
+                              : m.releaseYear,
+                          onOpenDetail: () => context.push(
+                            AppRoutes.mangaDetail(
+                              m.mangaId,
+                              poster: m.coverUrl,
+                              title: m.title,
+                              heroTag: hero,
+                            ),
+                          ),
+                        ),
                       );
                     }
                     final a = _animeResults[index];
@@ -508,6 +529,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           );
                         }
                       },
+                      onLongPress: (a.isEpisodeLink || a.isBatchLink)
+                          ? null
+                          : () => showQuickMediaSheet(
+                                context,
+                                ref,
+                                mediaId: a.animeId,
+                                title: a.title,
+                                poster: a.poster,
+                                source: _source,
+                                score: a.score,
+                                subtitle: a.status?.isNotEmpty == true
+                                    ? a.status
+                                    : a.releasedOn,
+                                onOpenDetail: () => context.push(
+                                  AppRoutes.animeDetail(
+                                    _source,
+                                    a.animeId,
+                                    poster: a.poster,
+                                    title: a.title,
+                                    heroTag: hero,
+                                  ),
+                                ),
+                              ),
                     );
                   },
                   childCount: resultCount,

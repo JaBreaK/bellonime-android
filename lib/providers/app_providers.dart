@@ -148,6 +148,12 @@ final pendingGenreFilterProvider =
 final homeScrollToTopProvider = StateProvider<int>((ref) => 0);
 final libraryScrollToTopProvider = StateProvider<int>((ref) => 0);
 
+/// Kontrol visibilitas Floating Dock (auto-hide saat scroll ke bawah, muncul saat scroll naik).
+final dockVisibleProvider = StateProvider<bool>((ref) => true);
+
+/// Counter naik setiap kali koneksi internet pulih dari offline untuk auto-retry halaman gagal.
+final connectivityRestoredProvider = StateProvider<int>((ref) => 0);
+
 /// Kunci entri riwayat yang ditutup sementara dari strip "Lanjut" di Home.
 final dismissedResumeKeyProvider = StateProvider<String?>((ref) => null);
 

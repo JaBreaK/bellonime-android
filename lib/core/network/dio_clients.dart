@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../constants/app_constants.dart';
 
 /// HTTP client untuk backend Anime (Samehadaku & Otakudesu) dan API Shinigami v1 (direct).
@@ -10,6 +12,37 @@ class ApiClients {
   final Dio animeDio;
   final Dio shngmDio;
   final Map<String, Future<Map<String, dynamic>?>> _inFlight = {};
+
+  /// Status offline ringan tanpa plugin eksternal, otomatis diperbarui dari hasil request.
+  final ValueNotifier<bool> isOfflineNotifier = ValueNotifier<bool>(false);
+  bool _probingOffline = false;
+
+  void _markOnline() {
+    if (isOfflineNotifier.value) {
+      isOfflineNotifier.value = false;
+    }
+  }
+
+  Future<bool> checkOnlineNow() async {
+    try {
+      final host = Uri.tryParse(animeDio.options.baseUrl)?.host;
+      final target = (host != null && host.isNotEmpty) ? host : '1.1.1.1';
+      final result = await InternetAddress.lookup(target)
+          .timeout(const Duration(seconds: 3));
+      final online = result.isNotEmpty && result.first.rawAddress.isNotEmpty;
+      isOfflineNotifier.value = !online;
+      return online;
+    } catch (_) {
+      isOfflineNotifier.value = true;
+      return false;
+    }
+  }
+
+  void _scheduleOfflineCheck() {
+    if (_probingOffline) return;
+    _probingOffline = true;
+    checkOnlineNow().whenComplete(() => _probingOffline = false);
+  }
 
   void updateAnimeBaseUrl(String baseUrl) {
     final cleaned = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
@@ -94,6 +127,7 @@ class ApiClients {
           queryParameters: queryParameters,
           cancelToken: cancelToken,
         );
+        _markOnline();
         if (res.data is Map<String, dynamic>) {
           return res.data as Map<String, dynamic>;
         }
@@ -106,6 +140,7 @@ class ApiClients {
           await Future<void>.delayed(const Duration(milliseconds: 350));
           continue;
         }
+        if (status == 0) _scheduleOfflineCheck();
         return null;
       } catch (_) {
         return null;
@@ -146,6 +181,7 @@ class ApiClients {
           queryParameters: queryParameters,
           cancelToken: cancelToken,
         );
+        _markOnline();
         if (res.data is Map<String, dynamic>) {
           return res.data as Map<String, dynamic>;
         }
@@ -158,6 +194,7 @@ class ApiClients {
           await Future<void>.delayed(const Duration(milliseconds: 300));
           continue;
         }
+        if (status == 0) _scheduleOfflineCheck();
         return null;
       } catch (_) {
         return null;

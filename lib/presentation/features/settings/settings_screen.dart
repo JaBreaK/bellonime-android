@@ -15,6 +15,7 @@ import '../../../data/models/settings_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/bottom_floating_dock.dart';
+import '../../widgets/top_banner.dart';
 import '../../widgets/update_dialog_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -135,26 +136,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _showToast(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: const TextStyle(color: Colors.white, fontSize: 12.5),
-          ),
-          backgroundColor: AppColors.surfaceElevated,
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(
-            18,
-            0,
-            18,
-            MediaQuery.paddingOf(context).bottom + 82,
-          ),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    showTopRightBanner(
+      context,
+      message: message,
+      icon: Icons.check_circle_outline_rounded,
+    );
   }
 
   Future<void> _openDefaultSourcePicker(MediaSource? current) async {

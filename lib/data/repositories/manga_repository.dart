@@ -55,6 +55,8 @@ class MangaRepository {
 
   final ApiClients _clients;
   ({List<MangaTaxonomyItem> items, DateTime expiresAt})? _genreCache;
+  final Map<String, ({ChapterDetail detail, DateTime expiresAt})> _chapterCache = {};
+  final Set<String> _chapterPrefetching = {};
 
   Future<List<MangaItem>> fetchHomeHero() async {
     final json = await _clients.getShngmJson('/manga/recommendation/lists/home-hero');
@@ -203,9 +205,38 @@ class MangaRepository {
   }
 
   Future<ChapterDetail?> fetchChapterDetail(String chapterId) async {
+    final cached = _chapterCache[chapterId];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.detail;
+    }
     final json = await _clients.getShngmJson('/chapter/detail/${Uri.encodeComponent(chapterId)}');
     final data = json?['data'];
     if (data is! Map<String, dynamic>) return null;
-    return ChapterDetail.fromJson(data);
+    final detail = ChapterDetail.fromJson(data);
+    if (_chapterCache.length >= 10) {
+      _chapterCache.remove(_chapterCache.keys.first);
+    }
+    _chapterCache[chapterId] = (
+      detail: detail,
+      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+    );
+    return detail;
+  }
+
+  /// Preload metadata chapter berikutnya untuk transisi instan saat baca komik.
+  Future<ChapterDetail?> prefetchChapter(String chapterId) async {
+    if (chapterId.isEmpty) return null;
+    final cached = _chapterCache[chapterId];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.detail;
+    }
+    if (!_chapterPrefetching.add(chapterId)) return null;
+    try {
+      return await fetchChapterDetail(chapterId);
+    } catch (_) {
+      return null;
+    } finally {
+      _chapterPrefetching.remove(chapterId);
+    }
   }
 }

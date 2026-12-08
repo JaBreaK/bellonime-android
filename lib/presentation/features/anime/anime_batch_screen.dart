@@ -13,6 +13,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
+import '../../widgets/top_banner.dart';
 
 class AnimeBatchScreen extends ConsumerStatefulWidget {
   const AnimeBatchScreen({
@@ -63,12 +64,11 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
     if (uri == null) return;
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tidak dapat membuka tautan unduhan.'),
-          backgroundColor: AppColors.surfaceElevated,
-          behavior: SnackBarBehavior.floating,
-        ),
+      showTopRightBanner(
+        context,
+        message: 'Tidak dapat membuka tautan unduhan',
+        icon: Icons.error_outline_rounded,
+        accentColor: AppColors.danger,
       );
     }
   }

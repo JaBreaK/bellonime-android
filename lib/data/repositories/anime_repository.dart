@@ -10,6 +10,8 @@ class AnimeRepository {
 
   final ApiClients _clients;
   final Map<MediaSource, ({List<GenreItem> items, DateTime expiresAt})> _genreCache = {};
+  final Map<String, ({EpisodeDetail detail, DateTime expiresAt})> _episodeCache = {};
+  final Set<String> _episodePrefetching = {};
 
   Future<List<AnimeItem>> fetchHomeCarousel(MediaSource source) async {
     assert(source.isAnime);
@@ -116,6 +118,12 @@ class AnimeRepository {
 
   Future<EpisodeDetail?> fetchEpisode(MediaSource source, String episodeId) async {
     assert(source.isAnime);
+    final cacheKey = '${source.id}::$episodeId';
+    final cached = _episodeCache[cacheKey];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.detail;
+    }
+
     final json = await _clients.getAnimeJson(
       '/${source.id}/episode/${Uri.encodeComponent(episodeId)}',
     );
@@ -141,7 +149,29 @@ class AnimeRepository {
       }
     }
 
+    if (_episodeCache.length >= 12) {
+      _episodeCache.remove(_episodeCache.keys.first);
+    }
+    _episodeCache[cacheKey] = (
+      detail: detail,
+      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+    );
     return detail;
+  }
+
+  /// Diam-diam preload metadata episode berikutnya agar perpindahan terasa instan.
+  Future<void> prefetchEpisode(MediaSource source, String episodeId) async {
+    if (episodeId.isEmpty) return;
+    final key = '${source.id}::$episodeId';
+    final cached = _episodeCache[key];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) return;
+    if (!_episodePrefetching.add(key)) return;
+    try {
+      await fetchEpisode(source, episodeId);
+    } catch (_) {
+    } finally {
+      _episodePrefetching.remove(key);
+    }
   }
 
   Future<String?> fetchServerUrl(MediaSource source, String serverId) async {

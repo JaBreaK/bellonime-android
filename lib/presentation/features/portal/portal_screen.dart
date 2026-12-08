@@ -10,6 +10,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
+import '../../widgets/top_banner.dart';
 
 class PortalScreen extends ConsumerStatefulWidget {
   const PortalScreen({super.key});
@@ -29,22 +30,12 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
       return;
     }
     _lastBackPress = now;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Tekan sekali lagi untuk keluar',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white, fontSize: 12.5),
-          ),
-          backgroundColor: AppColors.surfaceElevated,
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(56, 0, 56, 24),
-          shape: StadiumBorder(),
-          duration: Duration(seconds: 2),
-        ),
-      );
+    showTopRightBanner(
+      context,
+      message: 'Tekan sekali lagi untuk keluar',
+      icon: Icons.exit_to_app_rounded,
+      duration: const Duration(seconds: 2),
+    );
   }
 
   @override

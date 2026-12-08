@@ -18,6 +18,7 @@ import '../../widgets/genre_pill_strip.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
+import '../../widgets/quick_media_sheet.dart';
 import '../../widgets/segmented_tab_bar.dart';
 
 class _FeedState {
@@ -328,10 +329,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     ref.listen<MediaSource>(activeSourceProvider, (prev, next) {
       if (prev != next) {
+        ref.read(dockVisibleProvider.notifier).state = true;
         _ensureSourceLoaded(next);
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0);
         }
+      }
+    });
+    ref.listen<int>(connectivityRestoredProvider, (_, __) {
+      final src = ref.read(activeSourceProvider);
+      final st = _cache[src]!;
+      final feed = st.feedFor(st.currentFeedKey);
+      if (feed.hasError || (!feed.loaded && !feed.loading)) {
+        _loadFeed(src, st.currentFeedKey, refresh: true);
+      }
+      if (!st.carouselLoaded && !st.carouselLoading) {
+        _loadCarousel(src);
+      }
+      if (!st.genresLoaded && !st.genresLoading) {
+        _loadGenres(src);
       }
     });
 
@@ -521,6 +537,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       heroTag: hero,
                                     ),
                                   ),
+                                  onLongPress: () => showQuickMediaSheet(
+                                    context,
+                                    ref,
+                                    mediaId: m.mangaId,
+                                    title: m.title,
+                                    poster: m.coverUrl,
+                                    source: MediaSource.belloreaper,
+                                    score: m.formattedRate,
+                                    subtitle: m.latestChapterNumber != null
+                                        ? 'Ch. ${m.latestChapterNumber}'
+                                        : m.releaseYear,
+                                    onOpenDetail: () => context.push(
+                                      AppRoutes.mangaDetail(
+                                        m.mangaId,
+                                        poster: m.coverUrl,
+                                        title: m.title,
+                                        heroTag: hero,
+                                      ),
+                                    ),
+                                  ),
                                 );
                               }
                               final a = st.animeCarousel[index];
@@ -541,6 +577,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     ? a.releasedOn
                                     : a.type,
                                 onTap: () => _openAnimeItem(source, a, hero),
+                                onLongPress: a.isEpisodeLink || a.isBatchLink
+                                    ? null
+                                    : () => showQuickMediaSheet(
+                                          context,
+                                          ref,
+                                          mediaId: a.animeId,
+                                          title: a.title,
+                                          poster: a.poster,
+                                          source: source,
+                                          score: a.score,
+                                          subtitle: a.releasedOn?.isNotEmpty == true
+                                              ? a.releasedOn
+                                              : a.type,
+                                          onOpenDetail: () =>
+                                              _openAnimeItem(source, a, hero),
+                                        ),
                               );
                             },
                           ),
@@ -722,6 +774,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               heroTag: hero,
                             ),
                           ),
+                          onLongPress: () => showQuickMediaSheet(
+                            context,
+                            ref,
+                            mediaId: m.mangaId,
+                            title: m.title,
+                            poster: m.coverUrl,
+                            source: MediaSource.belloreaper,
+                            score: m.formattedRate,
+                            subtitle: m.latestChapterNumber != null
+                                ? 'Ch. ${m.latestChapterNumber}'
+                                : m.releaseYear,
+                            onOpenDetail: () => context.push(
+                              AppRoutes.mangaDetail(
+                                m.mangaId,
+                                poster: m.coverUrl,
+                                title: m.title,
+                                heroTag: hero,
+                              ),
+                            ),
+                          ),
                         );
                       }
                       final a = feed.animeItems[index];
@@ -736,6 +808,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ? a.releasedOn
                             : a.status,
                         onTap: () => _openAnimeItem(source, a, hero),
+                        onLongPress: (a.isEpisodeLink || a.isBatchLink)
+                            ? null
+                            : () => showQuickMediaSheet(
+                                  context,
+                                  ref,
+                                  mediaId: a.animeId,
+                                  title: a.title,
+                                  poster: a.poster,
+                                  source: source,
+                                  score: a.score,
+                                  subtitle: a.releasedOn?.isNotEmpty == true
+                                      ? a.releasedOn
+                                      : a.status,
+                                  onOpenDetail: () =>
+                                      _openAnimeItem(source, a, hero),
+                                ),
                       );
                     },
                     childCount: itemCount,

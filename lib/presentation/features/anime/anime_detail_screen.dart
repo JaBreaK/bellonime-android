@@ -15,6 +15,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
+import '../../widgets/top_banner.dart';
 
 class AnimeDetailScreen extends ConsumerStatefulWidget {
   const AnimeDetailScreen({
@@ -528,20 +529,15 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                     ),
                                   );
                               if (!context.mounted) return;
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      added
-                                          ? 'Disimpan ke Bookmark'
-                                          : 'Dihapus dari Bookmark',
-                                    ),
-                                    backgroundColor: AppColors.surfaceElevated,
-                                    behavior: SnackBarBehavior.floating,
-                                    duration: const Duration(seconds: 2),
-                                  ),
-                                );
+                              showTopRightBanner(
+                                context,
+                                message: added
+                                    ? 'Disimpan ke Koleksi'
+                                    : 'Dihapus dari Koleksi',
+                                icon: added
+                                    ? Icons.bookmark_added_rounded
+                                    : Icons.bookmark_remove_outlined,
+                              );
                             },
                           ),
                         ),
@@ -765,8 +761,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                       remaining > 0 ? 12 : bottomInset + 32,
                     ),
                     sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: MediaQuery.sizeOf(context).width >= 900
+                            ? 4
+                            : (MediaQuery.sizeOf(context).width >= 600 ? 3 : 2),
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 8,
                         mainAxisExtent: 48,
