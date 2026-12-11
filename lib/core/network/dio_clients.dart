@@ -300,7 +300,7 @@ class ApiClients {
             return raw;
           }
 
-          return ConnectionTask<Socket>.fromSocket(openSocket(), () {});
+          return ConnectionTask.fromSocket(openSocket(), () {});
         };
         return client;
       },
