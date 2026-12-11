@@ -16,8 +16,10 @@ bash scripts/setup_android.sh
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release --dart-define=API_BASE_URL=https://bellonime-api.vercel.app
+flutter build apk --release
 ```
+
+Semua sumber (**Samehadaku**, **Otakudesu**, dan **Belloreaper**) kini diproses langsung di dalam aplikasi tanpa server backend eksternal, lengkap dengan auto-fallback DNS-over-HTTPS (`1.1.1.1` / `8.8.8.8`) dan pembaruan domain otomatis dari `config/sources.json`.
 
 ## GitHub Actions
 Setiap push ke `main` otomatis menjalankan `flutter analyze`, `flutter test`, dan menghasilkan artifact **`bellonime-android-apks`**:

@@ -31,8 +31,12 @@ class NotificationCheckJobService : JobService() {
         private const val KEY_SNAPSHOTS = "flutter.bellonime_notif_snapshots_v1"
         private const val KEY_NOTIFICATIONS = "flutter.bellonime_notifications_v1"
         private const val KEY_NOTIFIED_APP_VER = "flutter.bellonime_notified_app_ver_v1"
-        private const val API_BASE = "https://bellonime-api.vercel.app"
+        private const val KEY_SOURCE_DOMAINS = "flutter.bellonime_source_domains_v1"
+        private const val DEFAULT_SAMEHADAKU_BASE = "https://v2.samehadaku.how"
+        private const val DEFAULT_OTAKUDESU_BASE = "https://otakudesu.blog"
         private const val SHNGM_API_BASE = "https://api.shinigami.io/v1"
+        private const val SCRAPER_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val GITHUB_RELEASE_API =
             "https://api.github.com/repos/JaBreaK/bellonime-android/releases/latest"
     }
@@ -211,24 +215,49 @@ class NotificationCheckJobService : JobService() {
                         continue
                     }
 
-                    val detJson = httpGetJson("$API_BASE/$source/anime/$encodedId") ?: continue
-                    val data = detJson.optJSONObject("data") ?: continue
-                    val epList = data.optJSONArray("episodeList") ?: continue
-                    if (epList.length() == 0) continue
+                    val domainsJson = try {
+                        JSONObject(prefs.getString(KEY_SOURCE_DOMAINS, "{}") ?: "{}")
+                    } catch (_: Exception) {
+                        JSONObject()
+                    }
+                    val sourceBase = (if (source == "samehadaku") {
+                        domainsJson.optString("samehadaku", DEFAULT_SAMEHADAKU_BASE)
+                    } else {
+                        domainsJson.optString("otakudesu", DEFAULT_OTAKUDESU_BASE)
+                    }).trimEnd('/')
 
-                    var latestEp = epList.optJSONObject(0) ?: continue
-                    var maxEpNum = parseEpNumber(latestEp.optString("title", ""))
-                    for (j in 1 until epList.length()) {
-                        val cand = epList.optJSONObject(j) ?: continue
-                        val num = parseEpNumber(cand.optString("title", ""))
+                    val detHtml = httpGetText("$sourceBase/anime/$encodedId/") ?: continue
+                    val epPattern = if (source == "samehadaku") {
+                        Regex("href=\"[^\"]*/([^/\"?#]+-episode-[^/\"?#]+)/?\"")
+                    } else {
+                        Regex("href=\"[^\"]*/episode/([^/\"?#]+)/?\"")
+                    }
+                    val seenSlugs = LinkedHashSet<String>()
+                    for (m in epPattern.findAll(detHtml)) {
+                        val slug = m.groupValues.getOrNull(1)?.trim() ?: ""
+                        if (slug.isNotEmpty()) seenSlugs.add(slug)
+                    }
+                    if (seenSlugs.isEmpty()) continue
+
+                    var epId = seenSlugs.first()
+                    var maxEpNum = parseEpNumber(epId.replace('-', ' '))
+                    for (candSlug in seenSlugs) {
+                        val num = parseEpNumber(candSlug.replace('-', ' '))
                         if (num != null && (maxEpNum == null || num > maxEpNum)) {
                             maxEpNum = num
-                            latestEp = cand
+                            epId = candSlug
                         }
                     }
-                    val epId = latestEp.optString("episodeId", "").trim()
-                    val epTitle = latestEp.optString("title", "").trim()
-                    if (epId.isEmpty()) continue
+                    val epTitle = if (maxEpNum != null) {
+                        val numStr = if (maxEpNum == maxEpNum.toLong().toDouble()) {
+                            maxEpNum.toLong().toString()
+                        } else {
+                            maxEpNum.toString()
+                        }
+                        "Episode $numStr"
+                    } else {
+                        "Episode terbaru"
+                    }
 
                     val snapKey = "$source::$mediaId"
                     val prevEpId = snapshots.optString(snapKey, "")
@@ -320,6 +349,29 @@ class NotificationCheckJobService : JobService() {
         while (arr.length() > 0) arr.remove(0)
         arr.put(obj)
         for (item in existing) arr.put(item)
+    }
+
+    private fun httpGetText(urlStr: String): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 10000
+                readTimeout = 14000
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                setRequestProperty("User-Agent", SCRAPER_UA)
+            }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun httpGetJson(urlStr: String): JSONObject? {

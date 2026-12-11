@@ -26,7 +26,7 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
 });
 
 final apiClientsProvider = Provider<ApiClients>((ref) {
-  return ApiClients();
+  return ApiClients(prefs: ref.watch(sharedPreferencesProvider));
 });
 
 final animeRepositoryProvider = Provider<AnimeRepository>((ref) {

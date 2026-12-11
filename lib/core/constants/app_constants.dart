@@ -76,14 +76,23 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.5.1';
-  static const int appBuildNumber = 11;
+  static const String appVersion = '1.6.0';
+  static const int appBuildNumber = 12;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.5.1',
+      version: '1.6.0',
       tag: 'Terbaru',
+      changes: [
+        'Backend tertanam langsung di dalam aplikasi — Samehadaku, Otakudesu, & Belloreaper kini berjalan mandiri tanpa server eksternal.',
+        'Dilengkapi auto-fallback DNS-over-HTTPS (Cloudflare 1.1.1.1 / Google 8.8.8.8) untuk menembus blokir DNS operator secara otomatis.',
+        'Daftar domain sumber diperbarui otomatis di latar belakang sehingga tetap lancar meski domain situs berubah.',
+      ],
+    ),
+    (
+      version: '1.5.1',
+      tag: 'v1.5.1',
       changes: [
         'Floating Dock kini ramping (icon-only di tengah) dengan efek kaca blur (frosted glass) seperti versi web.',
         'Animasi fisika spring (dock bounce, sliding circular bubble elastis, icon spring pop, & touch magnetic nudge) yang ringan di GPU.',
@@ -141,11 +150,11 @@ class AppConstants {
       'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
   static const String githubReleasesPageUrl =
       'https://github.com/$githubOwner/$githubRepo/releases';
+  static const String remoteSourcesConfigUrl =
+      'https://raw.githubusercontent.com/$githubOwner/$githubRepo/main/config/sources.json';
 
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'https://bellonime-api.vercel.app',
-  );
+  static const String defaultSamehadakuBaseUrl = 'https://v2.samehadaku.how';
+  static const String defaultOtakudesuBaseUrl = 'https://otakudesu.blog';
 
   static const String shngmBaseUrl = String.fromEnvironment(
     'BELLOREAPER_API_URL',
@@ -153,6 +162,10 @@ class AppConstants {
   );
 
   static const String shngmCdnFallback = 'https://cdn.shinigami.gg';
+
+  static const String scraperUserAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
   static const String userAgent =
       'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 '

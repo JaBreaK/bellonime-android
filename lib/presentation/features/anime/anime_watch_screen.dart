@@ -1511,9 +1511,13 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     }
 
     final parsed = Uri.tryParse(widget.url);
-    final referer = parsed != null && parsed.hasScheme && parsed.host.isNotEmpty
-        ? '${parsed.scheme}://${parsed.host}/'
-        : null;
+    final isWibufile = parsed != null &&
+        parsed.host.toLowerCase().contains('wibufile.com');
+    final referer = isWibufile
+        ? '${AppConstants.defaultSamehadakuBaseUrl}/'
+        : (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty
+            ? '${parsed.scheme}://${parsed.host}/'
+            : null);
 
     return Stack(
       fit: StackFit.expand,

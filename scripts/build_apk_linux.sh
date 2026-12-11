@@ -3,9 +3,8 @@ set -euo pipefail
 
 # One-shot Linux x86_64 setup, analyze, test & release APK builder for BelloNime Flutter.
 # Usage:
-#   bash scripts/build_apk_linux.sh [--skip-setup] [--release v1.0.0]
+#   bash scripts/build_apk_linux.sh [--skip-setup] [--release v1.6.0]
 
-API_BASE_URL="${API_BASE_URL:-https://bellonime-api.vercel.app}"
 SDK_ROOT="${SDK_ROOT:-$HOME/sdk}"
 FLUTTER_DIR="${FLUTTER_DIR:-$SDK_ROOT/flutter}"
 ANDROID_DIR="${ANDROID_HOME:-$SDK_ROOT/android}"
@@ -107,11 +106,9 @@ echo "==> [5/6] Running static analysis & unit tests..."
 flutter analyze --no-fatal-infos
 flutter test --reporter expanded
 
-echo "==> [6/6] Building release APKs (API_BASE_URL=$API_BASE_URL)..."
-flutter build apk --release --split-per-abi \
-  --dart-define=API_BASE_URL="$API_BASE_URL"
-flutter build apk --release \
-  --dart-define=API_BASE_URL="$API_BASE_URL"
+echo "==> [6/6] Building release APKs (embedded backend, 100% standalone)..."
+flutter build apk --release --split-per-abi
+flutter build apk --release
 
 mkdir -p dist_apks
 cp -f build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist_apks/bellonime-arm64-v8a-release.apk
@@ -130,7 +127,7 @@ if [[ -n "$RELEASE_TAG" ]]; then
   if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
     gh release upload "$RELEASE_TAG" dist_apks/*.apk dist_apks/SHA256SUMS.txt --clobber
   else
-    NOTES="Native Android Flutter build (arm64-v8a, armeabi-v7a, universal). Backend: $API_BASE_URL"
+    NOTES="Native Android Flutter build (arm64-v8a, armeabi-v7a, universal) dengan backend tertanam."
     if [[ -f "CHANGELOG.md" ]]; then
       EXTRACTED="$(python3 - "$RELEASE_TAG" <<'PY'
 import sys, pathlib

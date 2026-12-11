@@ -1,5 +1,10 @@
 # Changelog BelloNime Android
 
+## v1.6.0
+- Backend 100% tertanam di dalam aplikasi — Samehadaku, Otakudesu, dan Belloreaper kini langsung diproses secara native di HP tanpa bergantung pada server Vercel.
+- Auto-fallback DNS-over-HTTPS (Cloudflare `1.1.1.1` / Google `8.8.8.8`) bawaan untuk otomatis menembus blokir DNS operator.
+- Sinkronisasi domain sumber otomatis dari `config/sources.json` agar aplikasi tetap jalan meski situs sumber berganti domain.
+
 ## v1.5.1
 - Floating Dock kini ramping (*icon-only* di tengah) dengan efek kaca blur (*frosted glass*) & ikon sumber berwarna aksen seperti di web.
 - Fisika animasi *spring* di Floating Dock: *sliding circular bubble* elastis antar tab, *capsule spring bounce*, *icon spring pop*, dan *touch magnetic nudge* halus di GPU.
