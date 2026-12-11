@@ -1,5 +1,9 @@
 # Changelog BelloNime Android
 
+## v1.6.1
+- Perbaiki akses langsung Samehadaku dari HP dengan 3-lapis jaringan otomatis: header Chrome lengkap, DoH (`1.1.1.1`/`8.8.8.8`) + **TLS ClientHello SNI Fragmentation** untuk tembus DPI SNI ISP Indonesia, serta fallback **Chromium Android HeadlessInAppWebView** untuk tembus Cloudflare 403 / JS challenge + simpan cookie `cf_clearance`.
+- Hilangkan redirect 301 pada halaman pertama Samehadaku agar lebih cepat dimuat.
+
 ## v1.6.0
 - Backend 100% tertanam di dalam aplikasi — Samehadaku, Otakudesu, dan Belloreaper kini langsung diproses secara native di HP tanpa bergantung pada server Vercel.
 - Auto-fallback DNS-over-HTTPS (Cloudflare `1.1.1.1` / Google `8.8.8.8`) bawaan untuk otomatis menembus blokir DNS operator.

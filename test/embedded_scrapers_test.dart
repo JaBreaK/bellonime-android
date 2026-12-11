@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'package:bellonime/core/network/sni_fragment_relay.dart';
 import 'package:bellonime/data/scrapers/otakudesu_scraper.dart';
 import 'package:bellonime/data/scrapers/samehadaku_scraper.dart';
 import 'package:bellonime/data/scrapers/scraper_utils.dart';
@@ -23,6 +25,38 @@ void main() {
       );
       expect(toCamelCaseKey('Total Episode:'), 'totalEpisode');
       expect(toCamelCaseKey('Tanggal Rilis:'), 'tanggalRilis');
+    });
+
+    test('fragments TLS ClientHello record across SNI hostname cleanly', () {
+      final hostBytes = utf8.encode('v2.samehadaku.how');
+      final payload = Uint8List.fromList([
+        ...List<int>.filled(24, 0x01),
+        ...hostBytes,
+        ...List<int>.filled(16, 0x02),
+      ]);
+      final record = Uint8List.fromList([
+        0x16,
+        0x03,
+        0x01,
+        (payload.length >> 8) & 0xFF,
+        payload.length & 0xFF,
+        ...payload,
+      ]);
+
+      final fragments = fragmentTlsClientHello(record, 'v2.samehadaku.how');
+      expect(fragments.length, 2);
+      expect(fragments[0][0], 0x16);
+      expect(fragments[1][0], 0x16);
+
+      // Reassembling both TLS record payloads yields the exact original payload
+      final reassembled = Uint8List.fromList([
+        ...fragments[0].sublist(5),
+        ...fragments[1].sublist(5),
+      ]);
+      expect(reassembled, payload);
+      // Neither single fragment contains the full unbroken SNI hostname
+      expect(utf8.decode(fragments[0].sublist(5), allowMalformed: true).contains('v2.samehadaku.how'), isFalse);
+      expect(utf8.decode(fragments[1].sublist(5), allowMalformed: true).contains('v2.samehadaku.how'), isFalse);
     });
   });
 

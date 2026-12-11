@@ -6,12 +6,14 @@ import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
+import 'sni_fragment_relay.dart';
+import 'webview_fetcher.dart';
 
-/// HTTP client langsung untuk seluruh sumber BelloNime (Samehadaku, Otakudesu, & Shinigami/Belloreaper)
-/// tanpa server backend eksternal — dilengkapi:
-/// - Auto-fallback DNS-over-HTTPS (Cloudflare `1.1.1.1` / Google `8.8.8.8`) saat ISP memblokir DNS
-/// - Sinkronisasi otomatis daftar domain sumber dari `config/sources.json` (cache 6 jam)
-/// - Deduplikasi request paralel & deteksi offline otomatis
+/// HTTP client langsung 3-lapis untuk seluruh sumber BelloNime (Samehadaku, Otakudesu, & Belloreaper)
+/// tanpa server backend eksternal:
+/// 1) Direct HTTPS dengan header Chrome lengkap + cookie sesi
+/// 2) Auto-fallback DoH (`1.1.1.1` / `8.8.8.8`) + TLS ClientHello SNI fragmentation (tembus blokir DNS & DPI SNI ISP)
+/// 3) Auto-fallback Chromium Android `HeadlessInAppWebView` (tembus Cloudflare 403 / JS challenge + tangkap `cf_clearance`)
 class ApiClients {
   ApiClients({
     SharedPreferences? prefs,
@@ -43,9 +45,19 @@ class ApiClients {
     'website diblokir',
   ];
 
+  static const List<String> _cfChallengeMarkers = [
+    'just a moment',
+    'cf-browser-verification',
+    'checking your browser',
+    'challenge-platform',
+    'cf_chl_opt',
+    'attention required! | cloudflare',
+  ];
+
   final SharedPreferences? _prefs;
   final Dio directDio;
   final Dio shngmDio;
+  final WebViewDirectFetcher _webViewFetcher = WebViewDirectFetcher();
   Dio? _dohDio;
   Dio? _dohLookupDio;
 
@@ -59,6 +71,10 @@ class ApiClients {
   final Map<String, Future<String?>> _inFlightText = {};
   final Map<String, ({InternetAddress ip, DateTime expiresAt})> _dohCache = {};
   final Set<String> _dohHosts = {};
+  final Set<String> _webViewHosts = {};
+  final Map<String, String> _hostCookies = {};
+  final Map<String, String> _hostUserAgents = {};
+  final Map<String, Future<void>> _cfUnlockInFlight = {};
 
   /// Status offline ringan tanpa plugin eksternal, otomatis diperbarui dari hasil request.
   final ValueNotifier<bool> isOfflineNotifier = ValueNotifier<bool>(false);
@@ -123,11 +139,14 @@ class ApiClients {
       final decoded = jsonDecode(text);
       if (decoded is Map) {
         _applyDomainsMap(decoded);
-        await _prefs?.setString(sourceDomainsPrefsKey, jsonEncode({
-          'samehadaku': _samehadakuBaseUrl,
-          'otakudesu': _otakudesuBaseUrl,
-          'belloreaperApi': shngmDio.options.baseUrl,
-        }));
+        await _prefs?.setString(
+          sourceDomainsPrefsKey,
+          jsonEncode({
+            'samehadaku': _samehadakuBaseUrl,
+            'otakudesu': _otakudesuBaseUrl,
+            'belloreaperApi': shngmDio.options.baseUrl,
+          }),
+        );
         await _prefs?.setInt(_sourceDomainsTsKey, nowMs);
       }
     } catch (_) {
@@ -150,7 +169,6 @@ class ApiClients {
       isOfflineNotifier.value = !online;
       return online;
     } catch (_) {
-      // Fallback cek TCP singkat ke Cloudflare 1.1.1.1:443 jika DNS operator bermasalah
       try {
         final sock = await Socket.connect(
           InternetAddress('1.1.1.1'),
@@ -183,8 +201,16 @@ class ApiClients {
         headers: const {
           'User-Agent': AppConstants.scraperUserAgent,
           'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
           'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+          'Sec-Ch-Ua':
+              '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+          'Sec-Ch-Ua-Mobile': '?0',
+          'Sec-Ch-Ua-Platform': '"Windows"',
+          'Sec-Fetch-Dest': 'document',
+          'Sec-Fetch-Mode': 'navigate',
+          'Sec-Fetch-Site': 'same-origin',
+          'Upgrade-Insecure-Requests': '1',
         },
         responseType: ResponseType.plain,
         validateStatus: (status) =>
@@ -248,8 +274,7 @@ class ApiClients {
         if (decoded is! Map || decoded['Answer'] is! List) continue;
         for (final entry in decoded['Answer'] as List) {
           if (entry is! Map) continue;
-          final type = entry['type'];
-          if (type != 1) continue;
+          if (entry['type'] != 1) continue;
           final data = entry['data']?.toString().trim() ?? '';
           final addr = InternetAddress.tryParse(data);
           if (addr != null) {
@@ -265,7 +290,9 @@ class ApiClients {
     return null;
   }
 
-  Dio _getDohDio() {
+  /// Dio lapis-2: DoH (`1.1.1.1`/`8.8.8.8`) + TLS ClientHello SNI fragmentation.
+  /// Otomatis menembus blokir DNS maupun DPI TLS-SNI operator ISP Indonesia.
+  Dio _getDohFragmentDio() {
     if (_dohDio != null) return _dohDio!;
     final dio = _createDirectDio();
     dio.httpClientAdapter = IOHttpClientAdapter(
@@ -283,24 +310,17 @@ class ApiClients {
                 : Socket.startConnect(uri.host, port);
           }
 
-          Future<Socket> openSocket() async {
-            final raw = await Socket.connect(
-              resolvedIp,
-              port,
-              timeout: const Duration(seconds: 10),
+          if (isHttps) {
+            return ConnectionTask.fromSocket<Socket>(
+              connectWithSniFragmentation(
+                targetIp: resolvedIp,
+                port: port,
+                sniHost: uri.host,
+              ),
+              () {},
             );
-            if (isHttps) {
-              try {
-                return await SecureSocket.secure(raw, host: uri.host);
-              } catch (_) {
-                raw.destroy();
-                rethrow;
-              }
-            }
-            return raw;
           }
-
-          return ConnectionTask.fromSocket(openSocket(), () {});
+          return Socket.startConnect(resolvedIp, port);
         };
         return client;
       },
@@ -314,7 +334,7 @@ class ApiClients {
     for (final marker in _ispBlockMarkers) {
       if (host.contains(marker)) return true;
     }
-    if (body.length < 12000) {
+    if (body.length < 15000) {
       final low = body.toLowerCase();
       for (final marker in _ispBlockMarkers) {
         if (low.contains(marker)) return true;
@@ -323,7 +343,41 @@ class ApiClients {
     return false;
   }
 
-  /// GET HTML/teks langsung ke situs sumber dengan coalescing + auto-fallback DoH.
+  static bool _looksLikeCloudflareChallenge(String body) {
+    if (body.isEmpty) return true;
+    if (body.length < 25000) {
+      final low = body.toLowerCase();
+      for (final marker in _cfChallengeMarkers) {
+        if (low.contains(marker)) return true;
+      }
+    }
+    return false;
+  }
+
+  Map<String, dynamic> _buildRequestHeaders(
+    String host, {
+    String? referer,
+    Map<String, dynamic>? extra,
+  }) {
+    final map = <String, dynamic>{
+      if (extra != null) ...extra,
+    };
+    if (referer != null && referer.isNotEmpty) {
+      map['Referer'] = referer.endsWith('/') ? referer : '$referer/';
+    }
+    final cookie = _hostCookies[host];
+    if (cookie != null && cookie.isNotEmpty) {
+      map['Cookie'] = cookie;
+    }
+    final ua = _hostUserAgents[host];
+    if (ua != null && ua.isNotEmpty) {
+      map['User-Agent'] = ua;
+    }
+    return map;
+  }
+
+  /// GET HTML/teks langsung ke situs sumber dengan 3-lapis self-healing:
+  /// Direct -> DoH + SNI Fragmentation -> Android Chromium HeadlessInAppWebView.
   Future<String?> getDirectText(
     String url, {
     String? referer,
@@ -348,9 +402,7 @@ class ApiClients {
     CancelToken? cancelToken,
   }) async {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-    final headers = <String, dynamic>{
-      if (referer != null && referer.isNotEmpty) 'Referer': referer,
-    };
+    final headers = _buildRequestHeaders(host, referer: referer);
     final opts = Options(
       headers: headers.isEmpty ? null : headers,
       responseType: ResponseType.plain,
@@ -359,13 +411,16 @@ class ApiClients {
     final useDohFirst = host.isNotEmpty && _dohHosts.contains(host);
     final clients = useDohFirst
         ? <({Dio dio, bool isDoh})>[
-            (dio: _getDohDio(), isDoh: true),
+            (dio: _getDohFragmentDio(), isDoh: true),
             (dio: directDio, isDoh: false),
           ]
         : <({Dio dio, bool isDoh})>[
             (dio: directDio, isDoh: false),
-            (dio: _getDohDio(), isDoh: true),
+            (dio: _getDohFragmentDio(), isDoh: true),
           ];
+
+    var sawCloudflare403 = false;
+    var sawNetworkZero = false;
 
     for (var i = 0; i < clients.length; i++) {
       final entry = clients[i];
@@ -380,6 +435,10 @@ class ApiClients {
           if (host.isNotEmpty) _dohHosts.add(host);
           continue;
         }
+        if (_looksLikeCloudflareChallenge(body)) {
+          sawCloudflare403 = true;
+          continue;
+        }
         _markOnline();
         if (entry.isDoh && host.isNotEmpty) {
           _dohHosts.add(host);
@@ -392,21 +451,83 @@ class ApiClients {
           _markOnline();
           return null;
         }
-        // Coba fallback DoH jika koneksi / DNS / TLS gagal atau 403/5xx
-        if (i == 0) {
-          continue;
+        if (status == 403 || status == 503) {
+          sawCloudflare403 = true;
         }
-        if (status == 0) _scheduleOfflineCheck();
-        return null;
+        if (status == 0) {
+          sawNetworkZero = true;
+        }
+        continue;
       } catch (_) {
-        if (i == 0) continue;
-        return null;
+        continue;
       }
+    }
+
+    // Lapis 3: Chromium WebView asli (untuk Cloudflare 403 / Managed Challenge / TLS JA3)
+    if (cancelToken?.isCancelled != true &&
+        (sawCloudflare403 || _webViewHosts.contains(host) || sawNetworkZero)) {
+      final hadCookieBefore = host.isNotEmpty && _hostCookies.containsKey(host);
+
+      // Jika request lain sedang membuka sesi Cloudflare untuk host ini, tunggu lalu coba fast Dio lagi
+      if (host.isNotEmpty && !hadCookieBefore && _cfUnlockInFlight.containsKey(host)) {
+        await _cfUnlockInFlight[host];
+        if (cancelToken?.isCancelled == true) return null;
+        if (_hostCookies.containsKey(host)) {
+          final retryHeaders = _buildRequestHeaders(host, referer: referer);
+          final retryDio = _dohHosts.contains(host) ? _getDohFragmentDio() : directDio;
+          try {
+            final res = await retryDio.get<dynamic>(
+              url,
+              options: Options(headers: retryHeaders, responseType: ResponseType.plain),
+              cancelToken: cancelToken,
+            );
+            final body = res.data?.toString() ?? '';
+            if (body.isNotEmpty &&
+                !_looksLikeIspBlock(body, res.realUri) &&
+                !_looksLikeCloudflareChallenge(body)) {
+              _markOnline();
+              return body;
+            }
+          } catch (_) {}
+        }
+      }
+
+      Completer<void>? unlockCompleter;
+      if (host.isNotEmpty && !_cfUnlockInFlight.containsKey(host)) {
+        unlockCompleter = Completer<void>();
+        _cfUnlockInFlight[host] = unlockCompleter.future;
+      }
+      try {
+        final wvRes = await _webViewFetcher.fetchHtml(url, referer: referer);
+        if (wvRes != null && wvRes.html.isNotEmpty) {
+          _markOnline();
+          if (host.isNotEmpty) {
+            if (wvRes.cookieHeader.isNotEmpty) {
+              _hostCookies[host] = wvRes.cookieHeader;
+            }
+            if (wvRes.userAgent.isNotEmpty) {
+              _hostUserAgents[host] = wvRes.userAgent;
+            }
+            _webViewHosts.add(host);
+          }
+          return wvRes.html;
+        }
+      } finally {
+        if (unlockCompleter != null) {
+          _cfUnlockInFlight.remove(host);
+          if (!unlockCompleter.isCompleted) unlockCompleter.complete();
+        }
+      }
+    }
+
+    if (sawNetworkZero && !sawCloudflare403) {
+      _scheduleOfflineCheck();
     }
     return null;
   }
 
-  /// POST `application/x-www-form-urlencoded` (untuk `wp-admin/admin-ajax.php`) dengan auto-fallback DoH.
+  /// POST `application/x-www-form-urlencoded` (untuk `wp-admin/admin-ajax.php`)
+  /// dengan 3-lapis fallback (Direct -> DoH+SNI Fragment -> Chromium WebView fetch).
   Future<({int statusCode, String body})?> postDirectForm(
     String url,
     Map<String, String> form, {
@@ -414,29 +535,39 @@ class ApiClients {
     CancelToken? cancelToken,
   }) async {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    final origin = _extractOrigin(referer ?? url);
+    final headers = _buildRequestHeaders(
+      host,
+      referer: referer,
+      extra: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': '*/*',
+        'Sec-Fetch-Dest': 'empty',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': 'same-origin',
+        if (origin.isNotEmpty) 'Origin': origin,
+      },
+    );
     final opts = Options(
       contentType: Headers.formUrlEncodedContentType,
       responseType: ResponseType.plain,
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-        'Accept': '*/*',
-        if (referer != null && referer.isNotEmpty) 'Referer': referer,
-        if (referer != null && referer.isNotEmpty)
-          'Origin': _extractOrigin(referer),
-      },
+      headers: headers,
       validateStatus: (s) => s != null && s >= 200 && s < 500,
     );
 
     final useDohFirst = host.isNotEmpty && _dohHosts.contains(host);
     final clients = useDohFirst
         ? <({Dio dio, bool isDoh})>[
-            (dio: _getDohDio(), isDoh: true),
+            (dio: _getDohFragmentDio(), isDoh: true),
             (dio: directDio, isDoh: false),
           ]
         : <({Dio dio, bool isDoh})>[
             (dio: directDio, isDoh: false),
-            (dio: _getDohDio(), isDoh: true),
+            (dio: _getDohFragmentDio(), isDoh: true),
           ];
+
+    ({int statusCode, String body})? lastResp;
+    var sawNetworkZero = false;
 
     for (var i = 0; i < clients.length; i++) {
       final entry = clients[i];
@@ -453,19 +584,41 @@ class ApiClients {
           if (host.isNotEmpty) _dohHosts.add(host);
           continue;
         }
+        lastResp = (statusCode: status, body: body);
+        if (status >= 200 && status < 300 && !_looksLikeCloudflareChallenge(body)) {
+          _markOnline();
+          if (entry.isDoh && host.isNotEmpty) _dohHosts.add(host);
+          return lastResp;
+        }
+        if (status == 403 || status == 503) {
+          continue;
+        }
         _markOnline();
-        return (statusCode: status, body: body);
+        return lastResp;
       } on DioException catch (e) {
         if (CancelToken.isCancel(e)) return null;
-        if (i == 0) continue;
-        if ((e.response?.statusCode ?? 0) == 0) _scheduleOfflineCheck();
-        return null;
+        if ((e.response?.statusCode ?? 0) == 0) sawNetworkZero = true;
+        continue;
       } catch (_) {
-        if (i == 0) continue;
-        return null;
+        continue;
       }
     }
-    return null;
+
+    // Lapis 3: POST lewat Chromium WebView dalam origin yang sama (jika Cloudflare 403)
+    if (cancelToken?.isCancelled != true && origin.isNotEmpty) {
+      final wvPost = await _webViewFetcher.postForm(
+        originPageUrl: referer ?? '$origin/',
+        ajaxUrl: url,
+        form: form,
+      );
+      if (wvPost != null) {
+        _markOnline();
+        return wvPost;
+      }
+    }
+
+    if (sawNetworkZero) _scheduleOfflineCheck();
+    return lastResp;
   }
 
   static String _extractOrigin(String url) {

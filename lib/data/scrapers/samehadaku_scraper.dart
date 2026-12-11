@@ -88,35 +88,36 @@ class SamehadakuScraper {
     CancelToken? cancelToken,
   }) async {
     final safePage = page < 1 ? 1 : page;
+    final pageSeg = safePage == 1 ? '' : 'page/$safePage/';
     final String url;
     final bool isRecent;
 
     if (endpoint == 'recent') {
-      url = '$_baseUrl/anime-terbaru/page/$safePage/';
+      url = '$_baseUrl/anime-terbaru/$pageSeg';
       isRecent = true;
     } else if (endpoint == 'completed') {
       url =
-          '$_baseUrl/daftar-anime-2/page/$safePage/?status=Finished%20Airing&order=update';
+          '$_baseUrl/daftar-anime-2/$pageSeg?status=Finished%20Airing&order=update';
       isRecent = false;
     } else if (endpoint == 'popular') {
-      url = '$_baseUrl/daftar-anime-2/page/$safePage/?order=popular';
+      url = '$_baseUrl/daftar-anime-2/$pageSeg?order=popular';
       isRecent = false;
     } else if (endpoint == 'movies') {
-      url = '$_baseUrl/daftar-anime-2/page/$safePage/?type=Movie';
+      url = '$_baseUrl/daftar-anime-2/$pageSeg?type=Movie';
       isRecent = false;
     } else if (endpoint.startsWith('genres/')) {
       final rawSlug = Uri.decodeComponent(endpoint.substring('genres/'.length));
       final slug = Uri.encodeQueryComponent(rawSlug.trim().toLowerCase());
-      url = '$_baseUrl/daftar-anime-2/page/$safePage/?genre[]=$slug&order=update';
+      url = '$_baseUrl/daftar-anime-2/$pageSeg?genre[]=$slug&order=update';
       isRecent = false;
     } else {
-      url = '$_baseUrl/anime-terbaru/page/$safePage/';
+      url = '$_baseUrl/anime-terbaru/$pageSeg';
       isRecent = true;
     }
 
     final html = await _clients.getDirectText(
       url,
-      referer: _baseUrl,
+      referer: '$_baseUrl/',
       cancelToken: cancelToken,
     );
     if (html == null) return null;
@@ -130,9 +131,11 @@ class SamehadakuScraper {
   }) async {
     final safePage = page < 1 ? 1 : page;
     final q = Uri.encodeQueryComponent(query.trim());
+    final url =
+        safePage == 1 ? '$_baseUrl/?s=$q' : '$_baseUrl/page/$safePage/?s=$q';
     final html = await _clients.getDirectText(
-      '$_baseUrl/page/$safePage/?s=$q',
-      referer: _baseUrl,
+      url,
+      referer: '$_baseUrl/',
       cancelToken: cancelToken,
     );
     if (html == null || html.isEmpty) return const [];

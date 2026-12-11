@@ -76,14 +76,22 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.6.0';
-  static const int appBuildNumber = 12;
+  static const String appVersion = '1.6.1';
+  static const int appBuildNumber = 13;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.6.0',
+      version: '1.6.1',
       tag: 'Terbaru',
+      changes: [
+        'Perbaiki akses langsung Samehadaku pada ISP Indonesia & Cloudflare WAF dengan 3-lapis koneksi otomatis (Direct Chrome headers, DoH + TLS SNI Fragmentation, dan fallback Chromium Headless WebView + tangkap cookie cf_clearance).',
+        'Hilangkan redirect 301 berlebih pada halaman pertama daftar anime Samehadaku.',
+      ],
+    ),
+    (
+      version: '1.6.0',
+      tag: 'v1.6.0',
       changes: [
         'Backend tertanam langsung di dalam aplikasi — Samehadaku, Otakudesu, & Belloreaper kini berjalan mandiri tanpa server eksternal.',
         'Dilengkapi auto-fallback DNS-over-HTTPS (Cloudflare 1.1.1.1 / Google 8.8.8.8) untuk menembus blokir DNS operator secara otomatis.',
