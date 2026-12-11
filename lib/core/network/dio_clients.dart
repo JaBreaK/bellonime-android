@@ -11,7 +11,7 @@ import 'webview_fetcher.dart';
 
 /// HTTP client langsung 3-lapis untuk seluruh sumber BelloNime (Samehadaku, Otakudesu, & Belloreaper)
 /// tanpa server backend eksternal:
-/// 1) Direct HTTPS dengan header Chrome lengkap + cookie sesi
+/// 1) Direct HTTPS dengan header Chrome lengkap + cookie sesi persisten
 /// 2) Auto-fallback DoH (`1.1.1.1` / `8.8.8.8`) + TLS ClientHello SNI fragmentation (tembus blokir DNS & DPI SNI ISP)
 /// 3) Auto-fallback Chromium Android `HeadlessInAppWebView` (tembus Cloudflare 403 / JS challenge + tangkap `cf_clearance`)
 class ApiClients {
@@ -23,15 +23,22 @@ class ApiClients {
         directDio = directClient ?? _createDirectDio(),
         shngmDio = shngmClient ?? _createShngmDio() {
     _loadCachedDomains();
+    _loadPersistedNetworkState();
     if (_prefs != null) {
       unawaited(refreshSourceDomainsIfNeeded());
+      unawaited(_prewarmDohHosts());
     }
   }
 
   static const String sourceDomainsPrefsKey = 'bellonime_source_domains_v1';
   static const String _sourceDomainsTsKey = 'bellonime_source_domains_ts_v1';
+  static const String _dohHostsPrefsKey = 'bellonime_doh_hosts_v1';
+  static const String _cfSessionsPrefsKey = 'bellonime_cf_sessions_v1';
   static const Duration _domainsTtl = Duration(hours: 6);
-  static const Duration _dohCacheTtl = Duration(minutes: 15);
+  static const Duration _dohCacheTtl = Duration(minutes: 20);
+  static const Duration _cfSessionTtl = Duration(hours: 2);
+  static const Duration _htmlCacheTtl = Duration(seconds: 90);
+  static const int _maxHtmlCacheEntries = 30;
 
   static const List<String> _ispBlockMarkers = [
     'internetpositif',
@@ -54,12 +61,107 @@ class ApiClients {
     'attention required! | cloudflare',
   ];
 
+  // Shared static state agar `CachedNetworkImage` / `HttpOverrides` ikut menembus DPI & memakai cookie Cloudflare
+  static final Set<String> _sharedDohHosts = {};
+  static final Map<String, ({InternetAddress ip, DateTime expiresAt})>
+      _sharedDohCache = {};
+  static final Map<String, Future<InternetAddress?>> _sharedDohInFlight = {};
+  static final Map<String, String> _sharedHostCookies = {};
+  static final Map<String, String> _sharedHostUserAgents = {};
+  static Dio? _sharedDohLookupDio;
+
+  static bool isDohPreferredHost(String host) {
+    final normalized = host.trim().toLowerCase();
+    return normalized.isNotEmpty && _sharedDohHosts.contains(normalized);
+  }
+
+  /// Header optimal untuk `CachedNetworkImage` (ikut sertakan cookie & UA sesi Cloudflare jika ada).
+  static Map<String, String> imageHeadersFor(String targetUrl) {
+    final uri = Uri.tryParse(targetUrl);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      final host = uri.host.toLowerCase();
+      final ua = _sharedHostUserAgents[host];
+      final cookie = _sharedHostCookies[host];
+      return {
+        'User-Agent': (ua != null && ua.isNotEmpty) ? ua : AppConstants.scraperUserAgent,
+        'Referer': '${uri.scheme}://${uri.host}/',
+        if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
+      };
+    }
+    return const {'User-Agent': AppConstants.scraperUserAgent};
+  }
+
+  /// `HttpOverrides` global untuk gambar/asset (`CachedNetworkImage`) agar host terblokir ISP
+  /// otomatis melewati DoH + SNI Fragmentation tanpa hang/No Cover.
+  static HttpOverrides createImageHttpOverrides() => _DohAwareHttpOverrides();
+
+  static Dio _getSharedDohLookupDio() {
+    return _sharedDohLookupDio ??= Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 4),
+        receiveTimeout: const Duration(seconds: 4),
+        headers: const {'Accept': 'application/dns-json'},
+        responseType: ResponseType.plain,
+        validateStatus: (s) => s != null && s >= 200 && s < 300,
+      ),
+    );
+  }
+
+  static Future<InternetAddress?> resolveSharedDohAddress(String host) async {
+    final normalized = host.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    final literal = InternetAddress.tryParse(normalized);
+    if (literal != null) return literal;
+
+    final cached = _sharedDohCache[normalized];
+    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+      return cached.ip;
+    }
+
+    final inFlight = _sharedDohInFlight[normalized];
+    if (inFlight != null) return inFlight;
+
+    final future = () async {
+      final dio = _getSharedDohLookupDio();
+      final endpoints = [
+        'https://1.1.1.1/dns-query?name=${Uri.encodeQueryComponent(normalized)}&type=A',
+        'https://8.8.8.8/resolve?name=${Uri.encodeQueryComponent(normalized)}&type=A',
+      ];
+
+      for (final url in endpoints) {
+        try {
+          final res = await dio.get<String>(url);
+          final raw = res.data;
+          if (raw == null || raw.isEmpty) continue;
+          final decoded = jsonDecode(raw);
+          if (decoded is! Map || decoded['Answer'] is! List) continue;
+          for (final entry in decoded['Answer'] as List) {
+            if (entry is! Map) continue;
+            if (entry['type'] != 1) continue;
+            final data = entry['data']?.toString().trim() ?? '';
+            final addr = InternetAddress.tryParse(data);
+            if (addr != null) {
+              _sharedDohCache[normalized] = (
+                ip: addr,
+                expiresAt: DateTime.now().add(_dohCacheTtl),
+              );
+              return addr;
+            }
+          }
+        } catch (_) {}
+      }
+      return null;
+    }().whenComplete(() => _sharedDohInFlight.remove(normalized));
+
+    _sharedDohInFlight[normalized] = future;
+    return future;
+  }
+
   final SharedPreferences? _prefs;
   final Dio directDio;
   final Dio shngmDio;
   final WebViewDirectFetcher _webViewFetcher = WebViewDirectFetcher();
   Dio? _dohDio;
-  Dio? _dohLookupDio;
 
   String _samehadakuBaseUrl = AppConstants.defaultSamehadakuBaseUrl;
   String _otakudesuBaseUrl = AppConstants.defaultOtakudesuBaseUrl;
@@ -69,7 +171,7 @@ class ApiClients {
 
   final Map<String, Future<Map<String, dynamic>?>> _inFlightJson = {};
   final Map<String, Future<String?>> _inFlightText = {};
-  final Map<String, ({InternetAddress ip, DateTime expiresAt})> _dohCache = {};
+  final Map<String, ({String body, DateTime expiresAt})> _htmlCache = {};
   final Set<String> _dohHosts = {};
   final Set<String> _webViewHosts = {};
   final Map<String, String> _hostCookies = {};
@@ -97,6 +199,96 @@ class ApiClients {
       if (decoded is! Map) return;
       _applyDomainsMap(decoded);
     } catch (_) {}
+  }
+
+  void _loadPersistedNetworkState() {
+    final savedDoh = _prefs?.getStringList(_dohHostsPrefsKey);
+    if (savedDoh != null && savedDoh.isNotEmpty) {
+      for (final h in savedDoh) {
+        final norm = h.trim().toLowerCase();
+        if (norm.isNotEmpty) {
+          _dohHosts.add(norm);
+          _sharedDohHosts.add(norm);
+        }
+      }
+    }
+
+    final rawSessions = _prefs?.getString(_cfSessionsPrefsKey);
+    if (rawSessions != null && rawSessions.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawSessions);
+        if (decoded is Map) {
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          decoded.forEach((k, v) {
+            if (v is! Map) return;
+            final exp = v['expiresAt'] is num ? (v['expiresAt'] as num).toInt() : 0;
+            if (exp <= nowMs) return;
+            final host = k.toString().trim().toLowerCase();
+            final cookie = (v['cookie'] ?? '').toString().trim();
+            final ua = (v['ua'] ?? '').toString().trim();
+            if (host.isEmpty) return;
+            if (cookie.isNotEmpty) {
+              _hostCookies[host] = cookie;
+              _sharedHostCookies[host] = cookie;
+            }
+            if (ua.isNotEmpty) {
+              _hostUserAgents[host] = ua;
+              _sharedHostUserAgents[host] = ua;
+            }
+          });
+        }
+      } catch (_) {}
+    }
+  }
+
+  void _rememberDohHost(String host) {
+    final norm = host.trim().toLowerCase();
+    if (norm.isEmpty) return;
+    _sharedDohHosts.add(norm);
+    if (_dohHosts.add(norm)) {
+      final prefs = _prefs;
+      if (prefs != null) {
+        final list = _dohHosts.take(16).toList();
+        unawaited(prefs.setStringList(_dohHostsPrefsKey, list));
+      }
+    }
+  }
+
+  void _rememberHostSession(String host, {String? cookie, String? userAgent}) {
+    final norm = host.trim().toLowerCase();
+    if (norm.isEmpty) return;
+    var changed = false;
+    if (cookie != null && cookie.isNotEmpty && _hostCookies[norm] != cookie) {
+      _hostCookies[norm] = cookie;
+      _sharedHostCookies[norm] = cookie;
+      changed = true;
+    }
+    if (userAgent != null &&
+        userAgent.isNotEmpty &&
+        _hostUserAgents[norm] != userAgent) {
+      _hostUserAgents[norm] = userAgent;
+      _sharedHostUserAgents[norm] = userAgent;
+      changed = true;
+    }
+    final prefs = _prefs;
+    if (!changed || prefs == null) return;
+    final expMs = DateTime.now().add(_cfSessionTtl).millisecondsSinceEpoch;
+    final payload = <String, dynamic>{};
+    for (final h in {..._hostCookies.keys, ..._hostUserAgents.keys}) {
+      payload[h] = {
+        'cookie': _hostCookies[h] ?? '',
+        'ua': _hostUserAgents[h] ?? '',
+        'expiresAt': expMs,
+      };
+    }
+    unawaited(prefs.setString(_cfSessionsPrefsKey, jsonEncode(payload)));
+  }
+
+  Future<void> _prewarmDohHosts() async {
+    if (_dohHosts.isEmpty) return;
+    for (final h in _dohHosts.take(4)) {
+      unawaited(resolveSharedDohAddress(h));
+    }
   }
 
   void _applyDomainsMap(Map<dynamic, dynamic> map) {
@@ -130,8 +322,8 @@ class ApiClients {
         AppConstants.remoteSourcesConfigUrl,
         options: Options(
           responseType: ResponseType.plain,
-          receiveTimeout: const Duration(seconds: 8),
-          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 6),
+          sendTimeout: const Duration(seconds: 6),
         ),
       );
       final text = res.data?.toString() ?? '';
@@ -194,8 +386,9 @@ class ApiClients {
   static Dio _createDirectDio() {
     return Dio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 12),
-        receiveTimeout: const Duration(seconds: 18),
+        // Timeout connect ringkas agar host terblokir ISP langsung failover ke DoH+SNI tanpa hang 12 detik.
+        connectTimeout: const Duration(milliseconds: 4500),
+        receiveTimeout: const Duration(seconds: 12),
         followRedirects: true,
         maxRedirects: 5,
         headers: const {
@@ -223,8 +416,8 @@ class ApiClients {
     return Dio(
       BaseOptions(
         baseUrl: AppConstants.shngmBaseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
+        connectTimeout: const Duration(seconds: 7),
+        receiveTimeout: const Duration(seconds: 12),
         headers: const {
           'Accept': 'application/json, text/plain, */*',
           'User-Agent': AppConstants.scraperUserAgent,
@@ -236,74 +429,31 @@ class ApiClients {
     );
   }
 
-  Dio _getDohLookupDio() {
-    return _dohLookupDio ??= Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 5),
-        headers: const {'Accept': 'application/dns-json'},
-        responseType: ResponseType.plain,
-        validateStatus: (s) => s != null && s >= 200 && s < 300,
-      ),
-    );
-  }
-
-  Future<InternetAddress?> _resolveDohAddress(String host) async {
-    final normalized = host.trim().toLowerCase();
-    if (normalized.isEmpty) return null;
-    final literal = InternetAddress.tryParse(normalized);
-    if (literal != null) return literal;
-
-    final cached = _dohCache[normalized];
-    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
-      return cached.ip;
-    }
-
-    final dio = _getDohLookupDio();
-    final endpoints = [
-      'https://1.1.1.1/dns-query?name=${Uri.encodeQueryComponent(normalized)}&type=A',
-      'https://8.8.8.8/resolve?name=${Uri.encodeQueryComponent(normalized)}&type=A',
-    ];
-
-    for (final url in endpoints) {
-      try {
-        final res = await dio.get<String>(url);
-        final raw = res.data;
-        if (raw == null || raw.isEmpty) continue;
-        final decoded = jsonDecode(raw);
-        if (decoded is! Map || decoded['Answer'] is! List) continue;
-        for (final entry in decoded['Answer'] as List) {
-          if (entry is! Map) continue;
-          if (entry['type'] != 1) continue;
-          final data = entry['data']?.toString().trim() ?? '';
-          final addr = InternetAddress.tryParse(data);
-          if (addr != null) {
-            _dohCache[normalized] = (
-              ip: addr,
-              expiresAt: DateTime.now().add(_dohCacheTtl),
-            );
-            return addr;
-          }
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-
   /// Dio lapis-2: DoH (`1.1.1.1`/`8.8.8.8`) + TLS ClientHello SNI fragmentation.
   /// Otomatis menembus blokir DNS maupun DPI TLS-SNI operator ISP Indonesia.
   Dio _getDohFragmentDio() {
     if (_dohDio != null) return _dohDio!;
-    final dio = _createDirectDio();
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 7),
+        receiveTimeout: const Duration(seconds: 14),
+        followRedirects: true,
+        maxRedirects: 5,
+        headers: _createDirectDio().options.headers,
+        responseType: ResponseType.plain,
+        validateStatus: (status) =>
+            status != null && status >= 200 && status < 400,
+      ),
+    );
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
         final client = HttpClient()
-          ..connectionTimeout = const Duration(seconds: 12);
+          ..connectionTimeout = const Duration(seconds: 7);
         client.connectionFactory =
             (Uri uri, String? proxyHost, int? proxyPort) async {
           final isHttps = uri.scheme.toLowerCase() == 'https';
           final port = uri.port > 0 ? uri.port : (isHttps ? 443 : 80);
-          final resolvedIp = await _resolveDohAddress(uri.host);
+          final resolvedIp = await resolveSharedDohAddress(uri.host);
           if (resolvedIp == null) {
             return isHttps
                 ? SecureSocket.startConnect(uri.host, port)
@@ -376,23 +526,52 @@ class ApiClients {
     return map;
   }
 
-  /// GET HTML/teks langsung ke situs sumber dengan 3-lapis self-healing:
+  void _storeHtmlCache(String url, String body) {
+    if (body.isEmpty) return;
+    if (_htmlCache.length >= _maxHtmlCacheEntries) {
+      _htmlCache.remove(_htmlCache.keys.first);
+    }
+    _htmlCache[url] = (
+      body: body,
+      expiresAt: DateTime.now().add(_htmlCacheTtl),
+    );
+  }
+
+  /// GET HTML/teks langsung ke situs sumber dengan cache 90 detik + 3-lapis self-healing:
   /// Direct -> DoH + SNI Fragmentation -> Android Chromium HeadlessInAppWebView.
   Future<String?> getDirectText(
     String url, {
     String? referer,
     CancelToken? cancelToken,
+    bool forceRefresh = false,
+    bool allowWebViewFallback = true,
   }) {
-    if (cancelToken != null) {
-      return _executeDirectGet(url, referer: referer, cancelToken: cancelToken);
+    if (!forceRefresh) {
+      final cached = _htmlCache[url];
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return Future.value(cached.body);
+      }
     }
-    final existing = _inFlightText[url];
+    if (cancelToken != null) {
+      return _executeDirectGet(
+        url,
+        referer: referer,
+        cancelToken: cancelToken,
+        allowWebViewFallback: allowWebViewFallback,
+      );
+    }
+    final inFlightKey = allowWebViewFallback ? url : 'bg::$url';
+    final existing = _inFlightText[inFlightKey] ?? _inFlightText[url];
     if (existing != null) return existing;
 
-    final future = _executeDirectGet(url, referer: referer).whenComplete(() {
-      _inFlightText.remove(url);
+    final future = _executeDirectGet(
+      url,
+      referer: referer,
+      allowWebViewFallback: allowWebViewFallback,
+    ).whenComplete(() {
+      _inFlightText.remove(inFlightKey);
     });
-    _inFlightText[url] = future;
+    _inFlightText[inFlightKey] = future;
     return future;
   }
 
@@ -400,6 +579,7 @@ class ApiClients {
     String url, {
     String? referer,
     CancelToken? cancelToken,
+    bool allowWebViewFallback = true,
   }) async {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
     final headers = _buildRequestHeaders(host, referer: referer);
@@ -432,7 +612,7 @@ class ApiClients {
         );
         final body = res.data?.toString() ?? '';
         if (!entry.isDoh && _looksLikeIspBlock(body, res.realUri)) {
-          if (host.isNotEmpty) _dohHosts.add(host);
+          if (host.isNotEmpty) _rememberDohHost(host);
           continue;
         }
         if (_looksLikeCloudflareChallenge(body)) {
@@ -441,8 +621,9 @@ class ApiClients {
         }
         _markOnline();
         if (entry.isDoh && host.isNotEmpty) {
-          _dohHosts.add(host);
+          _rememberDohHost(host);
         }
+        _storeHtmlCache(url, body);
         return body;
       } on DioException catch (e) {
         if (CancelToken.isCancel(e)) return null;
@@ -463,22 +644,30 @@ class ApiClients {
       }
     }
 
-    // Lapis 3: Chromium WebView asli (untuk Cloudflare 403 / Managed Challenge / TLS JA3)
-    if (cancelToken?.isCancelled != true &&
+    // Lapis 3: Chromium WebView asli (untuk Cloudflare 403 / Managed Challenge / TLS JA3).
+    // Dilewati untuk task latar belakang (mis. cek notifikasi bookmark) agar tidak menahan navigasi user.
+    if (allowWebViewFallback &&
+        cancelToken?.isCancelled != true &&
         (sawCloudflare403 || _webViewHosts.contains(host) || sawNetworkZero)) {
       final hadCookieBefore = host.isNotEmpty && _hostCookies.containsKey(host);
 
       // Jika request lain sedang membuka sesi Cloudflare untuk host ini, tunggu lalu coba fast Dio lagi
-      if (host.isNotEmpty && !hadCookieBefore && _cfUnlockInFlight.containsKey(host)) {
+      if (host.isNotEmpty &&
+          !hadCookieBefore &&
+          _cfUnlockInFlight.containsKey(host)) {
         await _cfUnlockInFlight[host];
         if (cancelToken?.isCancelled == true) return null;
         if (_hostCookies.containsKey(host)) {
           final retryHeaders = _buildRequestHeaders(host, referer: referer);
-          final retryDio = _dohHosts.contains(host) ? _getDohFragmentDio() : directDio;
+          final retryDio =
+              _dohHosts.contains(host) ? _getDohFragmentDio() : directDio;
           try {
             final res = await retryDio.get<dynamic>(
               url,
-              options: Options(headers: retryHeaders, responseType: ResponseType.plain),
+              options: Options(
+                headers: retryHeaders,
+                responseType: ResponseType.plain,
+              ),
               cancelToken: cancelToken,
             );
             final body = res.data?.toString() ?? '';
@@ -486,6 +675,7 @@ class ApiClients {
                 !_looksLikeIspBlock(body, res.realUri) &&
                 !_looksLikeCloudflareChallenge(body)) {
               _markOnline();
+              _storeHtmlCache(url, body);
               return body;
             }
           } catch (_) {}
@@ -502,14 +692,14 @@ class ApiClients {
         if (wvRes != null && wvRes.html.isNotEmpty) {
           _markOnline();
           if (host.isNotEmpty) {
-            if (wvRes.cookieHeader.isNotEmpty) {
-              _hostCookies[host] = wvRes.cookieHeader;
-            }
-            if (wvRes.userAgent.isNotEmpty) {
-              _hostUserAgents[host] = wvRes.userAgent;
-            }
+            _rememberHostSession(
+              host,
+              cookie: wvRes.cookieHeader,
+              userAgent: wvRes.userAgent,
+            );
             _webViewHosts.add(host);
           }
+          _storeHtmlCache(url, wvRes.html);
           return wvRes.html;
         }
       } finally {
@@ -581,13 +771,15 @@ class ApiClients {
         final status = res.statusCode ?? 0;
         final body = res.data?.toString() ?? '';
         if (!entry.isDoh && _looksLikeIspBlock(body, res.realUri)) {
-          if (host.isNotEmpty) _dohHosts.add(host);
+          if (host.isNotEmpty) _rememberDohHost(host);
           continue;
         }
         lastResp = (statusCode: status, body: body);
-        if (status >= 200 && status < 300 && !_looksLikeCloudflareChallenge(body)) {
+        if (status >= 200 &&
+            status < 300 &&
+            !_looksLikeCloudflareChallenge(body)) {
           _markOnline();
-          if (entry.isDoh && host.isNotEmpty) _dohHosts.add(host);
+          if (entry.isDoh && host.isNotEmpty) _rememberDohHost(host);
           return lastResp;
         }
         if (status == 403 || status == 503) {
@@ -674,7 +866,7 @@ class ApiClients {
         final status = e.response?.statusCode ?? 0;
         final isRetriable = status == 0 || status >= 500;
         if (attempt == 0 && isRetriable) {
-          await Future<void>.delayed(const Duration(milliseconds: 300));
+          await Future<void>.delayed(const Duration(milliseconds: 250));
           continue;
         }
         if (status == 0) _scheduleOfflineCheck();
@@ -691,5 +883,43 @@ class ApiClients {
     final entries = params.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
     final qs = entries.map((e) => '${e.key}=${e.value}').join('&');
     return '$path?$qs';
+  }
+}
+
+class _DohAwareHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    final client = super.createHttpClient(context);
+    client.connectionTimeout = const Duration(seconds: 9);
+    client.connectionFactory =
+        (Uri uri, String? proxyHost, int? proxyPort) async {
+      if (proxyHost != null && proxyHost.isNotEmpty) {
+        return Socket.startConnect(proxyHost, proxyPort ?? 80);
+      }
+      final isHttps = uri.scheme.toLowerCase() == 'https';
+      final port = uri.port > 0 ? uri.port : (isHttps ? 443 : 80);
+      final host = uri.host.toLowerCase();
+
+      if (ApiClients.isDohPreferredHost(host)) {
+        final resolvedIp = await ApiClients.resolveSharedDohAddress(host);
+        if (resolvedIp != null) {
+          if (isHttps) {
+            return ConnectionTask.fromSocket<Socket>(
+              connectWithSniFragmentation(
+                targetIp: resolvedIp,
+                port: port,
+                sniHost: uri.host,
+              ),
+              () {},
+            );
+          }
+          return Socket.startConnect(resolvedIp, port);
+        }
+      }
+      return isHttps
+          ? SecureSocket.startConnect(uri.host, port, context: context)
+          : Socket.startConnect(uri.host, port);
+    };
+    return client;
   }
 }

@@ -12,6 +12,11 @@ class GenreItem {
       genreId: (json['genreId'] ?? json['slug'] ?? '').toString().trim(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'genreId': genreId,
+      };
 }
 
 class AnimeItem {
@@ -86,6 +91,19 @@ class AnimeItem {
       rank: json['rank'] is num ? (json['rank'] as num).toInt() : int.tryParse('${json['rank']}'),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'animeId': animeId,
+        'poster': poster,
+        if (episodeId != null && episodeId!.isNotEmpty) 'episodeId': episodeId,
+        if (episodes != null && episodes!.isNotEmpty) 'episodes': episodes,
+        if (releasedOn != null && releasedOn!.isNotEmpty) 'releasedOn': releasedOn,
+        if (score != null && score!.isNotEmpty) 'score': score,
+        if (status != null && status!.isNotEmpty) 'status': status,
+        if (type != null && type!.isNotEmpty) 'type': type,
+        if (rank != null) 'rank': rank,
+      };
 }
 
 class EpisodeSummary {

@@ -286,15 +286,17 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     final poster = detail.poster.isNotEmpty
         ? detail.poster
         : (widget.fallbackPoster ?? '');
-    _historyNotifier.upsert(
-      HistoryItem(
-        entryId: widget.episodeId,
-        entryTitle: compactEp,
-        seriesId: detail.animeId,
-        seriesTitle: detail.seriesTitle,
-        poster: poster,
-        source: widget.source,
-        watchedAt: DateTime.now().millisecondsSinceEpoch,
+    unawaited(
+      _historyNotifier.upsert(
+        HistoryItem(
+          entryId: widget.episodeId,
+          entryTitle: compactEp,
+          seriesId: detail.animeId,
+          seriesTitle: detail.seriesTitle,
+          poster: poster,
+          source: widget.source,
+          watchedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
       ),
     );
 
@@ -305,12 +307,15 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
       return;
     }
 
-    // Diam-diam prefetch metadata episode berikutnya agar perpindahan instan
+    // Diam-diam prefetch metadata + URL server episode berikutnya agar tombol Next instan
     if (detail.nextEpisodeId != null && detail.nextEpisodeId!.isNotEmpty) {
-      ref.read(animeRepositoryProvider).prefetchEpisode(
-            widget.source,
-            detail.nextEpisodeId!,
-          );
+      unawaited(
+        ref.read(animeRepositoryProvider).prefetchEpisode(
+              widget.source,
+              detail.nextEpisodeId!,
+              preferredQuality: preferredQ,
+            ),
+      );
     }
 
     await _resolveFromQueue(initialQuality, startIndex: 0, note: 'Mencari jalur tercepat...');

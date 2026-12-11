@@ -525,5 +525,90 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('persists HomeDiskSnapshot, genre caches, and bookmark check throttle', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await repo.saveHomeSnapshot(
+        MediaSource.samehadaku,
+        HomeDiskSnapshot(
+          carouselAnime: const [
+            AnimeItem(
+              title: 'Frieren',
+              animeId: 'frieren',
+              poster: 'https://img/f.jpg',
+              rank: 1,
+              score: '9.15',
+            ),
+          ],
+          feedAnime: const [
+            AnimeItem(
+              title: 'Frieren',
+              animeId: 'frieren',
+              episodeId: 'frieren-episode-28',
+              poster: 'https://img/f.jpg',
+              episodes: '28',
+            ),
+          ],
+          feedHasNext: true,
+          savedAt: now,
+        ),
+      );
+      final shSnap = repo.loadHomeSnapshot(MediaSource.samehadaku);
+      expect(shSnap, isNotNull);
+      expect(shSnap!.carouselAnime.first.rank, 1);
+      expect(shSnap.feedAnime.first.episodeId, 'frieren-episode-28');
+      expect(shSnap.feedHasNext, isTrue);
+
+      await repo.saveHomeSnapshot(
+        MediaSource.belloreaper,
+        HomeDiskSnapshot(
+          carouselManga: const [
+            MangaItem(
+              mangaId: 'm-1',
+              title: 'ORV',
+              coverUrl: 'https://cdn.shinigami.gg/orv.webp',
+              format: 'Manhwa',
+              hasExplicitFormat: true,
+              userRate: 9.5,
+            ),
+          ],
+          feedManga: const [
+            MangaItem(
+              mangaId: 'm-2',
+              title: 'Solo Leveling',
+              coverUrl: 'https://cdn.shinigami.gg/sl.webp',
+              latestChapterNumber: '200',
+            ),
+          ],
+          feedHasNext: true,
+          savedAt: now,
+        ),
+      );
+      final brSnap = repo.loadHomeSnapshot(MediaSource.belloreaper);
+      expect(brSnap, isNotNull);
+      expect(brSnap!.carouselManga.first.hasExplicitFormat, isTrue);
+      expect(brSnap.carouselManga.first.format, 'Manhwa');
+      expect(brSnap.feedManga.first.latestChapterNumber, '200');
+
+      await repo.saveCachedAnimeGenres(MediaSource.samehadaku, const [
+        GenreItem(title: 'Action', genreId: 'action'),
+        GenreItem(title: 'Isekai', genreId: 'isekai'),
+      ]);
+      final cachedAnimeGenres =
+          repo.loadCachedAnimeGenres(MediaSource.samehadaku);
+      expect(cachedAnimeGenres.isFresh, isTrue);
+      expect(cachedAnimeGenres.items.length, 2);
+
+      await repo.saveCachedMangaGenres(const [
+        MangaTaxonomyItem(name: 'Murim', slug: 'murim'),
+      ]);
+      final cachedMangaGenres = repo.loadCachedMangaGenres();
+      expect(cachedMangaGenres.isFresh, isTrue);
+      expect(cachedMangaGenres.items.first.slug, 'murim');
+
+      expect(repo.loadLastBookmarkCheckAt(), 0);
+      await repo.saveLastBookmarkCheckAt(now);
+      expect(repo.loadLastBookmarkCheckAt(), now);
+    });
   });
 }

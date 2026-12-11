@@ -72,7 +72,7 @@ Future<SecureSocket> connectWithSniFragmentation({
   required InternetAddress targetIp,
   required int port,
   required String sniHost,
-  Duration timeout = const Duration(seconds: 10),
+  Duration timeout = const Duration(seconds: 7),
 }) async {
   Socket? remote;
   ServerSocket? server;
@@ -119,7 +119,7 @@ Future<SecureSocket> connectWithSniFragmentation({
                     await relayRemote.flush();
                     if (idx == 0) {
                       await Future<void>.delayed(
-                        const Duration(milliseconds: 8),
+                        const Duration(milliseconds: 3),
                       );
                     }
                   }

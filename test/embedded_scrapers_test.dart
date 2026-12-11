@@ -87,6 +87,47 @@ void main() {
       expect(list.first.poster, 'https://cdn.example.com/sl.jpg');
     });
 
+    test('parses home bundle (top 10 + recent) in a single pass', () {
+      const html = '''
+        <div class="topten-animesu">
+          <ul>
+            <li>
+              <a class="series" href="https://v2.samehadaku.how/anime/frieren/">
+                <img src="https://cdn.example.com/f.jpg" />
+                <span class="is-topten">TOP 1</span>
+                <span class="judul">Frieren</span>
+                <span class="rating">9.15</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div class="post-show">
+          <ul>
+            <li>
+              <div class="thumb">
+                <a href="https://v2.samehadaku.how/frieren-episode-28/">
+                  <img src="https://cdn.example.com/f28.jpg" />
+                </a>
+              </div>
+              <div class="dtla">
+                <h2 class="entry-title">
+                  <a href="https://v2.samehadaku.how/anime/frieren/">Frieren</a>
+                </h2>
+                <span>Episode 28</span>
+                <span>Released on: 1 hour ago</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+      ''';
+      final bundle = SamehadakuScraper.parseHomeBundleHtml(html);
+      expect(bundle.top10.length, 1);
+      expect(bundle.top10.first.animeId, 'frieren');
+      expect(bundle.recent.items.length, 1);
+      expect(bundle.recent.items.first.episodeId, 'frieren-episode-28');
+      expect(bundle.recent.hasNext, isTrue);
+    });
+
     test('parses Alpine x-data genres JSON', () {
       const html = '''
         <div x-data='genreMultiSelect({ genres: [{"slug":"action","name":"Action"},{"slug":"school","name":"School"}] })'></div>
@@ -265,6 +306,45 @@ void main() {
       expect(items.first.animeId, 'dandadan-sub-indo');
       expect(items.first.episodes, '10');
       expect(items.first.releasedOn, '10 Des');
+
+      const bundleHtml = '''
+        <div class="venz">
+          <ul>
+            <li>
+              <div class="detpost">
+                <a href="https://otakudesu.blog/anime/dandadan-sub-indo/">
+                  <img src="https://otakudesu.blog/wp-content/uploads/ddd.jpg" />
+                  <h2 class="jdlflm">Dandadan</h2>
+                </a>
+                <div class="epz">Episode 10</div>
+                <div class="epztipe">Kamis</div>
+                <div class="newnime">10 Des</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div class="venz">
+          <ul>
+            <li>
+              <div class="detpost">
+                <a href="https://otakudesu.blog/anime/frieren-sub-indo/">
+                  <img src="https://otakudesu.blog/wp-content/uploads/fr.jpg" />
+                  <h2 class="jdlflm">Frieren</h2>
+                </a>
+                <div class="epz">28 Episode</div>
+                <div class="epztipe">9.15</div>
+                <div class="newnime">01 Des</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      ''';
+      final bundle = OtakudesuScraper.parseHomeBundleHtml(bundleHtml);
+      expect(bundle.ongoing.length, 1);
+      expect(bundle.ongoing.first.animeId, 'dandadan-sub-indo');
+      expect(bundle.completed.length, 1);
+      expect(bundle.completed.first.animeId, 'frieren-sub-indo');
+      expect(bundle.completed.first.score, '9.15');
 
       const genreHtml = '''
         <ul class="genres">

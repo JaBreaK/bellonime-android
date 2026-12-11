@@ -55,7 +55,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
       }
     });
 
-    _updateCheckTimer = Timer(const Duration(seconds: 2), _runStartupChecks);
+    // Tunda cek latar belakang 8 detik agar Beranda & navigasi awal user mendapat 100% prioritas jaringan.
+    _updateCheckTimer = Timer(const Duration(seconds: 8), _runStartupChecks);
   }
 
   @override
@@ -224,6 +225,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         updater: ref.read(appUpdaterProvider),
         notifyPhone: true,
         precheckedUpdate: updRes,
+        forceBookmarkCheck: false,
+        allowWebViewFallback: false,
       );
       if (found.isNotEmpty && mounted) {
         await ref.read(notificationsProvider.notifier).addNew(found);

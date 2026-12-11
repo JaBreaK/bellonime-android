@@ -1,8 +1,35 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
+import '../models/anime_models.dart';
 import '../models/library_models.dart';
+import '../models/manga_models.dart';
 import '../models/settings_models.dart';
+
+/// Snapshot disk ringkas halaman Beranda per sumber agar cold-start tampil instan 0ms (SWR).
+class HomeDiskSnapshot {
+  const HomeDiskSnapshot({
+    this.carouselAnime = const [],
+    this.carouselManga = const [],
+    this.feedAnime = const [],
+    this.feedManga = const [],
+    this.feedHasNext = false,
+    this.savedAt = 0,
+  });
+
+  final List<AnimeItem> carouselAnime;
+  final List<MangaItem> carouselManga;
+  final List<AnimeItem> feedAnime;
+  final List<MangaItem> feedManga;
+  final bool feedHasNext;
+  final int savedAt;
+
+  bool get hasAnyContent =>
+      carouselAnime.isNotEmpty ||
+      carouselManga.isNotEmpty ||
+      feedAnime.isNotEmpty ||
+      feedManga.isNotEmpty;
+}
 
 class LibraryRepository {
   LibraryRepository(this._prefs);
@@ -22,6 +49,11 @@ class LibraryRepository {
   static const String _notifSnapshotsKey = 'bellonime_notif_snapshots_v1';
   static const String _notifiedAppVerKey = 'bellonime_notified_app_ver_v1';
   static const String _notifPermPromptedKey = 'bellonime_notif_perm_prompted_v1';
+  static const String _lastBmCheckKey = 'bellonime_last_bm_check_v1';
+  static const String _homeCachePrefix = 'bellonime_home_cache_v1_';
+  static const String _genreCachePrefix = 'bellonime_genre_cache_v1_';
+  static const Duration _homeSnapshotMaxAge = Duration(hours: 24);
+  static const Duration _genreDiskTtl = Duration(days: 7);
 
   Future<void> reloadFromDisk() => _prefs.reload();
 
@@ -386,6 +418,177 @@ class LibraryRepository {
 
   Future<void> markNotifPermissionPrompted() async {
     await _prefs.setBool(_notifPermPromptedKey, true);
+  }
+
+  int loadLastBookmarkCheckAt() => _prefs.getInt(_lastBmCheckKey) ?? 0;
+
+  Future<void> saveLastBookmarkCheckAt(int epochMs) async {
+    await _prefs.setInt(_lastBmCheckKey, epochMs);
+  }
+
+  // --- Disk SWR Cache untuk Beranda & Daftar Genre (Instan 0ms saat buka ulang) ---
+  HomeDiskSnapshot? loadHomeSnapshot(MediaSource source) {
+    final raw = _prefs.getString('$_homeCachePrefix${source.id}');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final savedAt =
+          decoded['savedAt'] is num ? (decoded['savedAt'] as num).toInt() : 0;
+      final ageMs = DateTime.now().millisecondsSinceEpoch - savedAt;
+      if (savedAt <= 0 || ageMs > _homeSnapshotMaxAge.inMilliseconds) {
+        return null;
+      }
+
+      if (source.isManga) {
+        final car = (decoded['carousel'] is List)
+            ? (decoded['carousel'] as List)
+                .whereType<Map<String, dynamic>>()
+                .map(MangaItem.fromJson)
+                .where((m) => m.mangaId.isNotEmpty)
+                .toList()
+            : <MangaItem>[];
+        final feed = (decoded['feed'] is List)
+            ? (decoded['feed'] as List)
+                .whereType<Map<String, dynamic>>()
+                .map(MangaItem.fromJson)
+                .where((m) => m.mangaId.isNotEmpty)
+                .toList()
+            : <MangaItem>[];
+        final snap = HomeDiskSnapshot(
+          carouselManga: car,
+          feedManga: feed,
+          feedHasNext: decoded['hasNext'] == true,
+          savedAt: savedAt,
+        );
+        return snap.hasAnyContent ? snap : null;
+      } else {
+        final car = (decoded['carousel'] is List)
+            ? (decoded['carousel'] as List)
+                .whereType<Map<String, dynamic>>()
+                .map(AnimeItem.fromJson)
+                .where((a) => a.animeId.isNotEmpty)
+                .toList()
+            : <AnimeItem>[];
+        final feed = (decoded['feed'] is List)
+            ? (decoded['feed'] as List)
+                .whereType<Map<String, dynamic>>()
+                .map(AnimeItem.fromJson)
+                .where((a) => a.animeId.isNotEmpty)
+                .toList()
+            : <AnimeItem>[];
+        final snap = HomeDiskSnapshot(
+          carouselAnime: car,
+          feedAnime: feed,
+          feedHasNext: decoded['hasNext'] == true,
+          savedAt: savedAt,
+        );
+        return snap.hasAnyContent ? snap : null;
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveHomeSnapshot(
+    MediaSource source,
+    HomeDiskSnapshot snapshot,
+  ) async {
+    if (!snapshot.hasAnyContent) return;
+    final payload = <String, dynamic>{
+      'savedAt': snapshot.savedAt > 0
+          ? snapshot.savedAt
+          : DateTime.now().millisecondsSinceEpoch,
+      'hasNext': snapshot.feedHasNext,
+      if (source.isManga) ...{
+        'carousel':
+            snapshot.carouselManga.take(15).map((e) => e.toJson()).toList(),
+        'feed': snapshot.feedManga.take(24).map((e) => e.toJson()).toList(),
+      } else ...{
+        'carousel':
+            snapshot.carouselAnime.take(15).map((e) => e.toJson()).toList(),
+        'feed': snapshot.feedAnime.take(24).map((e) => e.toJson()).toList(),
+      },
+    };
+    await _prefs.setString(
+      '$_homeCachePrefix${source.id}',
+      jsonEncode(payload),
+    );
+  }
+
+  ({List<GenreItem> items, bool isFresh}) loadCachedAnimeGenres(
+    MediaSource source,
+  ) {
+    final raw = _prefs.getString('$_genreCachePrefix${source.id}');
+    if (raw == null || raw.isEmpty) return (items: const [], isFresh: false);
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
+        return (items: const [], isFresh: false);
+      }
+      final savedAt =
+          decoded['savedAt'] is num ? (decoded['savedAt'] as num).toInt() : 0;
+      final fresh = savedAt > 0 &&
+          DateTime.now().millisecondsSinceEpoch - savedAt <
+              _genreDiskTtl.inMilliseconds;
+      final items = (decoded['items'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(GenreItem.fromJson)
+          .where((g) => g.genreId.isNotEmpty && g.title.isNotEmpty)
+          .toList();
+      return (items: items, isFresh: fresh && items.isNotEmpty);
+    } catch (_) {
+      return (items: const [], isFresh: false);
+    }
+  }
+
+  Future<void> saveCachedAnimeGenres(
+    MediaSource source,
+    List<GenreItem> items,
+  ) async {
+    if (items.isEmpty) return;
+    await _prefs.setString(
+      '$_genreCachePrefix${source.id}',
+      jsonEncode({
+        'savedAt': DateTime.now().millisecondsSinceEpoch,
+        'items': items.map((e) => e.toJson()).toList(),
+      }),
+    );
+  }
+
+  ({List<MangaTaxonomyItem> items, bool isFresh}) loadCachedMangaGenres() {
+    final raw = _prefs.getString('${_genreCachePrefix}belloreaper');
+    if (raw == null || raw.isEmpty) return (items: const [], isFresh: false);
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
+        return (items: const [], isFresh: false);
+      }
+      final savedAt =
+          decoded['savedAt'] is num ? (decoded['savedAt'] as num).toInt() : 0;
+      final fresh = savedAt > 0 &&
+          DateTime.now().millisecondsSinceEpoch - savedAt <
+              _genreDiskTtl.inMilliseconds;
+      final items = (decoded['items'] as List)
+          .whereType<Map<String, dynamic>>()
+          .map(MangaTaxonomyItem.fromJson)
+          .where((g) => g.slug.isNotEmpty && g.name.isNotEmpty)
+          .toList();
+      return (items: items, isFresh: fresh && items.isNotEmpty);
+    } catch (_) {
+      return (items: const [], isFresh: false);
+    }
+  }
+
+  Future<void> saveCachedMangaGenres(List<MangaTaxonomyItem> items) async {
+    if (items.isEmpty) return;
+    await _prefs.setString(
+      '${_genreCachePrefix}belloreaper',
+      jsonEncode({
+        'savedAt': DateTime.now().millisecondsSinceEpoch,
+        'items': items.map((e) => e.toJson()).toList(),
+      }),
+    );
   }
 
   // --- Backup & Restore JSON ---

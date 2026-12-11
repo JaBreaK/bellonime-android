@@ -4,6 +4,7 @@ import '../../core/network/dio_clients.dart';
 import '../../core/utils/formatters.dart';
 import '../models/anime_models.dart';
 import '../models/manga_models.dart';
+import 'library_repository.dart';
 
 /// Fallback 38 genre resmi sesuai `/v1/taxonomy/list?type=genre` (tanpa slug mati).
 final List<MangaTaxonomyItem> defaultBelloGenres = sortGenresByPriority(
@@ -51,23 +52,58 @@ final List<MangaTaxonomyItem> defaultBelloGenres = sortGenresByPriority(
 );
 
 class MangaRepository {
-  MangaRepository(this._clients);
+  MangaRepository(this._clients, {LibraryRepository? libraryRepo})
+      : _libraryRepo = libraryRepo;
 
   final ApiClients _clients;
+  final LibraryRepository? _libraryRepo;
+
+  ({List<MangaItem> items, DateTime expiresAt})? _heroCache;
   ({List<MangaTaxonomyItem> items, DateTime expiresAt})? _genreCache;
-  final Map<String, ({ChapterDetail detail, DateTime expiresAt})> _chapterCache = {};
+  final Map<String, ({PaginatedList<MangaItem> page, DateTime expiresAt})>
+      _listCache = {};
+  final Map<String, ({MangaDetail detail, DateTime expiresAt})> _detailCache =
+      {};
+  final Map<String, ({List<ChapterItem> chapters, DateTime expiresAt})>
+      _chaptersCache = {};
+  final Map<String, ({ChapterDetail detail, DateTime expiresAt})> _chapterCache =
+      {};
   final Set<String> _chapterPrefetching = {};
 
-  Future<List<MangaItem>> fetchHomeHero() async {
-    final json = await _clients.getShngmJson('/manga/recommendation/lists/home-hero');
+  /// Kembalikan daftar genre komik secara sinkron (RAM -> disk -> bawaan 38 slug).
+  List<MangaTaxonomyItem> getInstantGenres() {
+    final mem = _genreCache;
+    if (mem != null && mem.items.isNotEmpty) return mem.items;
+    final disk = _libraryRepo?.loadCachedMangaGenres();
+    if (disk != null && disk.items.isNotEmpty) return disk.items;
+    return defaultBelloGenres;
+  }
+
+  Future<List<MangaItem>> fetchHomeHero({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final cached = _heroCache;
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return cached.items;
+      }
+    }
+
+    final json =
+        await _clients.getShngmJson('/manga/recommendation/lists/home-hero');
     final data = json?['data'];
     if (data is! Map || data['mangas'] is! List) return const [];
 
-    return (data['mangas'] as List)
+    final items = (data['mangas'] as List)
         .whereType<Map<String, dynamic>>()
         .map(MangaItem.fromJson)
         .where((m) => m.mangaId.isNotEmpty)
         .toList();
+    if (items.isNotEmpty) {
+      _heroCache = (
+        items: items,
+        expiresAt: DateTime.now().add(const Duration(minutes: 4)),
+      );
+    }
+    return items;
   }
 
   /// Fetch `/manga/list` memakai pagination v1 `limit` (maks 100) + `offset` + `meta.has_next`.
@@ -82,10 +118,23 @@ class MangaRepository {
     String? genreSlug,
     String? query,
     CancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
     final safePage = page < 1 ? 1 : page;
     final limit = pageSize.clamp(1, AppConstants.mangaMaxLimit);
     final offset = (safePage - 1) * limit;
+    final trimmedQuery = query?.trim() ?? '';
+
+    final cacheKey = trimmedQuery.isEmpty
+        ? '$safePage|$limit|$sort|$sortOrder|${typeFilter ?? ''}|${formatFilter ?? ''}|${genreSlug ?? ''}'
+        : null;
+
+    if (!forceRefresh && cacheKey != null) {
+      final cached = _listCache[cacheKey];
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return cached.page;
+      }
+    }
 
     final params = <String, dynamic>{
       'limit': limit,
@@ -96,9 +145,13 @@ class MangaRepository {
       if (sortOrder.isNotEmpty) params['sort_order'] = sortOrder;
     }
     if (typeFilter != null && typeFilter.isNotEmpty) params['type'] = typeFilter;
-    if (formatFilter != null && formatFilter.isNotEmpty) params['format'] = formatFilter;
-    if (genreSlug != null && genreSlug.isNotEmpty) params['genre_include'] = genreSlug;
-    if (query != null && query.trim().isNotEmpty) params['q'] = query.trim();
+    if (formatFilter != null && formatFilter.isNotEmpty) {
+      params['format'] = formatFilter;
+    }
+    if (genreSlug != null && genreSlug.isNotEmpty) {
+      params['genre_include'] = genreSlug;
+    }
+    if (trimmedQuery.isNotEmpty) params['q'] = trimmedQuery;
 
     final json = await _clients.getShngmJson(
       '/manga/list',
@@ -119,14 +172,36 @@ class MangaRepository {
         ? MangaListMeta.fromJson(json['meta'] as Map<String, dynamic>).hasNext
         : items.length >= limit;
 
-    return PaginatedList(items: items, hasNext: hasNext);
+    final result = PaginatedList(items: items, hasNext: hasNext);
+    if (cacheKey != null && items.isNotEmpty) {
+      if (_listCache.length >= 20) {
+        _listCache.remove(_listCache.keys.first);
+      }
+      _listCache[cacheKey] = (
+        page: result,
+        expiresAt: DateTime.now().add(const Duration(minutes: 2)),
+      );
+    }
+    return result;
   }
 
-  /// Fetch genre resmi dari `/taxonomy/list?type=genre` dengan cache 1 jam + fallback 38 slug.
-  Future<List<MangaTaxonomyItem>> fetchGenres() async {
-    final cached = _genreCache;
-    if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
-      return cached.items;
+  /// Fetch genre resmi dari `/taxonomy/list?type=genre` dengan cache RAM + disk 7 hari + fallback 38 slug.
+  Future<List<MangaTaxonomyItem>> fetchGenres({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final cached = _genreCache;
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return cached.items;
+      }
+      final disk = _libraryRepo?.loadCachedMangaGenres();
+      if (disk != null && disk.isFresh) {
+        _genreCache = (
+          items: disk.items,
+          expiresAt: DateTime.now().add(const Duration(hours: 6)),
+        );
+        return disk.items;
+      }
     }
 
     final json = await _clients.getShngmJson(
@@ -134,7 +209,9 @@ class MangaRepository {
       queryParameters: const {'type': 'genre', 'limit': 100, 'offset': 0},
     );
 
-    if (json != null && json['data'] is List && (json['data'] as List).isNotEmpty) {
+    if (json != null &&
+        json['data'] is List &&
+        (json['data'] as List).isNotEmpty) {
       final parsed = (json['data'] as List)
           .whereType<Map<String, dynamic>>()
           .map(MangaTaxonomyItem.fromJson)
@@ -144,27 +221,55 @@ class MangaRepository {
         final sorted = sortGenresByPriority(parsed, (g) => g.slug);
         _genreCache = (
           items: sorted,
-          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          expiresAt: DateTime.now().add(const Duration(hours: 6)),
         );
+        await _libraryRepo?.saveCachedMangaGenres(sorted);
         return sorted;
       }
     }
 
-    return defaultBelloGenres;
+    return getInstantGenres();
   }
 
-  Future<MangaDetail?> fetchMangaDetail(String mangaId) async {
-    final json = await _clients.getShngmJson('/manga/detail/${Uri.encodeComponent(mangaId)}');
+  Future<MangaDetail?> fetchMangaDetail(
+    String mangaId, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final cached = _detailCache[mangaId];
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return cached.detail;
+      }
+    }
+
+    final json = await _clients
+        .getShngmJson('/manga/detail/${Uri.encodeComponent(mangaId)}');
     final data = json?['data'];
     if (data is! Map<String, dynamic>) return null;
-    return MangaDetail.fromJson(data);
+    final detail = MangaDetail.fromJson(data);
+    if (_detailCache.length >= 24) {
+      _detailCache.remove(_detailCache.keys.first);
+    }
+    _detailCache[mangaId] = (
+      detail: detail,
+      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+    );
+    return detail;
   }
 
-  /// Ambil seluruh chapter menggunakan cursor pagination API v1 (`limit=2000`, maks 10 halaman).
+  /// Ambil seluruh chapter menggunakan cursor pagination API v1 (`limit=2000`, maks 10 halaman) + TTL cache 5 menit.
   Future<List<ChapterItem>?> fetchAllChapters(
     String mangaId, {
     int maxPages = AppConstants.chapterMaxCursorPages,
+    bool forceRefresh = false,
   }) async {
+    if (!forceRefresh) {
+      final cached = _chaptersCache[mangaId];
+      if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
+        return cached.chapters;
+      }
+    }
+
     final all = <ChapterItem>[];
     final seenIds = <String>{};
     final seenCursors = <String>{};
@@ -183,7 +288,8 @@ class MangaRepository {
       }
 
       if (json['data'] is List) {
-        for (final raw in (json['data'] as List).whereType<Map<String, dynamic>>()) {
+        for (final raw
+            in (json['data'] as List).whereType<Map<String, dynamic>>()) {
           final ch = ChapterItem.fromJson(raw);
           if (ch.chapterId.isNotEmpty && seenIds.add(ch.chapterId)) {
             all.add(ch);
@@ -195,12 +301,24 @@ class MangaRepository {
           ? ChapterCursorMeta.fromJson(json['meta'] as Map<String, dynamic>)
           : null;
       final nextCursor = meta?.nextCursor;
-      if (meta == null || !meta.hasNext || nextCursor == null || !seenCursors.add(nextCursor)) {
+      if (meta == null ||
+          !meta.hasNext ||
+          nextCursor == null ||
+          !seenCursors.add(nextCursor)) {
         break;
       }
       cursor = nextCursor;
     }
 
+    if (all.isNotEmpty) {
+      if (_chaptersCache.length >= 16) {
+        _chaptersCache.remove(_chaptersCache.keys.first);
+      }
+      _chaptersCache[mangaId] = (
+        chapters: all,
+        expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      );
+    }
     return all;
   }
 
@@ -229,7 +347,8 @@ class MangaRepository {
     if (cached != null && cached.expiresAt.isAfter(DateTime.now())) {
       return cached.detail;
     }
-    final json = await _clients.getShngmJson('/chapter/detail/${Uri.encodeComponent(chapterId)}');
+    final json = await _clients
+        .getShngmJson('/chapter/detail/${Uri.encodeComponent(chapterId)}');
     final data = json?['data'];
     if (data is! Map<String, dynamic>) return null;
     final detail = ChapterDetail.fromJson(data);

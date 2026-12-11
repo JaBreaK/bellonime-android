@@ -69,6 +69,8 @@ class _NotificationsSheetBodyState
       updater: ref.read(appUpdaterProvider),
       notifyPhone: settings.notificationsEnabled,
       forceAppUpdateCheck: true,
+      forceBookmarkCheck: true,
+      allowWebViewFallback: true,
     );
 
     if (found.isNotEmpty) {

@@ -30,11 +30,17 @@ final apiClientsProvider = Provider<ApiClients>((ref) {
 });
 
 final animeRepositoryProvider = Provider<AnimeRepository>((ref) {
-  return AnimeRepository(ref.watch(apiClientsProvider));
+  return AnimeRepository(
+    ref.watch(apiClientsProvider),
+    libraryRepo: ref.watch(libraryRepositoryProvider),
+  );
 });
 
 final mangaRepositoryProvider = Provider<MangaRepository>((ref) {
-  return MangaRepository(ref.watch(apiClientsProvider));
+  return MangaRepository(
+    ref.watch(apiClientsProvider),
+    libraryRepo: ref.watch(libraryRepositoryProvider),
+  );
 });
 
 final appUpdaterProvider = Provider<AppUpdaterService>((ref) {

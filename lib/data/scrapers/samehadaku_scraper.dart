@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 import '../../core/network/dio_clients.dart';
@@ -8,12 +9,34 @@ import '../../core/utils/stream_selector.dart';
 import '../models/anime_models.dart';
 import 'scraper_utils.dart';
 
+typedef SamehadakuHomeBundle = ({
+  List<AnimeItem> top10,
+  PaginatedList<AnimeItem> recent,
+});
+
 /// Scraper native Dart untuk Samehadaku (tanpa server backend eksternal).
 class SamehadakuScraper {
   SamehadakuScraper(this._clients);
 
+  static const int _isolateParseThreshold = 16000;
   static const Duration _nonceTtl = Duration(hours: 12);
   static const List<String> _qualityOrder = ['360p', '480p', '720p', '1080p', '4k'];
+
+  static Future<R> _parseOffMain<M, R>(
+    ComputeCallback<M, R> parser,
+    M message,
+    int htmlLength,
+  ) {
+    if (htmlLength >= _isolateParseThreshold) {
+      return compute(parser, message);
+    }
+    return Future.value(parser(message));
+  }
+
+  static EpisodeDetail? _parseEpisodeBundle(
+    ({String html, String nonce}) args,
+  ) =>
+      parseEpisodeHtml(args.html, nonce: args.nonce);
 
   static final RegExp _nonceRe = RegExp(r'"nonce"\s*:\s*"([^"]+)"');
   static final RegExp _xDataGenresRe = RegExp(
@@ -67,25 +90,44 @@ class SamehadakuScraper {
     return _nonceInFlight!;
   }
 
-  Future<List<AnimeItem>> fetchTop10() async {
-    final html = await _clients.getDirectText('$_baseUrl/', referer: _baseUrl);
-    if (html == null || html.isEmpty) return const [];
-    return parseHomeTop10Html(html);
+  /// Ambil Top 10 carousel + daftar episode terbaru (page 1) sekaligus dalam 1 request `GET /`.
+  Future<SamehadakuHomeBundle?> fetchHomeBundle({
+    bool forceRefresh = false,
+  }) async {
+    final html = await _clients.getDirectText(
+      '$_baseUrl/',
+      referer: _baseUrl,
+      forceRefresh: forceRefresh,
+    );
+    if (html == null || html.isEmpty) return null;
+    return _parseOffMain(parseHomeBundleHtml, html, html.length);
   }
 
-  Future<List<GenreItem>> fetchGenres() async {
+  Future<List<AnimeItem>> fetchTop10({bool forceRefresh = false}) async {
+    final html = await _clients.getDirectText(
+      '$_baseUrl/',
+      referer: _baseUrl,
+      forceRefresh: forceRefresh,
+    );
+    if (html == null || html.isEmpty) return const [];
+    return _parseOffMain(parseHomeTop10Html, html, html.length);
+  }
+
+  Future<List<GenreItem>> fetchGenres({bool forceRefresh = false}) async {
     final html = await _clients.getDirectText(
       '$_baseUrl/daftar-anime-2/',
       referer: _baseUrl,
+      forceRefresh: forceRefresh,
     );
     if (html == null || html.isEmpty) return const [];
-    return parseGenresHtml(html);
+    return _parseOffMain(parseGenresHtml, html, html.length);
   }
 
   Future<PaginatedList<AnimeItem>?> fetchPaginated(
     String endpoint, {
     int page = 1,
     CancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
     final safePage = page < 1 ? 1 : page;
     final pageSeg = safePage == 1 ? '' : 'page/$safePage/';
@@ -119,9 +161,12 @@ class SamehadakuScraper {
       url,
       referer: '$_baseUrl/',
       cancelToken: cancelToken,
+      forceRefresh: forceRefresh,
     );
     if (html == null) return null;
-    return isRecent ? parseRecentHtml(html) : parseCard2ListHtml(html);
+    return isRecent
+        ? _parseOffMain(parseRecentHtml, html, html.length)
+        : _parseOffMain(parseCard2ListHtml, html, html.length);
   }
 
   Future<List<AnimeItem>> search(
@@ -139,34 +184,49 @@ class SamehadakuScraper {
       cancelToken: cancelToken,
     );
     if (html == null || html.isEmpty) return const [];
-    return parseCard2ListHtml(html).items;
+    final parsed = await _parseOffMain(parseCard2ListHtml, html, html.length);
+    return parsed.items;
   }
 
-  Future<AnimeDetail?> fetchDetail(String animeId, {int depth = 0}) async {
+  Future<AnimeDetail?> fetchDetail(
+    String animeId, {
+    int depth = 0,
+    bool allowWebViewFallback = true,
+  }) async {
     if (depth == 0 && animeId.contains('-episode-')) {
       final epHtml = await _clients.getDirectText(
         '$_baseUrl/$animeId/',
         referer: _baseUrl,
+        allowWebViewFallback: allowWebViewFallback,
       );
       if (epHtml != null && epHtml.isNotEmpty) {
         final doc = html_parser.parse(epHtml);
         final resolvedId = _extractAnimeIdFromEpisodeDoc(doc);
         if (resolvedId.isNotEmpty && resolvedId != animeId) {
-          return fetchDetail(resolvedId, depth: depth + 1);
+          return fetchDetail(
+            resolvedId,
+            depth: depth + 1,
+            allowWebViewFallback: allowWebViewFallback,
+          );
         }
       }
       final cleaned = animeId.replaceFirst(_stripEpisodeSuffixRe, '');
       if (cleaned.isNotEmpty && cleaned != animeId) {
-        return fetchDetail(cleaned, depth: depth + 1);
+        return fetchDetail(
+          cleaned,
+          depth: depth + 1,
+          allowWebViewFallback: allowWebViewFallback,
+        );
       }
     }
 
     final html = await _clients.getDirectText(
       '$_baseUrl/anime/$animeId/',
       referer: _baseUrl,
+      allowWebViewFallback: allowWebViewFallback,
     );
     if (html == null || html.isEmpty) return null;
-    return parseDetailHtml(html);
+    return _parseOffMain(parseDetailHtml, html, html.length);
   }
 
   Future<EpisodeDetail?> fetchEpisode(String episodeId) async {
@@ -179,40 +239,18 @@ class SamehadakuScraper {
     if (nonce.isNotEmpty) {
       _cachedNonce = nonce;
       _nonceExpiresAt = DateTime.now().add(_nonceTtl);
-    } else {
-      nonce = await _getFreshNonce();
+    } else if (_cachedNonce.isNotEmpty &&
+        _nonceExpiresAt.isAfter(DateTime.now())) {
+      nonce = _cachedNonce;
     }
 
-    final parsed = parseEpisodeHtml(html, nonce: nonce);
-    if (parsed == null) return null;
-
-    // Jika halaman tidak menyertakan iframe default di DOM, resolve kandidat pertama via player_ajax
-    if (parsed.defaultStreamingUrl.isEmpty && parsed.qualities.isNotEmpty) {
-      for (final q in parsed.qualities) {
-        if (q.serverList.isNotEmpty) {
-          final firstSrv = q.serverList.first;
-          final resolved = await fetchServerUrl(firstSrv.serverId, referer: epUrl);
-          if (resolved != null && resolved.isNotEmpty) {
-            return EpisodeDetail(
-              title: parsed.title,
-              animeId: parsed.animeId,
-              japanese: parsed.japanese,
-              poster: parsed.poster,
-              defaultStreamingUrl: resolved,
-              synopsis: parsed.synopsis,
-              qualities: parsed.qualities,
-              downloadData: parsed.downloadData,
-              prevEpisodeId: parsed.prevEpisodeId,
-              nextEpisodeId: parsed.nextEpisodeId,
-              relatedEpisodes: parsed.relatedEpisodes,
-            );
-          }
-          break;
-        }
-      }
-    }
-
-    return parsed;
+    // Tidak perlu AJAX POST redundan di sini karena `AnimeWatchScreen` langsung
+    // memilih server prioritas sesuai preferensi resolusi (mis. 1080p) lewat `fetchServerUrl`.
+    return _parseOffMain(
+      _parseEpisodeBundle,
+      (html: html, nonce: nonce),
+      html.length,
+    );
   }
 
   Future<String?> fetchServerUrl(String serverId, {String? referer}) async {
@@ -266,13 +304,31 @@ class SamehadakuScraper {
       referer: _baseUrl,
     );
     if (html == null || html.isEmpty) return null;
-    return parseBatchHtml(html);
+    return _parseOffMain(parseBatchHtml, html, html.length);
   }
 
   // ==================== PURE HTML PARSERS (unit-testable) ====================
 
+  /// Parse halaman beranda Samehadaku sekali saja untuk Top 10 Carousel + Latest Episodes.
+  static SamehadakuHomeBundle parseHomeBundleHtml(String html) {
+    final doc = html_parser.parse(html);
+    final top10 = _parseTop10FromDoc(doc);
+    final postShow = safeQuery(doc, '.post-show');
+    final recentItems = postShow != null
+        ? _parseRecentItemsFromElements(safeQueryAll(postShow, 'ul li'))
+        : const <AnimeItem>[];
+    return (
+      top10: top10,
+      recent: PaginatedList(items: recentItems, hasNext: recentItems.isNotEmpty),
+    );
+  }
+
   static List<AnimeItem> parseHomeTop10Html(String html) {
     final doc = html_parser.parse(html);
+    return _parseTop10FromDoc(doc);
+  }
+
+  static List<AnimeItem> _parseTop10FromDoc(Document doc) {
     var items = safeQueryAll(doc, '.widget_senction .topten-animesu ul li');
     if (items.isEmpty) {
       items = safeQueryAll(doc, '.topten-animesu ul li');
@@ -356,9 +412,16 @@ class SamehadakuScraper {
 
   static PaginatedList<AnimeItem> parseRecentHtml(String html) {
     final doc = html_parser.parse(html);
+    final out = _parseRecentItemsFromElements(
+      safeQueryAll(doc, '.post-show ul li'),
+    );
+    return PaginatedList(items: out, hasNext: _parseHasNextPage(doc));
+  }
+
+  static List<AnimeItem> _parseRecentItemsFromElements(List<Element> elements) {
     final out = <AnimeItem>[];
 
-    for (final li in safeQueryAll(doc, '.post-show ul li')) {
+    for (final li in elements) {
       final oriUrl = attrOf(safeQuery(li, '.thumb a'), 'href');
       final titleLink = attrOf(safeQuery(li, '.dtla .entry-title a'), 'href');
       final title = safeQuery(li, '.dtla .entry-title')?.text.trim() ?? '';
@@ -410,7 +473,7 @@ class SamehadakuScraper {
       );
     }
 
-    return PaginatedList(items: out, hasNext: _parseHasNextPage(doc));
+    return out;
   }
 
   static PaginatedList<AnimeItem> parseCard2ListHtml(String html) {

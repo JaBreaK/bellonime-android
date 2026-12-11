@@ -9,12 +9,14 @@ class PulseSkeleton extends StatefulWidget {
     this.height,
     this.borderRadius = const BorderRadius.all(Radius.circular(12)),
     this.color = AppColors.surfaceElevated,
+    this.child,
   });
 
   final double? width;
   final double? height;
   final BorderRadiusGeometry borderRadius;
   final Color color;
+  final Widget? child;
 
   @override
   State<PulseSkeleton> createState() => _PulseSkeletonState();
@@ -47,18 +49,20 @@ class _PulseSkeletonState extends State<PulseSkeleton>
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _opacity,
-      child: Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          color: widget.color,
-          borderRadius: widget.borderRadius,
-        ),
-      ),
+      child: widget.child ??
+          Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: widget.color,
+              borderRadius: widget.borderRadius,
+            ),
+          ),
     );
   }
 }
 
+/// Kartu skeleton dengan 1 AnimationController tunggal per kartu (3x lebih ringan di CPU/GPU).
 class MediaCardSkeleton extends StatelessWidget {
   const MediaCardSkeleton({super.key, this.width});
 
@@ -68,29 +72,46 @@ class MediaCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AspectRatio(
-            aspectRatio: 3 / 4,
-            child: PulseSkeleton(
-              borderRadius: BorderRadius.all(Radius.circular(12)),
+      child: const PulseSkeleton(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 3 / 4,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                ),
+              ),
             ),
-          ),
-          SizedBox(height: 8),
-          PulseSkeleton(
-            height: 12,
-            borderRadius: BorderRadius.all(Radius.circular(6)),
-          ),
-          SizedBox(height: 6),
-          FractionallySizedBox(
-            widthFactor: 0.62,
-            child: PulseSkeleton(
-              height: 10,
-              borderRadius: BorderRadius.all(Radius.circular(6)),
+            SizedBox(height: 8),
+            SizedBox(
+              height: 12,
+              width: double.infinity,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.all(Radius.circular(6)),
+                ),
+              ),
             ),
-          ),
-        ],
+            SizedBox(height: 6),
+            FractionallySizedBox(
+              widthFactor: 0.62,
+              child: SizedBox(
+                height: 10,
+                width: double.infinity,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceElevated,
+                    borderRadius: BorderRadius.all(Radius.circular(6)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

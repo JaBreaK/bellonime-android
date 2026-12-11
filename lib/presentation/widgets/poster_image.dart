@@ -1,10 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import '../../core/constants/app_constants.dart';
+import '../../core/network/dio_clients.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
-import 'pulse_skeleton.dart';
 
 class PosterImage extends StatelessWidget {
   const PosterImage({
@@ -28,32 +27,19 @@ class PosterImage extends StatelessWidget {
   final double? height;
   final Alignment alignment;
 
-  Map<String, String> _headersFor(String targetUrl) {
-    final uri = Uri.tryParse(targetUrl);
-    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
-      return {
-        'User-Agent': AppConstants.userAgent,
-        'Referer': '${uri.scheme}://${uri.host}/',
-      };
-    }
-    return const {'User-Agent': AppConstants.userAgent};
-  }
-
   Widget _buildNetworkImage(String imageUrl, {Widget? onError}) {
     return CachedNetworkImage(
       imageUrl: imageUrl,
       cacheManager: coverCacheManager,
-      httpHeaders: _headersFor(imageUrl),
+      httpHeaders: ApiClients.imageHeadersFor(imageUrl),
       fit: fit,
       width: width,
       height: height,
       alignment: alignment,
       memCacheWidth: memCacheWidth,
-      fadeInDuration: const Duration(milliseconds: 180),
-      fadeOutDuration: const Duration(milliseconds: 100),
-      placeholder: (context, _) => const PulseSkeleton(
-        borderRadius: BorderRadius.zero,
-      ),
+      fadeInDuration: const Duration(milliseconds: 120),
+      fadeOutDuration: const Duration(milliseconds: 60),
+      placeholder: (context, _) => const ColoredBox(color: AppColors.surface),
       errorWidget: (context, _, __) => onError ?? const _NoCoverFallback(),
     );
   }

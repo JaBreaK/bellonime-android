@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
 import '../../../data/models/library_models.dart';
 import '../../../data/models/manga_models.dart';
+import '../../../data/repositories/library_repository.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/bottom_floating_dock.dart';
@@ -36,11 +38,17 @@ class _FeedState {
 
 class _SourceState {
   _SourceState(this.source)
-      : activeTabId = AppConstants.tabsFor(source).first.id;
+      : defaultTabId = AppConstants.tabsFor(source).first.id,
+        activeTabId = AppConstants.tabsFor(source).first.id;
 
   final MediaSource source;
+  final String defaultTabId;
   String activeTabId;
   String? activeGenreId;
+
+  bool diskHydrated = false;
+  bool bundleRevalidated = false;
+  bool bundleLoading = false;
 
   bool carouselLoaded = false;
   bool carouselLoading = false;
@@ -53,6 +61,8 @@ class _SourceState {
   List<MangaTaxonomyItem> mangaGenres = const [];
 
   final Map<String, _FeedState> feeds = {};
+
+  String get defaultFeedKey => 'tab:$defaultTabId';
 
   String get currentFeedKey =>
       activeGenreId != null ? 'genre:$activeGenreId' : 'tab:$activeTabId';
@@ -78,11 +88,74 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    // Hidrasi instan 0ms dari disk SWR cache & genre bawaan sebelum frame pertama digambar.
+    _hydrateSourceFromDisk(ref.read(activeSourceProvider));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _consumePendingGenre();
       _ensureSourceLoaded(ref.read(activeSourceProvider));
     });
+  }
+
+  /// Muat snapshot Beranda & genre secara sinkron (0ms) dari SharedPreferences / RAM.
+  void _hydrateSourceFromDisk(MediaSource source) {
+    final st = _cache[source]!;
+    if (st.diskHydrated) return;
+    st.diskHydrated = true;
+
+    // 1) Genre tampil instan (RAM -> disk cache 7 hari -> bawaan) tanpa skeleton
+    if (source.isManga) {
+      st.mangaGenres = ref.read(mangaRepositoryProvider).getInstantGenres();
+      st.genresLoaded = st.mangaGenres.isNotEmpty;
+    } else {
+      st.animeGenres = ref.read(animeRepositoryProvider).getInstantGenres(source);
+      st.genresLoaded = st.animeGenres.isNotEmpty;
+    }
+
+    // 2) Snapshot Carousel + Feed default dari disk cache (SWR)
+    final snap = ref.read(libraryRepositoryProvider).loadHomeSnapshot(source);
+    if (snap == null) return;
+
+    final defaultFeed = st.feedFor(st.defaultFeedKey);
+    if (source.isManga) {
+      if (snap.carouselManga.isNotEmpty && !st.carouselLoaded) {
+        st.mangaCarousel = snap.carouselManga;
+        st.carouselLoaded = true;
+      }
+      if (snap.feedManga.isNotEmpty && !defaultFeed.loaded) {
+        defaultFeed.mangaItems = snap.feedManga;
+        defaultFeed.page = 1;
+        defaultFeed.hasNext = snap.feedHasNext;
+        defaultFeed.loaded = true;
+      }
+    } else {
+      if (snap.carouselAnime.isNotEmpty && !st.carouselLoaded) {
+        st.animeCarousel = snap.carouselAnime;
+        st.carouselLoaded = true;
+      }
+      if (snap.feedAnime.isNotEmpty && !defaultFeed.loaded) {
+        defaultFeed.animeItems = snap.feedAnime;
+        defaultFeed.page = 1;
+        defaultFeed.hasNext = snap.feedHasNext;
+        defaultFeed.loaded = true;
+      }
+    }
+  }
+
+  void _persistHomeSnapshot(MediaSource source) {
+    final st = _cache[source]!;
+    final defaultFeed = st.feedFor(st.defaultFeedKey);
+    final snap = HomeDiskSnapshot(
+      carouselAnime: source.isAnime ? st.animeCarousel : const [],
+      carouselManga: source.isManga ? st.mangaCarousel : const [],
+      feedAnime: source.isAnime ? defaultFeed.animeItems : const [],
+      feedManga: source.isManga ? defaultFeed.mangaItems : const [],
+      feedHasNext: defaultFeed.hasNext,
+      savedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    if (snap.hasAnyContent) {
+      unawaited(ref.read(libraryRepositoryProvider).saveHomeSnapshot(source, snap));
+    }
   }
 
   @override
@@ -114,6 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ref.read(pendingGenreFilterProvider.notifier).state = null;
     ref.read(activeSourceProvider.notifier).setSource(pending.source);
     final st = _cache[pending.source]!;
+    _hydrateSourceFromDisk(pending.source);
     setState(() {
       st.activeGenreId = pending.genreId;
     });
@@ -128,61 +202,185 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _ensureSourceLoaded(MediaSource source) {
+    _hydrateSourceFromDisk(source);
     final st = _cache[source]!;
-    if (!st.carouselLoaded && !st.carouselLoading) {
-      _loadCarousel(source);
-    }
-    if (!st.genresLoaded && !st.genresLoading) {
-      _loadGenres(source);
-    }
     final key = st.currentFeedKey;
     final feed = st.feedFor(key);
-    if (!feed.loaded && !feed.loading) {
-      _loadFeed(source, key, refresh: true);
+
+    // Refresh daftar genre secara diam-diam (hanya hit jaringan jika disk cache > 7 hari).
+    if (!st.genresLoading) {
+      unawaited(_loadGenres(source, silent: st.genresLoaded));
     }
-  }
 
-  Future<void> _loadCarousel(MediaSource source) async {
-    final st = _cache[source]!;
-    setState(() => st.carouselLoading = true);
-
-    if (source.isManga) {
-      final items = await ref.read(mangaRepositoryProvider).fetchHomeHero();
-      if (!mounted) return;
-      setState(() {
-        st.mangaCarousel = items;
-        st.carouselLoaded = true;
-        st.carouselLoading = false;
-      });
+    if (source.isAnime) {
+      if (!st.bundleRevalidated && !st.bundleLoading) {
+        unawaited(_loadAnimeHomeBundle(source, forceRefresh: false));
+      }
+      if (key != st.defaultFeedKey && !feed.loaded && !feed.loading) {
+        unawaited(_loadFeed(source, key, refresh: true));
+      }
     } else {
-      final items = await ref.read(animeRepositoryProvider).fetchHomeCarousel(source);
-      if (!mounted) return;
-      setState(() {
-        st.animeCarousel = items;
-        st.carouselLoaded = true;
-        st.carouselLoading = false;
-      });
+      if (!st.bundleRevalidated) {
+        if (!st.carouselLoading) {
+          unawaited(_loadCarousel(source, silent: st.carouselLoaded));
+        }
+        final defFeed = st.feedFor(st.defaultFeedKey);
+        if (!defFeed.loading) {
+          unawaited(
+            _loadFeed(
+              source,
+              st.defaultFeedKey,
+              refresh: true,
+              silent: defFeed.loaded,
+            ),
+          );
+        }
+      }
+      if (key != st.defaultFeedKey && !feed.loaded && !feed.loading) {
+        unawaited(_loadFeed(source, key, refresh: true));
+      }
     }
   }
 
-  Future<void> _loadGenres(MediaSource source) async {
+  /// Muat Carousel + Feed utama anime dalam **1 request `GET /`** tunggal (SWR tanpa flash skeleton).
+  Future<void> _loadAnimeHomeBundle(
+    MediaSource source, {
+    required bool forceRefresh,
+  }) async {
     final st = _cache[source]!;
-    setState(() => st.genresLoading = true);
+    final defaultFeed = st.feedFor(st.defaultFeedKey);
+    final hasCachedCarousel = st.animeCarousel.isNotEmpty;
+    final hasCachedFeed = defaultFeed.animeItems.isNotEmpty;
+
+    st.bundleLoading = true;
+    if (!hasCachedCarousel || !hasCachedFeed) {
+      setState(() {
+        if (!hasCachedCarousel) st.carouselLoading = true;
+        if (!hasCachedFeed) {
+          defaultFeed.loading = true;
+          defaultFeed.hasError = false;
+        }
+      });
+    }
+
+    final bundle = await ref.read(animeRepositoryProvider).fetchHomeBundle(
+          source,
+          forceRefresh: forceRefresh,
+        );
+    st.bundleLoading = false;
+    if (!mounted) return;
+
+    if (bundle == null) {
+      setState(() {
+        st.carouselLoading = false;
+        defaultFeed.loading = false;
+        if (defaultFeed.animeItems.isEmpty) {
+          defaultFeed.hasError = true;
+        }
+      });
+      return;
+    }
+
+    setState(() {
+      st.bundleRevalidated = true;
+      if (bundle.carousel.isNotEmpty) {
+        st.animeCarousel = bundle.carousel;
+        st.carouselLoaded = true;
+      }
+      st.carouselLoading = false;
+
+      if (bundle.defaultFeed.items.isNotEmpty) {
+        defaultFeed.animeItems = bundle.defaultFeed.items;
+        defaultFeed.page = 1;
+        defaultFeed.hasNext = bundle.defaultFeed.hasNext;
+        defaultFeed.loaded = true;
+        defaultFeed.hasError = false;
+      } else if (defaultFeed.animeItems.isEmpty) {
+        defaultFeed.loaded = true;
+      }
+      defaultFeed.loading = false;
+      defaultFeed.loadMoreError = false;
+    });
+
+    _persistHomeSnapshot(source);
+  }
+
+  Future<void> _loadCarousel(
+    MediaSource source, {
+    bool silent = false,
+    bool forceRefresh = false,
+  }) async {
+    final st = _cache[source]!;
+    if (!silent) {
+      setState(() => st.carouselLoading = true);
+    } else {
+      st.carouselLoading = true;
+    }
 
     if (source.isManga) {
-      final items = await ref.read(mangaRepositoryProvider).fetchGenres();
+      final items = await ref
+          .read(mangaRepositoryProvider)
+          .fetchHomeHero(forceRefresh: forceRefresh);
       if (!mounted) return;
       setState(() {
-        st.mangaGenres = items;
-        st.genresLoaded = true;
+        if (items.isNotEmpty) {
+          st.mangaCarousel = items;
+          st.carouselLoaded = true;
+        }
+        st.carouselLoading = false;
+      });
+      if (items.isNotEmpty) _persistHomeSnapshot(source);
+    } else {
+      final items = await ref
+          .read(animeRepositoryProvider)
+          .fetchHomeCarousel(source, forceRefresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        if (items.isNotEmpty) {
+          st.animeCarousel = items;
+          st.carouselLoaded = true;
+        }
+        st.carouselLoading = false;
+      });
+      if (items.isNotEmpty) _persistHomeSnapshot(source);
+    }
+  }
+
+  Future<void> _loadGenres(
+    MediaSource source, {
+    bool silent = false,
+    bool forceRefresh = false,
+  }) async {
+    final st = _cache[source]!;
+    if (st.genresLoading) return;
+    if (!silent) {
+      setState(() => st.genresLoading = true);
+    } else {
+      st.genresLoading = true;
+    }
+
+    if (source.isManga) {
+      final items = await ref
+          .read(mangaRepositoryProvider)
+          .fetchGenres(forceRefresh: forceRefresh);
+      if (!mounted) return;
+      setState(() {
+        if (items.isNotEmpty) {
+          st.mangaGenres = items;
+          st.genresLoaded = true;
+        }
         st.genresLoading = false;
       });
     } else {
-      final items = await ref.read(animeRepositoryProvider).fetchGenres(source);
+      final items = await ref
+          .read(animeRepositoryProvider)
+          .fetchGenres(source, forceRefresh: forceRefresh);
       if (!mounted) return;
       setState(() {
-        st.animeGenres = items;
-        st.genresLoaded = true;
+        if (items.isNotEmpty) {
+          st.animeGenres = items;
+          st.genresLoaded = true;
+        }
         st.genresLoading = false;
       });
     }
@@ -192,6 +390,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     MediaSource source,
     String feedKey, {
     required bool refresh,
+    bool silent = false,
+    bool forceRefresh = false,
   }) async {
     final st = _cache[source]!;
     final feed = st.feedFor(feedKey);
@@ -204,16 +404,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _activeTokens[tokenKey] = token;
 
     final targetPage = refresh ? 1 : feed.page + 1;
-    setState(() {
-      if (refresh) {
-        feed.loading = true;
-        feed.hasError = false;
-        feed.loadMoreError = false;
-      } else {
-        feed.loadingMore = true;
-        feed.loadMoreError = false;
-      }
-    });
+    if (!silent) {
+      setState(() {
+        if (refresh) {
+          feed.loading = true;
+          feed.hasError = false;
+          feed.loadMoreError = false;
+        } else {
+          feed.loadingMore = true;
+          feed.loadMoreError = false;
+        }
+      });
+    } else if (refresh) {
+      feed.loading = true;
+    }
 
     final isGenre = feedKey.startsWith('genre:');
     final idValue = isGenre ? feedKey.substring(6) : feedKey.substring(4);
@@ -230,6 +434,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             formatFilter: isGenre ? null : tab.formatFilter,
             genreSlug: isGenre ? idValue : null,
             cancelToken: token,
+            forceRefresh: forceRefresh,
           );
       if (!mounted || token.isCancelled) return;
 
@@ -238,7 +443,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           feed.loading = false;
           feed.loadingMore = false;
           if (refresh) {
-            feed.hasError = true;
+            if (feed.mangaItems.isEmpty) feed.hasError = true;
           } else {
             feed.loadMoreError = true;
           }
@@ -264,6 +469,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         feed.hasError = false;
         feed.loadMoreError = false;
       });
+      if (refresh && feedKey == st.defaultFeedKey && res.items.isNotEmpty) {
+        st.bundleRevalidated = true;
+        _persistHomeSnapshot(source);
+      }
     } else {
       final endpoint = isGenre
           ? 'genres/${Uri.encodeComponent(idValue)}'
@@ -280,6 +489,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             endpoint,
             page: targetPage,
             cancelToken: token,
+            forceRefresh: forceRefresh,
           );
       if (!mounted || token.isCancelled) return;
 
@@ -288,7 +498,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           feed.loading = false;
           feed.loadingMore = false;
           if (refresh) {
-            feed.hasError = true;
+            if (feed.animeItems.isEmpty) feed.hasError = true;
           } else {
             feed.loadMoreError = true;
           }
@@ -314,15 +524,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         feed.hasError = false;
         feed.loadMoreError = false;
       });
+      if (refresh && feedKey == st.defaultFeedKey && res.items.isNotEmpty) {
+        _persistHomeSnapshot(source);
+      }
     }
   }
 
   Future<void> _handleRefresh(MediaSource source) async {
     final st = _cache[source]!;
+    if (source.isAnime) {
+      final futures = <Future<void>>[
+        _loadAnimeHomeBundle(source, forceRefresh: true),
+      ];
+      if (st.currentFeedKey != st.defaultFeedKey) {
+        futures.add(
+          _loadFeed(
+            source,
+            st.currentFeedKey,
+            refresh: true,
+            forceRefresh: true,
+          ),
+        );
+      }
+      await Future.wait(futures);
+      return;
+    }
+
     await Future.wait([
-      _loadCarousel(source),
-      _loadGenres(source),
-      _loadFeed(source, st.currentFeedKey, refresh: true),
+      _loadCarousel(source, silent: st.carouselLoaded, forceRefresh: true),
+      _loadFeed(
+        source,
+        st.currentFeedKey,
+        refresh: true,
+        silent: st.feedFor(st.currentFeedKey).loaded,
+        forceRefresh: true,
+      ),
     ]);
   }
 
@@ -330,6 +566,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     ref.listen<MediaSource>(activeSourceProvider, (prev, next) {
       if (prev != next) {
+        setState(() {
+          _hydrateSourceFromDisk(next);
+        });
         _ensureSourceLoaded(next);
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0);
@@ -340,11 +579,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final src = ref.read(activeSourceProvider);
       final st = _cache[src]!;
       final feed = st.feedFor(st.currentFeedKey);
-      if (feed.hasError || (!feed.loaded && !feed.loading)) {
-        _loadFeed(src, st.currentFeedKey, refresh: true);
-      }
-      if (!st.carouselLoaded && !st.carouselLoading) {
-        _loadCarousel(src);
+      if (src.isAnime &&
+          (!st.bundleRevalidated ||
+              feed.hasError ||
+              (!st.carouselLoaded && !st.carouselLoading))) {
+        unawaited(_loadAnimeHomeBundle(src, forceRefresh: false));
+      } else {
+        if (feed.hasError || (!feed.loaded && !feed.loading)) {
+          _loadFeed(src, st.currentFeedKey, refresh: true);
+        }
+        if (!st.carouselLoaded && !st.carouselLoading) {
+          _loadCarousel(src);
+        }
       }
       if (!st.genresLoaded && !st.genresLoading) {
         _loadGenres(src);
@@ -660,11 +906,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       )
                       .toList(),
                   onChanged: (tabId) {
+                    final target = st.feedFor('tab:$tabId');
+                    if (!target.loaded && source.isAnime) {
+                      final endpoint = AppConstants.tabsFor(source)
+                              .firstWhere(
+                                (t) => t.id == tabId,
+                                orElse: () => AppConstants.tabsFor(source).first,
+                              )
+                              .endpoint ??
+                          tabId;
+                      final instant = ref
+                          .read(animeRepositoryProvider)
+                          .peekPaginated(source, endpoint, page: 1);
+                      if (instant != null && instant.items.isNotEmpty) {
+                        target.animeItems = instant.items;
+                        target.page = 1;
+                        target.hasNext = instant.hasNext;
+                        target.loaded = true;
+                        target.hasError = false;
+                      }
+                    }
                     setState(() {
                       st.activeTabId = tabId;
                       st.activeGenreId = null;
                     });
-                    final target = st.feedFor('tab:$tabId');
                     if (!target.loaded && !target.loading) {
                       _loadFeed(source, 'tab:$tabId', refresh: true);
                     }
@@ -719,7 +984,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: ErrorStateView(
                     title: 'Gagal memuat ${source.label}',
                     message: 'Server sedang sibuk atau koneksi internet terputus.',
-                    onAction: () => _loadFeed(source, feedKey, refresh: true),
+                    onAction: () {
+                      if (source.isAnime && feedKey == st.defaultFeedKey) {
+                        _loadAnimeHomeBundle(source, forceRefresh: true);
+                      } else {
+                        _loadFeed(source, feedKey, refresh: true, forceRefresh: true);
+                      }
+                    },
                   ),
                 ),
               )

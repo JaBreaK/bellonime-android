@@ -76,14 +76,24 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.6.1';
-  static const int appBuildNumber = 13;
+  static const String appVersion = '1.7.0';
+  static const int appBuildNumber = 14;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.6.1',
+      version: '1.7.0',
       tag: 'Terbaru',
+      changes: [
+        'Optimalisasi kecepatan menyeluruh: Beranda kini tampil instan 0ms dari cache disk (SWR) & diperbarui diam-diam di latar belakang tanpa kedipan skeleton.',
+        'Hemat hingga 66% request jaringan di Beranda — Samehadaku & Otakudesu kini memuat Carousel + Daftar Utama sekaligus dalam 1 request tunggal, plus pil genre instan dengan cache disk 7 hari.',
+        'Persistensi host DoH & sesi Cloudflare antar restart, timeout failover lebih sigap (4.5 detik), serta bypass DoH + SNI Fragmentation otomatis untuk pemuatan gambar poster.',
+        'Parsing HTML berat dipindah ke background isolate (compute), hilangkan waterfall request saat buka episode, tambah cache URL server & pre-resolve episode berikutnya, serta batasi cek notifikasi bookmark agar tidak mengganggu navigasi.',
+      ],
+    ),
+    (
+      version: '1.6.1',
+      tag: 'v1.6.1',
       changes: [
         'Perbaiki akses langsung Samehadaku pada ISP Indonesia & Cloudflare WAF dengan 3-lapis koneksi otomatis (Direct Chrome headers, DoH + TLS SNI Fragmentation, dan fallback Chromium Headless WebView + tangkap cookie cf_clearance).',
         'Hilangkan redirect 301 berlebih pada halaman pertama daftar anime Samehadaku.',

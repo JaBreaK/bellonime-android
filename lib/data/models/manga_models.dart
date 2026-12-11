@@ -15,6 +15,12 @@ class MangaTaxonomyItem {
       slug: (json['slug'] ?? '').toString().trim(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        if (id != null && id!.isNotEmpty) 'id': id,
+        'name': name,
+        'slug': slug,
+      };
 }
 
 class MangaItem {
@@ -91,6 +97,24 @@ class MangaItem {
       status: json['status'] is num ? (json['status'] as num).toInt() : null,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'manga_id': mangaId,
+        'title': title,
+        'cover_portrait_url': coverUrl,
+        if (latestChapterNumber != null)
+          'latest_chapter_number': latestChapterNumber,
+        if (latestChapterId != null) 'latest_chapter_id': latestChapterId,
+        if (userRate != null) 'user_rate': userRate,
+        if (releaseYear != null) 'release_year': releaseYear,
+        if (status != null) 'status': status,
+        if (hasExplicitFormat)
+          'taxonomy': {
+            'Format': [
+              {'name': format, 'slug': format.toLowerCase()},
+            ],
+          },
+      };
 }
 
 class MangaDetail {

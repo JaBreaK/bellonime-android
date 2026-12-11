@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 import '../../core/network/dio_clients.dart';
@@ -8,13 +9,35 @@ import '../../core/utils/stream_selector.dart';
 import '../models/anime_models.dart';
 import 'scraper_utils.dart';
 
+typedef OtakudesuHomeBundle = ({
+  List<AnimeItem> ongoing,
+  List<AnimeItem> completed,
+});
+
 /// Scraper native Dart untuk Otakudesu (tanpa server backend eksternal).
 class OtakudesuScraper {
   OtakudesuScraper(this._clients);
 
+  static const int _isolateParseThreshold = 16000;
   static const Duration _nonceTtl = Duration(hours: 6);
   static const String _nonceAction = 'aa1208d27f29ca340c92c66d1926f13f';
   static const String _iframeAction = '2a3505c93b0035d3f455df82bf976b84';
+
+  static Future<R> _parseOffMain<M, R>(
+    ComputeCallback<M, R> parser,
+    M message,
+    int htmlLength,
+  ) {
+    if (htmlLength >= _isolateParseThreshold) {
+      return compute(parser, message);
+    }
+    return Future.value(parser(message));
+  }
+
+  static PaginatedList<AnimeItem> _parseListPageArgs(
+    ({String html, bool isCompleted}) args,
+  ) =>
+      parseListPageHtml(args.html, isCompleted: args.isCompleted);
 
   static final RegExp _epNumRe =
       RegExp(r'episode\s*(\d+(?:\.\d+)?)', caseSensitive: false);
@@ -58,25 +81,44 @@ class OtakudesuScraper {
     return _nonceInFlight!;
   }
 
-  Future<List<AnimeItem>> fetchHomeOngoing() async {
-    final html = await _clients.getDirectText('$_baseUrl/', referer: _baseUrl);
-    if (html == null || html.isEmpty) return const [];
-    return parseHomeOngoingHtml(html);
+  /// Ambil Ongoing + Completed langsung dari halaman beranda dalam 1 request `GET /`.
+  Future<OtakudesuHomeBundle?> fetchHomeBundle({
+    bool forceRefresh = false,
+  }) async {
+    final html = await _clients.getDirectText(
+      '$_baseUrl/',
+      referer: _baseUrl,
+      forceRefresh: forceRefresh,
+    );
+    if (html == null || html.isEmpty) return null;
+    return _parseOffMain(parseHomeBundleHtml, html, html.length);
   }
 
-  Future<List<GenreItem>> fetchGenres() async {
+  Future<List<AnimeItem>> fetchHomeOngoing({bool forceRefresh = false}) async {
+    final html = await _clients.getDirectText(
+      '$_baseUrl/',
+      referer: _baseUrl,
+      forceRefresh: forceRefresh,
+    );
+    if (html == null || html.isEmpty) return const [];
+    return _parseOffMain(parseHomeOngoingHtml, html, html.length);
+  }
+
+  Future<List<GenreItem>> fetchGenres({bool forceRefresh = false}) async {
     final html = await _clients.getDirectText(
       '$_baseUrl/genre-list/',
       referer: _baseUrl,
+      forceRefresh: forceRefresh,
     );
     if (html == null || html.isEmpty) return const [];
-    return parseGenresHtml(html);
+    return _parseOffMain(parseGenresHtml, html, html.length);
   }
 
   Future<PaginatedList<AnimeItem>?> fetchPaginated(
     String endpoint, {
     int page = 1,
     CancelToken? cancelToken,
+    bool forceRefresh = false,
   }) async {
     final safePage = page < 1 ? 1 : page;
     final String url;
@@ -95,13 +137,18 @@ class OtakudesuScraper {
       url,
       referer: _baseUrl,
       cancelToken: cancelToken,
+      forceRefresh: forceRefresh,
     );
     if (html == null) return null;
 
     if (endpoint.startsWith('genres/')) {
-      return parseGenreAnimesHtml(html);
+      return _parseOffMain(parseGenreAnimesHtml, html, html.length);
     }
-    return parseListPageHtml(html, isCompleted: endpoint == 'completed');
+    return _parseOffMain(
+      _parseListPageArgs,
+      (html: html, isCompleted: endpoint == 'completed'),
+      html.length,
+    );
   }
 
   Future<List<AnimeItem>> search(
@@ -115,16 +162,20 @@ class OtakudesuScraper {
       cancelToken: cancelToken,
     );
     if (html == null || html.isEmpty) return const [];
-    return parseSearchHtml(html);
+    return _parseOffMain(parseSearchHtml, html, html.length);
   }
 
-  Future<AnimeDetail?> fetchDetail(String animeId) async {
+  Future<AnimeDetail?> fetchDetail(
+    String animeId, {
+    bool allowWebViewFallback = true,
+  }) async {
     final html = await _clients.getDirectText(
       '$_baseUrl/anime/$animeId/',
       referer: _baseUrl,
+      allowWebViewFallback: allowWebViewFallback,
     );
     if (html == null || html.isEmpty) return null;
-    return parseDetailHtml(html);
+    return _parseOffMain(parseDetailHtml, html, html.length);
   }
 
   Future<EpisodeDetail?> fetchEpisode(String episodeId) async {
@@ -133,7 +184,7 @@ class OtakudesuScraper {
       referer: _baseUrl,
     );
     if (html == null || html.isEmpty) return null;
-    return parseEpisodeHtml(html);
+    return _parseOffMain(parseEpisodeHtml, html, html.length);
   }
 
   Future<String?> fetchServerUrl(String serverId) async {
@@ -195,22 +246,38 @@ class OtakudesuScraper {
       referer: _baseUrl,
     );
     if (html == null || html.isEmpty) return null;
-    return parseBatchHtml(html);
+    return _parseOffMain(parseBatchHtml, html, html.length);
   }
 
   // ==================== PURE HTML PARSERS (unit-testable) ====================
 
-  static List<AnimeItem> parseHomeOngoingHtml(String html) {
+  /// Parse halaman beranda Otakudesu sekali saja untuk Ongoing (`venz[0]`) + Completed (`venz[1]`).
+  static OtakudesuHomeBundle parseHomeBundleHtml(String html) {
     final doc = html_parser.parse(html);
     final venzList = safeQueryAll(doc, '.venz');
-    if (venzList.isEmpty) return const [];
+    if (venzList.isEmpty) {
+      return (ongoing: const <AnimeItem>[], completed: const <AnimeItem>[]);
+    }
 
-    final out = <AnimeItem>[];
+    final ongoing = <AnimeItem>[];
     for (final card in safeQueryAll(venzList.first, 'ul li .detpost')) {
       final item = _parseDetpostCard(card, isCompleted: false);
-      if (item != null) out.add(item);
+      if (item != null) ongoing.add(item);
     }
-    return out;
+
+    final completed = <AnimeItem>[];
+    if (venzList.length > 1) {
+      for (final card in safeQueryAll(venzList[1], 'ul li .detpost')) {
+        final item = _parseDetpostCard(card, isCompleted: true);
+        if (item != null) completed.add(item);
+      }
+    }
+
+    return (ongoing: ongoing, completed: completed);
+  }
+
+  static List<AnimeItem> parseHomeOngoingHtml(String html) {
+    return parseHomeBundleHtml(html).ongoing;
   }
 
   static List<GenreItem> parseGenresHtml(String html) {

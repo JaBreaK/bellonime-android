@@ -1,5 +1,11 @@
 # Changelog BelloNime Android
 
+## v1.7.0
+- **Beranda instan 0ms (Disk SWR Cache)**: snapshot Beranda & daftar genre disimpan lokal sehingga saat aplikasi dibuka ulang atau ganti sumber langsung tampil tanpa skeleton berulang, lalu diperbarui diam-diam di latar belakang.
+- **1-Request Home Bundle**: Samehadaku (`Top 10` + `Updates`) dan Otakudesu (`On-Going` + `Tamat`) kini diambil sekaligus dalam **1 request `GET /`** (hemat 50–66% traffic awal) + daftar genre bawaan & cache disk 7 hari.
+- **Jaringan & Gambar Turbo**: host DoH dan cookie sesi Cloudflare (`cf_clearance`) kini persisten lintas restart, pre-warm IP DoH saat startup, timeout failover dipangkas (12s → 4.5s), jeda SNI fragmentation dipangkas (8ms → 3ms), dan `HttpOverrides` DoH+SNI otomatis agar poster Samehadaku/Otakudesu ikut mulus menembus DPI ISP.
+- **Anti-Stall & Anti-Jank**: parsing HTML berat (>16 KB) dipindah ke *background isolate* (`compute`), hilangkan waterfall AJAX/detail ganda saat buka episode, tambah cache RAM untuk halaman berpaginasi/detail manga/chapter/URL server, pre-resolve URL server episode berikutnya, tunda & batasi cek notifikasi bookmark (cooldown 30 menit + tanpa WebView fallback di latar belakang), serta ringankan ticker animasi skeleton & blur Floating Dock.
+
 ## v1.6.1
 - Perbaiki akses langsung Samehadaku dari HP dengan 3-lapis jaringan otomatis: header Chrome lengkap, DoH (`1.1.1.1`/`8.8.8.8`) + **TLS ClientHello SNI Fragmentation** untuk tembus DPI SNI ISP Indonesia, serta fallback **Chromium Android HeadlessInAppWebView** untuk tembus Cloudflare 403 / JS challenge + simpan cookie `cf_clearance`.
 - Hilangkan redirect 301 pada halaman pertama Samehadaku agar lebih cepat dimuat.

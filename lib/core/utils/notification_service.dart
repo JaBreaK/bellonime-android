@@ -82,6 +82,8 @@ class AppNotificationService {
     }
   }
 
+  static const Duration _bookmarkCheckCooldown = Duration(minutes: 30);
+
   /// Periksa rilis aplikasi baru + episode/chapter terbaru dari daftar bookmark.
   /// Mengembalikan daftar [AppNotificationItem] baru yang ditemukan.
   Future<List<AppNotificationItem>> checkAllUpdates({
@@ -91,6 +93,8 @@ class AppNotificationService {
     required AppUpdaterService updater,
     required bool notifyPhone,
     bool forceAppUpdateCheck = false,
+    bool forceBookmarkCheck = false,
+    bool allowWebViewFallback = false,
     UpdateCheckResult? precheckedUpdate,
   }) async {
     if (_checking) return const [];
@@ -127,22 +131,33 @@ class AppNotificationService {
         }
       }
 
-      // 2) Cek episode/chapter terbaru dari bookmark (maks 12 judul per siklus agar ringan)
-      if (bookmarks.isNotEmpty) {
+      // 2) Cek episode/chapter terbaru dari bookmark (throttle 30 menit saat startup agar tidak membebani jaringan)
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final lastBmCheck = _repo.loadLastBookmarkCheckAt();
+      final shouldCheckBookmarks = forceBookmarkCheck ||
+          lastBmCheck <= 0 ||
+          (nowMs - lastBmCheck) >= _bookmarkCheckCooldown.inMilliseconds;
+
+      if (bookmarks.isNotEmpty && shouldCheckBookmarks) {
+        await _repo.saveLastBookmarkCheckAt(nowMs);
         final snapshots = Map<String, String>.from(_repo.loadNotifSnapshots());
         var snapChanged = false;
         final targets = bookmarks.take(12).toList();
 
-        for (var i = 0; i < targets.length; i += 3) {
+        for (var i = 0; i < targets.length; i += 2) {
           final batch = targets.sublist(
             i,
-            i + 3 > targets.length ? targets.length : i + 3,
+            i + 2 > targets.length ? targets.length : i + 2,
           );
           await Future.wait(
             batch.map((bm) async {
               final snapKey = '${bm.source.id}::${bm.mediaId}';
               if (bm.source.isAnime) {
-                final detail = await animeRepo.fetchDetail(bm.source, bm.mediaId);
+                final detail = await animeRepo.fetchDetail(
+                  bm.source,
+                  bm.mediaId,
+                  allowWebViewFallback: allowWebViewFallback,
+                );
                 final latest = detail?.latestEpisode;
                 if (latest == null || latest.episodeId.isEmpty) return;
 
