@@ -207,19 +207,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final key = st.currentFeedKey;
     final feed = st.feedFor(key);
 
-    // Refresh daftar genre secara diam-diam (hanya hit jaringan jika disk cache > 7 hari).
-    if (!st.genresLoading) {
-      unawaited(_loadGenres(source, silent: st.genresLoaded));
-    }
-
     if (source.isAnime) {
+      // Prioritaskan 100% Home Bundle (GET /) agar konten utama tampil secepat mungkin,
+      // baru refresh daftar genre di latar belakang setelah bundle selesai (pil genre sudah instan dari default/disk).
       if (!st.bundleRevalidated && !st.bundleLoading) {
-        unawaited(_loadAnimeHomeBundle(source, forceRefresh: false));
+        unawaited(
+          _loadAnimeHomeBundle(source, forceRefresh: false).whenComplete(() {
+            if (mounted && !st.genresLoading) {
+              unawaited(_loadGenres(source, silent: st.genresLoaded));
+            }
+          }),
+        );
+      } else if (!st.genresLoading) {
+        unawaited(_loadGenres(source, silent: st.genresLoaded));
       }
       if (key != st.defaultFeedKey && !feed.loaded && !feed.loading) {
         unawaited(_loadFeed(source, key, refresh: true));
       }
     } else {
+      if (!st.genresLoading) {
+        unawaited(_loadGenres(source, silent: st.genresLoaded));
+      }
       if (!st.bundleRevalidated) {
         if (!st.carouselLoading) {
           unawaited(_loadCarousel(source, silent: st.carouselLoaded));

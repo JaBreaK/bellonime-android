@@ -7,6 +7,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/desktop_platform.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/anime_models.dart';
 import '../../../data/models/library_models.dart';
@@ -238,13 +239,15 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(13),
                               border: Border.all(color: AppColors.borderMedium),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.45),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
+                              boxShadow: isWindowsPlatform
+                                  ? null
+                                  : [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: 0.45),
+                                        blurRadius: 18,
+                                        offset: const Offset(0, 8),
+                                      ),
+                                    ],
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: widget.heroTag != null && widget.heroTag!.isNotEmpty

@@ -6,6 +6,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../core/utils/app_updater.dart';
+import '../../core/utils/desktop_platform.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
 
@@ -332,7 +333,10 @@ class _UpdateBottomSheetContentState
 
   Future<void> _openInBrowser() async {
     AppHaptics.selection();
-    final uri = Uri.tryParse(widget.info.downloadUrl) ??
+    final targetUrl = isMobilePlatform
+        ? widget.info.downloadUrl
+        : widget.info.releasePageUrl;
+    final uri = Uri.tryParse(targetUrl) ??
         Uri.tryParse(widget.info.releasePageUrl);
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -675,54 +679,76 @@ class _UpdateBottomSheetContentState
                 ),
                 const SizedBox(height: 10),
               ],
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _openInBrowser,
-                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                      label: const Text('Browser'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textSecondary,
-                        side: BorderSide(color: AppColors.borderMedium),
-                        minimumSize: const Size.fromHeight(46),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+              if (!isMobilePlatform)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _openInBrowser,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                    label: const Text('Buka Halaman Rilis'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.bgDeep,
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton.icon(
-                      onPressed: _startDownloadAndInstall,
-                      icon: const Icon(Icons.download_rounded, size: 18),
-                      label: Text(
-                        _phase == _UpdatePhase.error
-                            ? 'Coba Lagi'
-                            : 'Unduh & Pasang',
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppColors.bgDeep,
-                        minimumSize: const Size.fromHeight(46),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _openInBrowser,
+                        icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                        label: const Text('Browser'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textSecondary,
+                          side: BorderSide(color: AppColors.borderMedium),
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton.icon(
+                        onPressed: _startDownloadAndInstall,
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: Text(
+                          _phase == _UpdatePhase.error
+                              ? 'Coba Lagi'
+                              : 'Unduh & Pasang',
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.bgDeep,
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               if (widget.showSkipAction) ...[
                 const SizedBox(height: 8),
                 Row(

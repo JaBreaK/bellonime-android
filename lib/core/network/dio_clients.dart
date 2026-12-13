@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
 import 'sni_fragment_relay.dart';
 import 'webview_fetcher.dart';
+import 'windows_curl_client.dart';
 
 /// HTTP client langsung 3-lapis untuk seluruh sumber BelloNime (Samehadaku, Otakudesu, & Belloreaper)
 /// tanpa server backend eksternal:
@@ -20,6 +21,7 @@ class ApiClients {
     Dio? directClient,
     Dio? shngmClient,
   })  : _prefs = prefs,
+        _allowNativeCurl = directClient == null && WindowsCurlClient.isSupported,
         directDio = directClient ?? _createDirectDio(),
         shngmDio = shngmClient ?? _createShngmDio() {
     _loadCachedDomains();
@@ -33,12 +35,13 @@ class ApiClients {
   static const String sourceDomainsPrefsKey = 'bellonime_source_domains_v1';
   static const String _sourceDomainsTsKey = 'bellonime_source_domains_ts_v1';
   static const String _dohHostsPrefsKey = 'bellonime_doh_hosts_v1';
+  static const String _nativeHttpHostsPrefsKey = 'bellonime_native_http_hosts_v1';
   static const String _cfSessionsPrefsKey = 'bellonime_cf_sessions_v1';
   static const Duration _domainsTtl = Duration(hours: 6);
   static const Duration _dohCacheTtl = Duration(minutes: 20);
   static const Duration _cfSessionTtl = Duration(hours: 2);
-  static const Duration _htmlCacheTtl = Duration(seconds: 90);
-  static const int _maxHtmlCacheEntries = 30;
+  static const Duration _htmlCacheTtl = Duration(minutes: 3);
+  static const int _maxHtmlCacheEntries = 60;
 
   static const List<String> _ispBlockMarkers = [
     'internetpositif',
@@ -158,6 +161,7 @@ class ApiClients {
   }
 
   final SharedPreferences? _prefs;
+  final bool _allowNativeCurl;
   final Dio directDio;
   final Dio shngmDio;
   final WebViewDirectFetcher _webViewFetcher = WebViewDirectFetcher();
@@ -173,6 +177,7 @@ class ApiClients {
   final Map<String, Future<String?>> _inFlightText = {};
   final Map<String, ({String body, DateTime expiresAt})> _htmlCache = {};
   final Set<String> _dohHosts = {};
+  final Set<String> _nativeHttpHosts = {};
   final Set<String> _webViewHosts = {};
   final Map<String, String> _hostCookies = {};
   final Map<String, String> _hostUserAgents = {};
@@ -209,6 +214,16 @@ class ApiClients {
         if (norm.isNotEmpty) {
           _dohHosts.add(norm);
           _sharedDohHosts.add(norm);
+        }
+      }
+    }
+
+    final savedNative = _prefs?.getStringList(_nativeHttpHostsPrefsKey);
+    if (savedNative != null && savedNative.isNotEmpty) {
+      for (final h in savedNative) {
+        final norm = h.trim().toLowerCase();
+        if (norm.isNotEmpty) {
+          _nativeHttpHosts.add(norm);
         }
       }
     }
@@ -252,6 +267,186 @@ class ApiClients {
         unawaited(prefs.setStringList(_dohHostsPrefsKey, list));
       }
     }
+  }
+
+  void _rememberNativeHttpHost(String host) {
+    final norm = host.trim().toLowerCase();
+    if (norm.isEmpty) return;
+    if (_nativeHttpHosts.add(norm)) {
+      final prefs = _prefs;
+      if (prefs != null) {
+        final list = _nativeHttpHosts.take(16).toList();
+        unawaited(prefs.setStringList(_nativeHttpHostsPrefsKey, list));
+      }
+    }
+  }
+
+  bool _shouldPreferNativeHttp(String host) {
+    if (!_allowNativeCurl || host.isEmpty) return false;
+    if (_nativeHttpHosts.contains(host)) return true;
+    final shHost = Uri.tryParse(_samehadakuBaseUrl)?.host.toLowerCase() ?? '';
+    return shHost.isNotEmpty && host == shHost;
+  }
+
+  Map<String, String> _buildNativeHeaders(
+    String host, {
+    String? referer,
+    Map<String, String>? extra,
+  }) {
+    final ua = _hostUserAgents[host];
+    final cookie = _hostCookies[host];
+    return {
+      'User-Agent': (ua != null && ua.isNotEmpty) ? ua : AppConstants.scraperUserAgent,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
+      if (referer != null && referer.isNotEmpty)
+        'Referer': referer.endsWith('/') ? referer : '$referer/',
+      if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
+      if (extra != null) ...extra,
+    };
+  }
+
+  Future<({String? body, bool cfBlocked, bool notFound, bool networkZero})>
+      _tryNativeGet(
+    String url, {
+    required String host,
+    String? referer,
+    CancelToken? cancelToken,
+  }) async {
+    if (!_allowNativeCurl || cancelToken?.isCancelled == true) {
+      return (body: null, cfBlocked: false, notFound: false, networkZero: false);
+    }
+
+    final headers = _buildNativeHeaders(host, referer: referer);
+    InternetAddress? resolveIp;
+    if (host.isNotEmpty && _dohHosts.contains(host)) {
+      resolveIp = await resolveSharedDohAddress(host);
+    }
+
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final res = await WindowsCurlClient.get(
+        url,
+        headers: headers,
+        resolveIp: resolveIp,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) {
+        return (body: null, cfBlocked: false, notFound: false, networkZero: false);
+      }
+      if (res == null || res.statusCode == 0) {
+        if (attempt == 0 && resolveIp == null && host.isNotEmpty) {
+          resolveIp = await resolveSharedDohAddress(host);
+          if (resolveIp != null) continue;
+        }
+        return (body: null, cfBlocked: false, notFound: false, networkZero: true);
+      }
+
+      final finalUri = Uri.tryParse(res.finalUrl);
+      if (resolveIp == null && _looksLikeIspBlock(res.body, finalUri)) {
+        if (host.isNotEmpty) _rememberDohHost(host);
+        if (attempt == 0 && host.isNotEmpty) {
+          resolveIp = await resolveSharedDohAddress(host);
+          if (resolveIp != null) continue;
+        }
+        return (body: null, cfBlocked: false, notFound: false, networkZero: true);
+      }
+
+      if (res.statusCode == 404 || res.statusCode == 410) {
+        _markOnline();
+        return (body: null, cfBlocked: false, notFound: true, networkZero: false);
+      }
+
+      if (res.statusCode == 403 ||
+          res.statusCode == 503 ||
+          _looksLikeCloudflareChallenge(res.body)) {
+        return (body: null, cfBlocked: true, notFound: false, networkZero: false);
+      }
+
+      if (res.statusCode >= 200 && res.statusCode < 400 && res.body.isNotEmpty) {
+        _markOnline();
+        if (host.isNotEmpty) {
+          _rememberNativeHttpHost(host);
+          if (resolveIp != null) _rememberDohHost(host);
+        }
+        _storeHtmlCache(url, res.body);
+        return (body: res.body, cfBlocked: false, notFound: false, networkZero: false);
+      }
+
+      return (body: null, cfBlocked: false, notFound: false, networkZero: false);
+    }
+
+    return (body: null, cfBlocked: false, notFound: false, networkZero: false);
+  }
+
+  Future<({int statusCode, String body})?> _tryNativePost(
+    String url,
+    Map<String, String> form, {
+    required String host,
+    String? referer,
+    required String origin,
+    CancelToken? cancelToken,
+  }) async {
+    if (!_allowNativeCurl || cancelToken?.isCancelled == true) return null;
+
+    final headers = _buildNativeHeaders(
+      host,
+      referer: referer,
+      extra: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': '*/*',
+        if (origin.isNotEmpty) 'Origin': origin,
+      },
+    );
+    InternetAddress? resolveIp;
+    if (host.isNotEmpty && _dohHosts.contains(host)) {
+      resolveIp = await resolveSharedDohAddress(host);
+    }
+
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final res = await WindowsCurlClient.postForm(
+        url,
+        form,
+        headers: headers,
+        resolveIp: resolveIp,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) return null;
+      if (res == null || res.statusCode == 0) {
+        if (attempt == 0 && resolveIp == null && host.isNotEmpty) {
+          resolveIp = await resolveSharedDohAddress(host);
+          if (resolveIp != null) continue;
+        }
+        return null;
+      }
+
+      final finalUri = Uri.tryParse(res.finalUrl);
+      if (resolveIp == null && _looksLikeIspBlock(res.body, finalUri)) {
+        if (host.isNotEmpty) _rememberDohHost(host);
+        if (attempt == 0 && host.isNotEmpty) {
+          resolveIp = await resolveSharedDohAddress(host);
+          if (resolveIp != null) continue;
+        }
+        return null;
+      }
+
+      if (_looksLikeCloudflareChallenge(res.body) ||
+          ((res.statusCode == 403 || res.statusCode == 503) &&
+              res.body.toLowerCase().contains('cloudflare'))) {
+        return null;
+      }
+
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        _markOnline();
+        if (host.isNotEmpty) {
+          _rememberNativeHttpHost(host);
+          if (resolveIp != null) _rememberDohHost(host);
+        }
+        return (statusCode: res.statusCode, body: res.body);
+      }
+      return (statusCode: res.statusCode, body: res.body);
+    }
+
+    return null;
   }
 
   void _rememberHostSession(String host, {String? cookie, String? userAgent}) {
@@ -582,66 +777,111 @@ class ApiClients {
     bool allowWebViewFallback = true,
   }) async {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-    final headers = _buildRequestHeaders(host, referer: referer);
-    final opts = Options(
-      headers: headers.isEmpty ? null : headers,
-      responseType: ResponseType.plain,
-    );
-
-    final useDohFirst = host.isNotEmpty && _dohHosts.contains(host);
-    final clients = useDohFirst
-        ? <({Dio dio, bool isDoh})>[
-            (dio: _getDohFragmentDio(), isDoh: true),
-            (dio: directDio, isDoh: false),
-          ]
-        : <({Dio dio, bool isDoh})>[
-            (dio: directDio, isDoh: false),
-            (dio: _getDohFragmentDio(), isDoh: true),
-          ];
-
+    var triedNative = false;
     var sawCloudflare403 = false;
     var sawNetworkZero = false;
 
-    for (var i = 0; i < clients.length; i++) {
-      final entry = clients[i];
-      try {
-        final res = await entry.dio.get<dynamic>(
-          url,
-          options: opts,
-          cancelToken: cancelToken,
-        );
-        final body = res.data?.toString() ?? '';
-        if (!entry.isDoh && _looksLikeIspBlock(body, res.realUri)) {
-          if (host.isNotEmpty) _rememberDohHost(host);
-          continue;
-        }
-        if (_looksLikeCloudflareChallenge(body)) {
-          sawCloudflare403 = true;
-          continue;
-        }
-        _markOnline();
-        if (entry.isDoh && host.isNotEmpty) {
-          _rememberDohHost(host);
-        }
-        _storeHtmlCache(url, body);
-        return body;
-      } on DioException catch (e) {
-        if (CancelToken.isCancel(e)) return null;
-        final status = e.response?.statusCode ?? 0;
-        if (status == 404 || status == 410) {
+    // Lapis 0 (khusus Windows): host yang diketahui lolos WinSSL/SChannel langsung pakai
+    // `WindowsCurlClient` (~350-450ms, gzip) tanpa buang waktu 403 di BoringSSL Dart.
+    if (_shouldPreferNativeHttp(host)) {
+      triedNative = true;
+      final nativeRes = await _tryNativeGet(
+        url,
+        host: host,
+        referer: referer,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) return null;
+      if (nativeRes.body != null) return nativeRes.body;
+      if (nativeRes.notFound) return null;
+      if (nativeRes.cfBlocked) sawCloudflare403 = true;
+      if (nativeRes.networkZero) sawNetworkZero = true;
+    }
+
+    // Jika host sudah ditandai khusus WebView (dan native SChannel tidak tersedia/gagal),
+    // langsung ke warm WebView pool jika kita belum punya cookie segar.
+    final skipDioForKnownWebView = host.isNotEmpty &&
+        _webViewHosts.contains(host) &&
+        !_allowNativeCurl &&
+        allowWebViewFallback;
+
+    if (!skipDioForKnownWebView && !sawCloudflare403) {
+      final headers = _buildRequestHeaders(host, referer: referer);
+      final opts = Options(
+        headers: headers.isEmpty ? null : headers,
+        responseType: ResponseType.plain,
+      );
+
+      final useDohFirst = host.isNotEmpty && _dohHosts.contains(host);
+      final clients = useDohFirst
+          ? <({Dio dio, bool isDoh})>[
+              (dio: _getDohFragmentDio(), isDoh: true),
+              (dio: directDio, isDoh: false),
+            ]
+          : <({Dio dio, bool isDoh})>[
+              (dio: directDio, isDoh: false),
+              (dio: _getDohFragmentDio(), isDoh: true),
+            ];
+
+      for (var i = 0; i < clients.length; i++) {
+        final entry = clients[i];
+        try {
+          final res = await entry.dio.get<dynamic>(
+            url,
+            options: opts,
+            cancelToken: cancelToken,
+          );
+          final body = res.data?.toString() ?? '';
+          if (!entry.isDoh && _looksLikeIspBlock(body, res.realUri)) {
+            if (host.isNotEmpty) _rememberDohHost(host);
+            continue;
+          }
+          if (_looksLikeCloudflareChallenge(body)) {
+            sawCloudflare403 = true;
+            // Koneksi sudah mencapai Cloudflare; DoH+SNI tidak akan mengubah TLS fingerprint.
+            break;
+          }
           _markOnline();
-          return null;
+          if (entry.isDoh && host.isNotEmpty) {
+            _rememberDohHost(host);
+          }
+          _storeHtmlCache(url, body);
+          return body;
+        } on DioException catch (e) {
+          if (CancelToken.isCancel(e)) return null;
+          final status = e.response?.statusCode ?? 0;
+          if (status == 404 || status == 410) {
+            _markOnline();
+            return null;
+          }
+          if (status == 403 || status == 503) {
+            sawCloudflare403 = true;
+            // Cloudflare sudah merespons; tidak perlu buang waktu round-trip DoH+SNI kedua.
+            break;
+          }
+          if (status == 0) {
+            sawNetworkZero = true;
+          }
+          continue;
+        } catch (_) {
+          continue;
         }
-        if (status == 403 || status == 503) {
-          sawCloudflare403 = true;
-        }
-        if (status == 0) {
-          sawNetworkZero = true;
-        }
-        continue;
-      } catch (_) {
-        continue;
       }
+    }
+
+    // Jika Dio kena Cloudflare 403 di Windows dan native SChannel belum dicoba, coba dulu (~380ms)
+    // sebelum harus membuka Chromium HeadlessInAppWebView.
+    if (sawCloudflare403 && !triedNative && _allowNativeCurl) {
+      triedNative = true;
+      final nativeRes = await _tryNativeGet(
+        url,
+        host: host,
+        referer: referer,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) return null;
+      if (nativeRes.body != null) return nativeRes.body;
+      if (nativeRes.notFound) return null;
     }
 
     // Lapis 3: Chromium WebView asli (untuk Cloudflare 403 / Managed Challenge / TLS JA3).
@@ -726,6 +966,23 @@ class ApiClients {
   }) async {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
     final origin = _extractOrigin(referer ?? url);
+    var triedNative = false;
+
+    // Lapis 0 (khusus Windows): langsung POST lewat Windows SChannel untuk host Cloudflare (~0.9-1.3s).
+    if (_shouldPreferNativeHttp(host)) {
+      triedNative = true;
+      final nativeResp = await _tryNativePost(
+        url,
+        form,
+        host: host,
+        referer: referer,
+        origin: origin,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) return null;
+      if (nativeResp != null) return nativeResp;
+    }
+
     final headers = _buildRequestHeaders(
       host,
       referer: referer,
@@ -757,43 +1014,69 @@ class ApiClients {
           ];
 
     ({int statusCode, String body})? lastResp;
+    var sawCloudflare403 = false;
     var sawNetworkZero = false;
 
-    for (var i = 0; i < clients.length; i++) {
-      final entry = clients[i];
-      try {
-        final res = await entry.dio.post<dynamic>(
-          url,
-          data: form,
-          options: opts,
-          cancelToken: cancelToken,
-        );
-        final status = res.statusCode ?? 0;
-        final body = res.data?.toString() ?? '';
-        if (!entry.isDoh && _looksLikeIspBlock(body, res.realUri)) {
-          if (host.isNotEmpty) _rememberDohHost(host);
-          continue;
-        }
-        lastResp = (statusCode: status, body: body);
-        if (status >= 200 &&
-            status < 300 &&
-            !_looksLikeCloudflareChallenge(body)) {
+    final skipDio = host.isNotEmpty &&
+        _webViewHosts.contains(host) &&
+        !_allowNativeCurl;
+
+    if (!skipDio) {
+      for (var i = 0; i < clients.length; i++) {
+        final entry = clients[i];
+        try {
+          final res = await entry.dio.post<dynamic>(
+            url,
+            data: form,
+            options: opts,
+            cancelToken: cancelToken,
+          );
+          final status = res.statusCode ?? 0;
+          final body = res.data?.toString() ?? '';
+          if (!entry.isDoh && _looksLikeIspBlock(body, res.realUri)) {
+            if (host.isNotEmpty) _rememberDohHost(host);
+            continue;
+          }
+          lastResp = (statusCode: status, body: body);
+          if (status >= 200 &&
+              status < 300 &&
+              !_looksLikeCloudflareChallenge(body)) {
+            _markOnline();
+            if (entry.isDoh && host.isNotEmpty) _rememberDohHost(host);
+            return lastResp;
+          }
+          if (status == 403 || status == 503 || _looksLikeCloudflareChallenge(body)) {
+            sawCloudflare403 = true;
+            break;
+          }
           _markOnline();
-          if (entry.isDoh && host.isNotEmpty) _rememberDohHost(host);
           return lastResp;
-        }
-        if (status == 403 || status == 503) {
+        } on DioException catch (e) {
+          if (CancelToken.isCancel(e)) return null;
+          final status = e.response?.statusCode ?? 0;
+          if (status == 403 || status == 503) {
+            sawCloudflare403 = true;
+            break;
+          }
+          if (status == 0) sawNetworkZero = true;
+          continue;
+        } catch (_) {
           continue;
         }
-        _markOnline();
-        return lastResp;
-      } on DioException catch (e) {
-        if (CancelToken.isCancel(e)) return null;
-        if ((e.response?.statusCode ?? 0) == 0) sawNetworkZero = true;
-        continue;
-      } catch (_) {
-        continue;
       }
+    }
+
+    if (sawCloudflare403 && !triedNative && _allowNativeCurl) {
+      final nativeResp = await _tryNativePost(
+        url,
+        form,
+        host: host,
+        referer: referer,
+        origin: origin,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) return null;
+      if (nativeResp != null) return nativeResp;
     }
 
     // Lapis 3: POST lewat Chromium WebView dalam origin yang sama (jika Cloudflare 403)

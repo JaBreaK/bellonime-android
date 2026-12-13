@@ -9,6 +9,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/desktop_platform.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
 import '../../../data/models/manga_models.dart';
@@ -123,6 +124,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   void _applySystemUi({required bool visible}) {
+    if (!isMobilePlatform) return;
     if (visible) {
       SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,
@@ -135,6 +137,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   void _restoreSystemUi() {
+    if (!isMobilePlatform) return;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
   }
@@ -544,26 +547,38 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                     cacheExtent: 1400,
                     itemCount: totalPages + 1,
                     itemBuilder: (context, index) {
+                      final screenW = MediaQuery.sizeOf(context).width;
+                      Widget child;
                       if (index == totalPages) {
-                        return _ChapterEndFooter(
+                        child = _ChapterEndFooter(
                           chapter: chapter,
                           mangaId: _mangaId,
                           mangaTitle: _mangaTitle,
                           poster: _poster,
                           onOpenChapter: _openChapter,
                         );
+                      } else {
+                        child = _FullResReaderPage(
+                          key: ValueKey('wt-${widget.chapterId}-$index'),
+                          url: chapter.imageUrls[index],
+                          pageNumber: index + 1,
+                          cachedAspectRatio: _aspectRatios[index],
+                          onAspectRatioKnown: (ratio) {
+                            if (_aspectRatios[index] != ratio) {
+                              _aspectRatios[index] = ratio;
+                            }
+                          },
+                        );
                       }
-                      return _FullResReaderPage(
-                        key: ValueKey('wt-${widget.chapterId}-$index'),
-                        url: chapter.imageUrls[index],
-                        pageNumber: index + 1,
-                        cachedAspectRatio: _aspectRatios[index],
-                        onAspectRatioKnown: (ratio) {
-                          if (_aspectRatios[index] != ratio) {
-                            _aspectRatios[index] = ratio;
-                          }
-                        },
-                      );
+                      if (isDesktopPlatform && screenW > 860) {
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 860),
+                            child: child,
+                          ),
+                        );
+                      }
+                      return child;
                     },
                   ),
                 ),

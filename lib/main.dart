@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/network/dio_clients.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/desktop_platform.dart';
 import 'providers/app_providers.dart';
 
 Future<void> main() async {
@@ -15,13 +17,17 @@ Future<void> main() async {
     HttpOverrides.global = ApiClients.createImageHttpOverrides();
   }
 
-  // Edge-to-edge native Android 10–15 dengan status & navigation bar transparan.
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  if (isMobilePlatform) {
+    // Edge-to-edge native Android 10–15 dengan status & navigation bar transparan.
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  } else if (isWindowsPlatform) {
+    await initDesktopPlatform();
+  }
 
   final prefs = await SharedPreferences.getInstance();
 
@@ -47,6 +53,7 @@ class BelloNimeApp extends ConsumerWidget {
       theme: AppTheme.dark(),
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.dark,
+      scrollBehavior: const _DesktopFriendlyScrollBehavior(),
       routerConfig: router,
       builder: (context, child) {
         // Batasi textScaleFactor ekstrem agar layout tab 1-baris & badge tetap rapi.
@@ -62,4 +69,17 @@ class BelloNimeApp extends ConsumerWidget {
       },
     );
   }
+}
+
+class _DesktopFriendlyScrollBehavior extends MaterialScrollBehavior {
+  const _DesktopFriendlyScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
 }

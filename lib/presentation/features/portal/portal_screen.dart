@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +7,10 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/desktop_platform.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/library_models.dart';
+import '../../../data/repositories/library_repository.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/top_banner.dart';
@@ -20,7 +23,40 @@ class PortalScreen extends ConsumerStatefulWidget {
 }
 
 class _PortalScreenState extends ConsumerState<PortalScreen> {
+  static bool _samehadakuPrewarmed = false;
   DateTime? _lastBackPress;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pre-warm Samehadaku Home Bundle secara diam-diam (~14 KB gzip, ~380ms) saat user di Portal
+    // sehingga begitu Samehadaku diklik, Beranda terbuka instan 0ms.
+    if (!_samehadakuPrewarmed) {
+      _samehadakuPrewarmed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final repo = ref.read(animeRepositoryProvider);
+        final libRepo = ref.read(libraryRepositoryProvider);
+        unawaited(() async {
+          try {
+            final bundle = await repo.fetchHomeBundle(MediaSource.samehadaku);
+            if (bundle != null &&
+                (bundle.carousel.isNotEmpty || bundle.defaultFeed.items.isNotEmpty)) {
+              await libRepo.saveHomeSnapshot(
+                MediaSource.samehadaku,
+                HomeDiskSnapshot(
+                  carouselAnime: bundle.carousel,
+                  feedAnime: bundle.defaultFeed.items,
+                  feedHasNext: bundle.defaultFeed.hasNext,
+                  savedAt: DateTime.now().millisecondsSinceEpoch,
+                ),
+              );
+            }
+          } catch (_) {}
+        }());
+      });
+    }
+  }
 
   void _handleBack() {
     final now = DateTime.now();
@@ -66,6 +102,7 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                 enabled: settings.ambientGlowEnabled,
                 height: 320,
                 intensity: 0.12,
+                baseColor: AppColors.bgDeep,
               ),
             ),
             SafeArea(
@@ -125,16 +162,19 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                       color: AppColors.surface,
                                       borderRadius: BorderRadius.circular(22),
                                       border: Border.all(color: AppColors.borderMedium),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: glowColor.withValues(
-                                            alpha:
-                                                settings.ambientGlowEnabled ? 0.16 : 0.0,
-                                          ),
-                                          blurRadius: 28,
-                                          offset: const Offset(0, 8),
-                                        ),
-                                      ],
+                                      boxShadow: isWindowsPlatform
+                                          ? null
+                                          : [
+                                              BoxShadow(
+                                                color: glowColor.withValues(
+                                                  alpha: settings.ambientGlowEnabled
+                                                      ? 0.16
+                                                      : 0.0,
+                                                ),
+                                                blurRadius: 28,
+                                                offset: const Offset(0, 8),
+                                              ),
+                                            ],
                                     ),
                                     clipBehavior: Clip.antiAlias,
                                     child: Image.asset(

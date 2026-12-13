@@ -1,4 +1,10 @@
-# Changelog BelloNime Android
+# Changelog BelloNime
+
+## v1.8.0
+- **Dukungan Windows Desktop (x64)**: build native Windows lengkap dengan dark title bar, ikon aplikasi, borderless fullscreen (`F11`/`Esc`), shared WebView2 profile, player HTML5 + `hls.js` untuk stream langsung, kolom baca Webtoon desktop, dan mouse-drag scroll.
+- **Samehadaku Turbo**: tambah persistent warm `HeadlessInAppWebView` pool per origin dengan `fetch()` paralel (Windows & Android), jalur cepat native Windows SChannel + gzip (`~460–790ms`), skip round-trip DoH+SNI saat Cloudflare membalas HTTP 403, serta cache HTML 3 menit.
+- **Startup Lebih Sigap**: prioritaskan `Home Bundle` 100% sebelum refresh genre latar belakang dan tambah pre-warm Samehadaku dari halaman Portal.
+- **Perbaikan Visual Windows GPU**: hilangkan artefak garis/sudut putih `RadialGradient` & RRect `BoxShadow` pada Skia/ANGLE Windows.
 
 ## v1.7.0
 - **Beranda instan 0ms (Disk SWR Cache)**: snapshot Beranda & daftar genre disimpan lokal sehingga saat aplikasi dibuka ulang atau ganti sumber langsung tampil tanpa skeleton berulang, lalu diperbarui diam-diam di latar belakang.

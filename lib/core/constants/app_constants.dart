@@ -76,14 +76,24 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.7.0';
-  static const int appBuildNumber = 14;
+  static const String appVersion = '1.8.0';
+  static const int appBuildNumber = 15;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.7.0',
+      version: '1.8.0',
       tag: 'Terbaru',
+      changes: [
+        'Dukungan penuh Windows Desktop (x64): dark title bar, borderless fullscreen native (F11 / Esc), WebView2 shared profile, player HTML5 + HLS.js, dan mouse-drag scroll.',
+        'Optimalisasi kecepatan Samehadaku besar-besaran: persistent warm HeadlessInAppWebView pool dengan fetch() paralel di Android & Windows, jalur native WinSSL/SChannel + gzip di Windows (~460–790ms), serta skip DoH+SNI saat kena HTTP 403 Cloudflare.',
+        'Prioritaskan Home Bundle sebelum refresh genre dan tambahkan pre-warm Samehadaku otomatis dari Portal agar Beranda terbuka instan.',
+        'Perbaiki artefak visual RadialGradient & RRect BoxShadow pada GPU Windows/ANGLE.',
+      ],
+    ),
+    (
+      version: '1.7.0',
+      tag: 'v1.7.0',
       changes: [
         'Optimalisasi kecepatan menyeluruh: Beranda kini tampil instan 0ms dari cache disk (SWR) & diperbarui diam-diam di latar belakang tanpa kedipan skeleton.',
         'Hemat hingga 66% request jaringan di Beranda — Samehadaku & Otakudesu kini memuat Carousel + Daftar Utama sekaligus dalam 1 request tunggal, plus pil genre instan dengan cache disk 7 hari.',

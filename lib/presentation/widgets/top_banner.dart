@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/desktop_platform.dart';
 
 OverlayEntry? _activeTopBannerEntry;
 Timer? _activeTopBannerTimer;
@@ -131,13 +132,15 @@ class _TopRightBannerOverlayState extends State<_TopRightBannerOverlay>
                     border: Border.all(
                       color: (widget.accentColor ?? Colors.white).withValues(alpha: 0.16),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+                    boxShadow: isWindowsPlatform
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.5),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

@@ -11,12 +11,18 @@ Aplikasi Android native **BelloNime** — streaming anime (**Samehadaku**, **Ota
 - **Koleksi:** tab **Riwayat** (1 kartu terbaru per seri, swipe-to-delete, cover & judul manga asli) & **Bookmark** (grid poster), filter sumber, konfirmasi hapus 2-klik.
 
 ## Build Lokal
+### Android
 ```bash
 bash scripts/setup_android.sh
 flutter pub get
 flutter analyze
 flutter test
 flutter build apk --release
+```
+
+### Windows (x64)
+```powershell
+.\scripts\build_windows.ps1 -PackageZip
 ```
 
 Semua sumber (**Samehadaku**, **Otakudesu**, dan **Belloreaper**) kini diproses langsung di dalam aplikasi tanpa server backend eksternal, lengkap dengan auto-fallback DNS-over-HTTPS (`1.1.1.1` / `8.8.8.8`) dan pembaruan domain otomatis dari `config/sources.json`.

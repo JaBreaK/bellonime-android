@@ -8,6 +8,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_updater.dart';
+import '../../core/utils/desktop_platform.dart';
 import '../../providers/app_providers.dart';
 import 'bottom_floating_dock.dart';
 import 'top_banner.dart';
@@ -202,7 +203,9 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     final repo = ref.read(libraryRepositoryProvider);
     final notifService = ref.read(notificationServiceProvider);
 
-    if (settings.notificationsEnabled && !repo.loadNotifPermissionPrompted()) {
+    if (isMobilePlatform &&
+        settings.notificationsEnabled &&
+        !repo.loadNotifPermissionPrompted()) {
       await repo.markNotifPermissionPrompted();
       final hasPerm = await notifService.hasPermission();
       if (!hasPerm) {
@@ -212,7 +215,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     }
 
     UpdateCheckResult? updRes;
-    if (settings.autoCheckUpdates || settings.notificationsEnabled) {
+    if (isMobilePlatform &&
+        (settings.autoCheckUpdates || settings.notificationsEnabled)) {
       updRes = await ref.read(appUpdaterProvider).checkForUpdate(force: false);
     }
 
@@ -223,8 +227,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
         animeRepo: ref.read(animeRepositoryProvider),
         mangaRepo: ref.read(mangaRepositoryProvider),
         updater: ref.read(appUpdaterProvider),
-        notifyPhone: true,
-        precheckedUpdate: updRes,
+        notifyPhone: isMobilePlatform,
+        precheckedUpdate: isMobilePlatform
+            ? updRes
+            : const UpdateCheckResult(status: UpdateCheckStatus.upToDate),
         forceBookmarkCheck: false,
         allowWebViewFallback: false,
       );
@@ -234,7 +240,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     }
 
     if (!mounted) return;
-    if (settings.autoCheckUpdates &&
+    if (isMobilePlatform &&
+        settings.autoCheckUpdates &&
         updRes != null &&
         updRes.status == UpdateCheckStatus.available &&
         updRes.update != null) {
@@ -301,13 +308,15 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
                         border: Border.all(
                           color: AppColors.danger.withValues(alpha: 0.35),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            blurRadius: 14,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
+                        boxShadow: isWindowsPlatform
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 6),
+                                ),
+                              ],
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,

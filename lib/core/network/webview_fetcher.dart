@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import '../utils/desktop_platform.dart';
 
 class WebViewFetchResult {
   const WebViewFetchResult({
@@ -16,12 +17,48 @@ class WebViewFetchResult {
   final String userAgent;
 }
 
-/// Fallback berbasis Chromium Android asli (`HeadlessInAppWebView`) khusus saat
-/// Cloudflare WAF menolak TLS fingerprint Dart `HttpClient` (HTTP 403 / Managed Challenge).
-/// Otomatis menangkap cookie (`cf_clearance`) & `User-Agent` agar request berikutnya
-/// kembali melesat lewat HTTP native tanpa perlu membuka WebView lagi.
+class _WarmOriginSession {
+  _WarmOriginSession(this.origin);
+
+  final String origin;
+  HeadlessInAppWebView? headless;
+  InAppWebViewController? controller;
+  bool ready = false;
+  bool disposed = false;
+  String userAgent = '';
+  String cookieHeader = '';
+  Timer? idleTimer;
+
+  void touch(VoidCallback onIdle) {
+    idleTimer?.cancel();
+    idleTimer = Timer(const Duration(minutes: 3), onIdle);
+  }
+
+  void dispose() {
+    if (disposed) return;
+    disposed = true;
+    ready = false;
+    idleTimer?.cancel();
+    idleTimer = null;
+    controller = null;
+    final h = headless;
+    headless = null;
+    if (h != null) {
+      unawaited(h.dispose());
+    }
+  }
+}
+
+/// Fallback berbasis Chromium/WebView2 asli (`HeadlessInAppWebView`) khusus saat
+/// Cloudflare WAF menolak TLS fingerprint client HTTP native.
+///
+/// Menyimpan sesi `HeadlessInAppWebView` tetap hangat (*warm pool*) per origin
+/// selama 3 menit agar request GET maupun POST (`admin-ajax.php`) berikutnya
+/// cukup menjalankan `fetch()` paralel di dalam origin yang sudah terbuka tanpa
+/// cold-boot Chromium atau render ulang seluruh halaman HTML.
 class WebViewDirectFetcher {
-  Future<void> _serialLock = Future<void>.value();
+  final Map<String, _WarmOriginSession> _sessions = {};
+  final Map<String, Future<WebViewFetchResult?>> _bootInFlight = {};
 
   static const List<String> _cfMarkers = [
     'just a moment',
@@ -46,34 +83,86 @@ class WebViewDirectFetcher {
     return false;
   }
 
-  Future<T?> _enqueue<T>(Future<T?> Function() task) {
-    final completer = Completer<T?>();
-    _serialLock = _serialLock.then((_) async {
-      try {
-        completer.complete(await task());
-      } catch (_) {
-        completer.complete(null);
-      }
-    });
-    return completer.future;
+  static bool get _platformSupported =>
+      !kIsWeb && (Platform.isAndroid || Platform.isWindows);
+
+  static String _originOf(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return '';
+    final portSeg = uri.hasPort ? ':${uri.port}' : '';
+    return '${uri.scheme}://${uri.host.toLowerCase()}$portSeg';
   }
 
-  Future<WebViewFetchResult?> fetchHtml(
-    String url, {
-    String? referer,
-    Duration timeout = const Duration(seconds: 15),
-  }) {
-    if (kIsWeb || !Platform.isAndroid) return Future.value(null);
-    return _enqueue(() => _runFetchHtml(url, referer: referer, timeout: timeout));
+  void _disposeSession(String origin) {
+    final s = _sessions.remove(origin);
+    s?.dispose();
   }
 
-  Future<WebViewFetchResult?> _runFetchHtml(
-    String url, {
+  Future<String> _readCookieHeader(WebUri targetUri) async {
+    try {
+      final cookies = await CookieManager.instance().getCookies(url: targetUri);
+      if (cookies.isEmpty) return '';
+      return cookies
+          .where((c) => c.name.isNotEmpty)
+          .map((c) => '${c.name}=${c.value ?? ''}')
+          .join('; ');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Pastikan sesi hangat untuk [origin] sudah terbuka & lolos Cloudflare.
+  /// Jika [bootUrl] langsung menjadi halaman awal, HTML-nya sekaligus dikembalikan.
+  Future<WebViewFetchResult?> _ensureWarmSession({
+    required String origin,
+    required String bootUrl,
     String? referer,
     required Duration timeout,
   }) async {
+    final existing = _sessions[origin];
+    if (existing != null && existing.ready && !existing.disposed && existing.controller != null) {
+      existing.touch(() => _disposeSession(origin));
+      return WebViewFetchResult(
+        html: '',
+        cookieHeader: existing.cookieHeader,
+        userAgent: existing.userAgent,
+      );
+    }
+
+    final inflight = _bootInFlight[origin];
+    if (inflight != null) {
+      await inflight;
+      final after = _sessions[origin];
+      if (after != null && after.ready && !after.disposed) {
+        return WebViewFetchResult(
+          html: '',
+          cookieHeader: after.cookieHeader,
+          userAgent: after.userAgent,
+        );
+      }
+    }
+
+    final future = _bootOriginSession(
+      origin: origin,
+      bootUrl: bootUrl,
+      referer: referer,
+      timeout: timeout,
+    ).whenComplete(() {
+      _bootInFlight.remove(origin);
+    });
+    _bootInFlight[origin] = future;
+    return future;
+  }
+
+  Future<WebViewFetchResult?> _bootOriginSession({
+    required String origin,
+    required String bootUrl,
+    String? referer,
+    required Duration timeout,
+  }) async {
+    _disposeSession(origin);
+    final session = _WarmOriginSession(origin);
     final completer = Completer<WebViewFetchResult?>();
-    HeadlessInAppWebView? headless;
     Timer? hardTimer;
     var finished = false;
     var polling = false;
@@ -82,36 +171,27 @@ class WebViewDirectFetcher {
       if (finished) return;
       finished = true;
       hardTimer?.cancel();
+      if (value != null && !session.disposed && session.controller != null) {
+        session.ready = true;
+        session.cookieHeader = value.cookieHeader;
+        session.userAgent = value.userAgent;
+        _sessions[origin] = session;
+        session.touch(() => _disposeSession(origin));
+      } else {
+        session.dispose();
+      }
       if (!completer.isCompleted) completer.complete(value);
-      final h = headless;
-      headless = null;
-      if (h != null) {
-        unawaited(h.dispose());
-      }
-    }
-
-    Future<String> buildCookieHeader(WebUri targetUri) async {
-      try {
-        final cookies = await CookieManager.instance().getCookies(url: targetUri);
-        if (cookies.isEmpty) return '';
-        return cookies
-            .where((c) => c.name.isNotEmpty)
-            .map((c) => '${c.name}=${c.value ?? ''}')
-            .join('; ');
-      } catch (_) {
-        return '';
-      }
     }
 
     Future<void> inspectPage(
       InAppWebViewController controller,
       WebUri? loadedUrl,
     ) async {
-      if (finished || polling) return;
+      if (finished || polling || session.disposed) return;
       polling = true;
       try {
         final deadline = DateTime.now().add(const Duration(seconds: 9));
-        while (!finished && DateTime.now().isBefore(deadline)) {
+        while (!finished && !session.disposed && DateTime.now().isBefore(deadline)) {
           final titleRaw =
               await controller.evaluateJavascript(source: 'document.title || ""');
           final htmlRaw = await controller.evaluateJavascript(
@@ -124,7 +204,8 @@ class WebViewDirectFetcher {
             final uaRaw = await controller.evaluateJavascript(
               source: 'navigator.userAgent || ""',
             );
-            final cookieHeader = await buildCookieHeader(loadedUrl ?? WebUri(url));
+            final cookieHeader = await _readCookieHeader(loadedUrl ?? WebUri(bootUrl));
+            session.controller = controller;
             finish(
               WebViewFetchResult(
                 html: html,
@@ -134,7 +215,7 @@ class WebViewDirectFetcher {
             );
             return;
           }
-          await Future<void>.delayed(const Duration(milliseconds: 550));
+          await Future<void>.delayed(const Duration(milliseconds: 220));
         }
         finish(null);
       } catch (_) {
@@ -147,9 +228,10 @@ class WebViewDirectFetcher {
     hardTimer = Timer(timeout, () => finish(null));
 
     try {
-      headless = HeadlessInAppWebView(
+      session.headless = HeadlessInAppWebView(
+        webViewEnvironment: windowsWebViewEnvironment,
         initialUrlRequest: URLRequest(
-          url: WebUri(url),
+          url: WebUri(bootUrl),
           headers: (referer != null && referer.isNotEmpty)
               ? {'Referer': referer}
               : null,
@@ -162,16 +244,19 @@ class WebViewDirectFetcher {
           cacheEnabled: true,
           mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
         ),
+        onWebViewCreated: (controller) {
+          session.controller = controller;
+        },
         onLoadStop: (controller, loadedUrl) {
           unawaited(inspectPage(controller, loadedUrl));
         },
         onReceivedError: (controller, request, error) {
-          if (request.isForMainFrame == true) {
+          if (request.isForMainFrame == true && !session.ready) {
             finish(null);
           }
         },
       );
-      await headless?.run();
+      await session.headless?.run();
     } catch (_) {
       finish(null);
     }
@@ -179,50 +264,102 @@ class WebViewDirectFetcher {
     return completer.future;
   }
 
-  /// Menjalankan POST form (`admin-ajax.php`) di dalam origin Chromium WebView asli
-  /// agar membawa cookie `cf_clearance` dan TLS fingerprint browser.
+  Future<WebViewFetchResult?> _warmFetchGet(
+    _WarmOriginSession session,
+    String url, {
+    required Duration timeout,
+  }) async {
+    final controller = session.controller;
+    if (controller == null || session.disposed || !session.ready) return null;
+    session.touch(() => _disposeSession(session.origin));
+
+    try {
+      final res = await controller
+          .callAsyncJavaScript(
+            functionBody: '''
+              const resp = await fetch(targetUrl, {
+                method: 'GET',
+                credentials: 'include',
+                headers: { 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8' }
+              });
+              const text = await resp.text();
+              return JSON.stringify({ status: resp.status, body: text });
+            ''',
+            arguments: {'targetUrl': url},
+          )
+          .timeout(timeout);
+
+      final raw = res?.value?.toString() ?? '';
+      if (raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final status =
+          decoded['status'] is num ? (decoded['status'] as num).toInt() : 200;
+      final body = decoded['body']?.toString() ?? '';
+      if (status >= 200 &&
+          status < 400 &&
+          body.length > 400 &&
+          !looksLikeChallenge(body, '')) {
+        return WebViewFetchResult(
+          html: body,
+          cookieHeader: session.cookieHeader,
+          userAgent: session.userAgent,
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<WebViewFetchResult?> fetchHtml(
+    String url, {
+    String? referer,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    if (!_platformSupported) return null;
+    final origin = _originOf(url);
+    if (origin.isEmpty) return null;
+
+    // 1) Jalur super cepat: pakai sesi hangat yang sudah terbuka via in-origin fetch() paralel!
+    final existing = _sessions[origin];
+    if (existing != null && existing.ready && !existing.disposed) {
+      final fast = await _warmFetchGet(existing, url, timeout: timeout);
+      if (fast != null) return fast;
+      // Sesi kadaluarsa / kena challenge baru -> reset & boot ulang sekali.
+      _disposeSession(origin);
+    }
+
+    // 2) Boot sesi hangat (langsung membuka `url` agar hemat 1 round-trip).
+    final booted = await _ensureWarmSession(
+      origin: origin,
+      bootUrl: url,
+      referer: referer,
+      timeout: timeout,
+    );
+    if (booted != null && booted.html.isNotEmpty) {
+      return booted;
+    }
+
+    // Jika request lain yang baru saja menyelesaikan boot untuk origin sama, langsung fetch `url`!
+    final warmed = _sessions[origin];
+    if (warmed != null && warmed.ready && !warmed.disposed) {
+      return _warmFetchGet(warmed, url, timeout: timeout);
+    }
+    return null;
+  }
+
+  /// Menjalankan POST form (`admin-ajax.php`) di dalam origin Chromium WebView hangat
+  /// tanpa reload halaman episode berulang kali.
   Future<({int statusCode, String body})?> postForm({
     required String originPageUrl,
     required String ajaxUrl,
     required Map<String, String> form,
     Duration timeout = const Duration(seconds: 14),
-  }) {
-    if (kIsWeb || !Platform.isAndroid) return Future.value(null);
-    return _enqueue(
-      () => _runPostForm(
-        originPageUrl: originPageUrl,
-        ajaxUrl: ajaxUrl,
-        form: form,
-        timeout: timeout,
-      ),
-    );
-  }
-
-  Future<({int statusCode, String body})?> _runPostForm({
-    required String originPageUrl,
-    required String ajaxUrl,
-    required Map<String, String> form,
-    required Duration timeout,
   }) async {
-    final completer = Completer<({int statusCode, String body})?>();
-    HeadlessInAppWebView? headless;
-    Timer? hardTimer;
-    var finished = false;
-    var startedPost = false;
-
-    void finish(({int statusCode, String body})? value) {
-      if (finished) return;
-      finished = true;
-      hardTimer?.cancel();
-      if (!completer.isCompleted) completer.complete(value);
-      final h = headless;
-      headless = null;
-      if (h != null) {
-        unawaited(h.dispose());
-      }
-    }
-
-    hardTimer = Timer(timeout, () => finish(null));
+    if (!_platformSupported) return null;
+    final origin = _originOf(ajaxUrl);
+    if (origin.isEmpty) return null;
 
     final encodedBody = form.entries
         .map(
@@ -231,25 +368,15 @@ class WebViewDirectFetcher {
         )
         .join('&');
 
-    try {
-      headless = HeadlessInAppWebView(
-        initialUrlRequest: URLRequest(url: WebUri(originPageUrl)),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          domStorageEnabled: true,
-          blockNetworkImage: true,
-          mediaPlaybackRequiresUserGesture: true,
-          cacheEnabled: true,
-        ),
-        onLoadStop: (controller, _) async {
-          if (finished || startedPost) return;
-          final titleRaw =
-              await controller.evaluateJavascript(source: 'document.title || ""');
-          if (looksLikeChallenge('', titleRaw?.toString() ?? '')) return;
-
-          startedPost = true;
-          try {
-            final res = await controller.callAsyncJavaScript(
+    Future<({int statusCode, String body})?> runPostOnSession(
+      _WarmOriginSession session,
+    ) async {
+      final controller = session.controller;
+      if (controller == null || session.disposed || !session.ready) return null;
+      session.touch(() => _disposeSession(origin));
+      try {
+        final res = await controller
+            .callAsyncJavaScript(
               functionBody: '''
                 const resp = await fetch(targetUrl, {
                   method: 'POST',
@@ -267,35 +394,49 @@ class WebViewDirectFetcher {
                 'targetUrl': ajaxUrl,
                 'formBody': encodedBody,
               },
-            );
-            final raw = res?.value?.toString() ?? '';
-            if (raw.isNotEmpty) {
-              final decoded = jsonDecode(raw);
-              if (decoded is Map) {
-                final status = decoded['status'] is num
-                    ? (decoded['status'] as num).toInt()
-                    : 200;
-                final body = decoded['body']?.toString() ?? '';
-                finish((statusCode: status, body: body));
-                return;
-              }
-            }
-            finish(null);
-          } catch (_) {
-            finish(null);
-          }
-        },
-        onReceivedError: (controller, request, error) {
-          if (request.isForMainFrame == true) {
-            finish(null);
-          }
-        },
-      );
-      await headless?.run();
-    } catch (_) {
-      finish(null);
+            )
+            .timeout(timeout);
+        final raw = res?.value?.toString() ?? '';
+        if (raw.isEmpty) return null;
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) return null;
+        final status =
+            decoded['status'] is num ? (decoded['status'] as num).toInt() : 200;
+        final body = decoded['body']?.toString() ?? '';
+        if (status == 403 || status == 503 || looksLikeChallenge(body, '')) {
+          return null;
+        }
+        return (statusCode: status, body: body);
+      } catch (_) {
+        return null;
+      }
     }
 
-    return completer.future;
+    // 1) Pakai sesi hangat jika sudah ada (~200-400ms tanpa reload HTML episode!)
+    final existing = _sessions[origin];
+    if (existing != null && existing.ready && !existing.disposed) {
+      final fast = await runPostOnSession(existing);
+      if (fast != null) return fast;
+      _disposeSession(origin);
+    }
+
+    // 2) Boot sesi hangat di origin tersebut lalu kirim POST
+    await _ensureWarmSession(
+      origin: origin,
+      bootUrl: originPageUrl,
+      timeout: timeout,
+    );
+    final warmed = _sessions[origin];
+    if (warmed != null && warmed.ready && !warmed.disposed) {
+      return runPostOnSession(warmed);
+    }
+    return null;
+  }
+
+  void disposeAll() {
+    for (final s in _sessions.values.toList()) {
+      s.dispose();
+    }
+    _sessions.clear();
   }
 }

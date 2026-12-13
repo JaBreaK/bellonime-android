@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:bellonime/core/network/sni_fragment_relay.dart';
+import 'package:bellonime/core/network/windows_curl_client.dart';
 import 'package:bellonime/data/scrapers/otakudesu_scraper.dart';
 import 'package:bellonime/data/scrapers/samehadaku_scraper.dart';
 import 'package:bellonime/data/scrapers/scraper_utils.dart';
@@ -433,6 +435,32 @@ void main() {
       expect(ep.qualities.first.serverList.first.serverId, 'od|1234|0|720p');
       expect(ep.downloadData?.qualities.first.size, '120 MB');
       expect(ep.relatedEpisodes.first.title, 'Episode 5');
+    });
+  });
+
+  group('WindowsCurlClient response decoding', () {
+    test('parses plain HTML body and trailing status/url metadata', () {
+      final raw = utf8.encode(
+        '<html><title>Samehadaku</title></html>\n__BELLONIME_META__:200\thttps://v2.samehadaku.how/',
+      );
+      final parsed = WindowsCurlClient.parseRawOutput(raw);
+      expect(parsed, isNotNull);
+      expect(parsed!.statusCode, 200);
+      expect(parsed.finalUrl, 'https://v2.samehadaku.how/');
+      expect(parsed.body, '<html><title>Samehadaku</title></html>');
+    });
+
+    test('transparently decompresses gzip body before metadata marker', () {
+      const html = '<html><body><h1>Sousou no Frieren</h1></body></html>';
+      final gzBody = gzip.encode(utf8.encode(html));
+      final meta = utf8.encode(
+        '\n__BELLONIME_META__:200\thttps://v2.samehadaku.how/anime/frieren/',
+      );
+      final parsed = WindowsCurlClient.parseRawOutput([...gzBody, ...meta]);
+      expect(parsed, isNotNull);
+      expect(parsed!.statusCode, 200);
+      expect(parsed.body, html);
+      expect(parsed.finalUrl, 'https://v2.samehadaku.how/anime/frieren/');
     });
   });
 }

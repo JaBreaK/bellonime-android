@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
+import '../../../core/utils/desktop_platform.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/stream_selector.dart';
 import '../../../core/utils/video_bridge_script.dart';
@@ -118,6 +120,11 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
 
   Future<void> _restorePortraitUi() async {
     try {
+      if (isDesktopPlatform) {
+        await setDesktopFullscreen(false);
+        return;
+      }
+      if (!isMobilePlatform) return;
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.portraitUp,
         DeviceOrientation.portraitDown,
@@ -133,11 +140,15 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     setState(() => _isManualFullscreen = next);
     if (next) {
       try {
-        await SystemChrome.setPreferredOrientations([
-          DeviceOrientation.landscapeLeft,
-          DeviceOrientation.landscapeRight,
-        ]);
-        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        if (isDesktopPlatform) {
+          await setDesktopFullscreen(true);
+        } else if (isMobilePlatform) {
+          await SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+        }
       } catch (_) {}
     } else {
       await _restorePortraitUi();
@@ -536,36 +547,60 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
         detail.synopsis.trim() != '-';
     final related = detail != null ? _sortedRelated(detail) : const <RelatedEpisode>[];
 
-    return PopScope(
-      canPop: !isFs,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && isFs) {
-          setState(() {
-            _isEmbedFullscreen = false;
-            _isManualFullscreen = false;
-          });
-          _restorePortraitUi();
-        }
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_isAnyFullscreen) {
+            setState(() {
+              _isEmbedFullscreen = false;
+              _isManualFullscreen = false;
+            });
+            _restorePortraitUi();
+          }
+        },
+        const SingleActivator(LogicalKeyboardKey.f11): () {
+          if (isDesktopPlatform &&
+              !_loading &&
+              !_resolvingServer &&
+              _activeStreamUrl.isNotEmpty) {
+            _toggleManualFullscreen();
+          }
+        },
       },
-      child: Scaffold(
-        backgroundColor: isFs ? Colors.black : AppColors.bg,
-        body: Column(
-          children: [
-            // Tetap pertahankan slot index 0 agar toggle fullscreen TIDAK menggeser/unmount WebView video!
-            SizedBox(
-              width: screenSize.width,
-              height: isFs ? 0 : topInset,
-              child: const ColoredBox(color: Colors.black),
-            ),
+      child: Focus(
+        autofocus: isDesktopPlatform,
+        child: PopScope(
+          canPop: !isFs,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && isFs) {
+              setState(() {
+                _isEmbedFullscreen = false;
+                _isManualFullscreen = false;
+              });
+              _restorePortraitUi();
+            }
+          },
+          child: Scaffold(
+            backgroundColor: isFs ? Colors.black : AppColors.bg,
+            body: Column(
+              children: [
+                // Tetap pertahankan slot index 0 agar toggle fullscreen TIDAK menggeser/unmount WebView video!
+                SizedBox(
+                  width: screenSize.width,
+                  height: isFs ? 0 : topInset,
+                  child: const ColoredBox(color: Colors.black),
+                ),
 
-            // Sticky 16:9 Hybrid Video Player (key & posisi tree stabil agar tidak reload saat fullscreen)
-            SizedBox(
-              key: const ValueKey('bellonime-player-slot'),
-              width: screenSize.width,
-              height: isFs
-                  ? screenSize.height
-                  : (screenSize.width * 9 / 16)
-                      .clamp(200.0, screenSize.height * 0.54),
+                // Sticky 16:9 Hybrid Video Player (key & posisi tree stabil agar tidak reload saat fullscreen)
+                SizedBox(
+                  key: const ValueKey('bellonime-player-slot'),
+                  width: screenSize.width,
+                  height: isFs
+                      ? screenSize.height
+                      : (screenSize.width * 9 / 16).clamp(
+                          200.0,
+                          screenSize.height * (isDesktopPlatform ? 0.62 : 0.54),
+                        ),
               child: Container(
                 color: Colors.black,
                 child: Stack(
@@ -748,13 +783,15 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
                             color: AppColors.surfaceElevated.withValues(alpha: 0.94),
                             borderRadius: BorderRadius.circular(11),
                             border: Border.all(color: AppColors.borderMedium),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.55),
-                                blurRadius: 16,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
+                            boxShadow: isWindowsPlatform
+                                ? null
+                                : [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.55),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1229,6 +1266,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
           ],
         ),
       ),
+    ),
+      ),
     );
   }
 }
@@ -1289,6 +1328,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   ];
 
   bool _useNativePlayer = false;
+  bool _useDirectHtmlWrapper = false;
   VideoPlayerController? _videoController;
   ChewieController? _chewieController;
   bool _nativeLoading = false;
@@ -1305,11 +1345,66 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   void initState() {
     super.initState();
     if (_isDirectStream(widget.url)) {
-      _useNativePlayer = true;
-      _initNativePlayer();
+      if (isWindowsPlatform) {
+        _useDirectHtmlWrapper = true;
+        _startLoadTimeout();
+      } else {
+        _useNativePlayer = true;
+        _initNativePlayer();
+      }
     } else {
       _startLoadTimeout();
     }
+  }
+
+  String _buildDirectVideoHtml(String streamUrl) {
+    final encodedUrl = jsonEncode(streamUrl);
+    final isHls = RegExp(r'\.m3u8(\?.*)?$', caseSensitive: false).hasMatch(streamUrl);
+    return '''
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  video { width: 100%; height: 100%; background: #000; object-fit: contain; outline: none; }
+</style>
+</head>
+<body>
+<video id="bellonime-video" controls autoplay playsinline></video>
+<script>
+(function() {
+  var src = $encodedUrl;
+  var video = document.getElementById('bellonime-video');
+  function fallbackSrc() { video.src = src; video.play().catch(function(){}); }
+  if (${isHls ? 'true' : 'false'}) {
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      fallbackSrc();
+    } else {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+      s.onload = function() {
+        if (window.Hls && Hls.isSupported()) {
+          var hls = new Hls({ enableWorker: true });
+          hls.loadSource(src);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, function() { video.play().catch(function(){}); });
+        } else {
+          fallbackSrc();
+        }
+      };
+      s.onerror = fallbackSrc;
+      document.head.appendChild(s);
+    }
+  } else {
+    fallbackSrc();
+  }
+})();
+</script>
+</body>
+</html>
+''';
   }
 
   @override
@@ -1528,10 +1623,19 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
       fit: StackFit.expand,
       children: [
         InAppWebView(
-          initialUrlRequest: URLRequest(
-            url: WebUri(widget.url),
-            headers: referer != null ? {'Referer': referer} : null,
-          ),
+          webViewEnvironment: windowsWebViewEnvironment,
+          initialUrlRequest: _useDirectHtmlWrapper
+              ? null
+              : URLRequest(
+                  url: WebUri(widget.url),
+                  headers: referer != null ? {'Referer': referer} : null,
+                ),
+          initialData: _useDirectHtmlWrapper
+              ? InAppWebViewInitialData(
+                  data: _buildDirectVideoHtml(widget.url),
+                  baseUrl: WebUri(referer ?? widget.url),
+                )
+              : null,
           initialUserScripts: UnmodifiableListView<UserScript>([
             UserScript(
               source: buildVideoBridgeScript(resumeSeconds: widget.resumeSeconds),
@@ -1614,20 +1718,28 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           },
           onEnterFullscreen: (_) async {
             widget.onFullscreenChanged(true);
-            await SystemChrome.setPreferredOrientations([
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]);
-            await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+            if (isDesktopPlatform) {
+              await setDesktopFullscreen(true);
+            } else if (isMobilePlatform) {
+              await SystemChrome.setPreferredOrientations([
+                DeviceOrientation.landscapeLeft,
+                DeviceOrientation.landscapeRight,
+              ]);
+              await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+            }
           },
           onExitFullscreen: (_) async {
             widget.onFullscreenChanged(false);
-            await SystemChrome.setPreferredOrientations([
-              DeviceOrientation.portraitUp,
-              DeviceOrientation.portraitDown,
-            ]);
-            await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-            SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
+            if (isDesktopPlatform) {
+              await setDesktopFullscreen(false);
+            } else if (isMobilePlatform) {
+              await SystemChrome.setPreferredOrientations([
+                DeviceOrientation.portraitUp,
+                DeviceOrientation.portraitDown,
+              ]);
+              await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+              SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
+            }
           },
         ),
         if (_webProgress < 100)

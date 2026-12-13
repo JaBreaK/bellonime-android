@@ -11,7 +11,9 @@ coverage/
 # Android generated (rebuilt via scripts/setup_android.sh)
 /android/
 /dist_apks/
+/dist_windows/
 *.apk
+*.zip
 *.jks
 *.keystore
 key.properties

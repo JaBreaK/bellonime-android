@@ -38,9 +38,11 @@ enum GridDensity {
     return switch (this) {
       GridDensity.two => screenWidth >= 900 ? 4 : 2,
       GridDensity.three => screenWidth >= 900 ? 5 : 3,
-      GridDensity.auto => screenWidth >= 900
-          ? 5
-          : (screenWidth >= 640 ? 4 : (screenWidth >= 420 ? 3 : 2)),
+      GridDensity.auto => screenWidth >= 1240
+          ? 6
+          : (screenWidth >= 900
+              ? 5
+              : (screenWidth >= 640 ? 4 : (screenWidth >= 420 ? 3 : 2))),
     };
   }
 
