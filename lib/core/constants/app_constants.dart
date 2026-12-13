@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 enum MediaSource {
   samehadaku,
   otakudesu,
+  sokuja,
   belloreaper;
 
   String get id => name;
@@ -10,24 +11,28 @@ enum MediaSource {
   String get label => switch (this) {
         MediaSource.samehadaku => 'Samehadaku',
         MediaSource.otakudesu => 'Otakudesu',
+        MediaSource.sokuja => 'Sokuja',
         MediaSource.belloreaper => 'Belloreaper',
       };
 
   String get subtitle => switch (this) {
         MediaSource.samehadaku => 'Anime Ongoing',
         MediaSource.otakudesu => 'Batch & Klasik',
+        MediaSource.sokuja => 'Direct MP4 HD',
         MediaSource.belloreaper => 'Manga & Manhwa',
       };
 
   String get badge => switch (this) {
         MediaSource.samehadaku => 'Update Harian',
         MediaSource.otakudesu => 'Batch Lengkap',
+        MediaSource.sokuja => 'Tanpa Iklan',
         MediaSource.belloreaper => 'HD Reader',
       };
 
   String get description => switch (this) {
         MediaSource.samehadaku => 'Episode terbaru & server HD',
         MediaSource.otakudesu => 'Arsip anime & batch lengkap',
+        MediaSource.sokuja => 'Streaming MP4 langsung & 4 mirror HD',
         MediaSource.belloreaper => 'Manga & manhwa sub Indo',
       };
 
@@ -37,12 +42,14 @@ enum MediaSource {
   Color get accentColor => switch (this) {
         MediaSource.samehadaku => const Color(0xFFFB923C),
         MediaSource.otakudesu => const Color(0xFF60A5FA),
+        MediaSource.sokuja => const Color(0xFF34D399),
         MediaSource.belloreaper => const Color(0xFFC084FC),
       };
 
   IconData get icon => switch (this) {
         MediaSource.samehadaku => Icons.explore_outlined,
         MediaSource.otakudesu => Icons.tv_rounded,
+        MediaSource.sokuja => Icons.bolt_rounded,
         MediaSource.belloreaper => Icons.menu_book_rounded,
       };
 
@@ -76,14 +83,23 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.8.1';
-  static const int appBuildNumber = 16;
+  static const String appVersion = '1.9.0';
+  static const int appBuildNumber = 17;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.8.1',
+      version: '1.9.0',
       tag: 'Terbaru',
+      changes: [
+        'Sumber baru Sokuja (Direct MP4 HD · Tanpa Iklan) tertanam langsung di aplikasi — streaming file MP4 asli per kualitas (480p/720p/1080p) dengan 4 mirror CDN auto-failover, pencarian JSON instan, 90 genre, dan 1-request Home Bundle (Populer Mingguan + Terbaru + Ongoing + Tamat).',
+        'Chip sumber di halaman Pencarian kini bisa digeser horizontal agar 4 sumber (Samehadaku, Otakudesu, Sokuja, Belloreaper) tetap lega di semua ukuran layar.',
+        'Tambahkan auto-failover deteksi error media langsung pada HTML5 video player Windows.',
+      ],
+    ),
+    (
+      version: '1.8.1',
+      tag: 'v1.8.1',
       changes: [
         'Perbaiki notifikasi update & episode latar belakang: JobScheduler kini tidak ter-reset setiap kali aplikasi dibuka dan tetap aktif setelah HP di-restart (setPersisted + RECEIVE_BOOT_COMPLETED).',
         'Percepat interval cek pembaruan otomatis dari 12 jam menjadi 30 menit serta aktifkan cek otomatis saat aplikasi dibuka kembali dari latar belakang.',
@@ -191,6 +207,7 @@ class AppConstants {
 
   static const String defaultSamehadakuBaseUrl = 'https://v2.samehadaku.how';
   static const String defaultOtakudesuBaseUrl = 'https://otakudesu.blog';
+  static const String defaultSokujaBaseUrl = 'https://x6.sokuja.uk';
 
   static const String shngmBaseUrl = String.fromEnvironment(
     'BELLOREAPER_API_URL',
@@ -259,6 +276,33 @@ class AppConstants {
     ),
   ];
 
+  static const List<SourceTabConfig> sokujaTabs = [
+    SourceTabConfig(
+      id: 'latest',
+      label: 'Terbaru',
+      endpoint: 'latest',
+      dotColor: Color(0xFF34D399),
+    ),
+    SourceTabConfig(
+      id: 'ongoing',
+      label: 'Ongoing',
+      endpoint: 'ongoing',
+      dotColor: Color(0xFF60A5FA),
+    ),
+    SourceTabConfig(
+      id: 'completed',
+      label: 'Tamat',
+      endpoint: 'completed',
+      dotColor: Color(0xFFFB923C),
+    ),
+    SourceTabConfig(
+      id: 'popular',
+      label: 'Populer',
+      endpoint: 'popular',
+      dotColor: Color(0xFFC084FC),
+    ),
+  ];
+
   static const List<SourceTabConfig> belloreaperTabs = [
     SourceTabConfig(
       id: 'project',
@@ -289,6 +333,7 @@ class AppConstants {
   static List<SourceTabConfig> tabsFor(MediaSource source) => switch (source) {
         MediaSource.samehadaku => samehadakuTabs,
         MediaSource.otakudesu => otakudesuTabs,
+        MediaSource.sokuja => sokujaTabs,
         MediaSource.belloreaper => belloreaperTabs,
       };
 }

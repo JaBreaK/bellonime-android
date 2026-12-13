@@ -6,6 +6,7 @@ import '../../core/utils/stream_selector.dart';
 import '../models/anime_models.dart';
 import '../scrapers/otakudesu_scraper.dart';
 import '../scrapers/samehadaku_scraper.dart';
+import '../scrapers/sokuja_scraper.dart';
 import 'library_repository.dart';
 
 typedef AnimeHomeBundle = ({
@@ -102,15 +103,17 @@ final List<GenreItem> defaultOtakudesuGenres = sortGenresByPriority(
   (g) => g.genreId,
 );
 
-/// Repository Anime 100% mandiri di dalam aplikasi (embedded Samehadaku & Otakudesu scraper + multi-tier TTL cache).
+/// Repository Anime 100% mandiri di dalam aplikasi (embedded Samehadaku, Otakudesu & Sokuja scraper + multi-tier TTL cache).
 class AnimeRepository {
   AnimeRepository(ApiClients clients, {LibraryRepository? libraryRepo})
       : _samehadaku = SamehadakuScraper(clients),
         _otakudesu = OtakudesuScraper(clients),
+        _sokuja = SokujaScraper(clients),
         _libraryRepo = libraryRepo;
 
   final SamehadakuScraper _samehadaku;
   final OtakudesuScraper _otakudesu;
+  final SokujaScraper _sokuja;
   final LibraryRepository? _libraryRepo;
 
   final Map<MediaSource, ({List<AnimeItem> items, DateTime expiresAt})>
@@ -126,10 +129,12 @@ class AnimeRepository {
   final Map<String, ({String url, DateTime expiresAt})> _serverUrlCache = {};
   final Set<String> _episodePrefetching = {};
 
-  static List<GenreItem> fallbackGenresFor(MediaSource source) =>
-      source == MediaSource.samehadaku
-          ? defaultSamehadakuGenres
-          : defaultOtakudesuGenres;
+  static List<GenreItem> fallbackGenresFor(MediaSource source) => switch (source) {
+        MediaSource.samehadaku => defaultSamehadakuGenres,
+        MediaSource.otakudesu => defaultOtakudesuGenres,
+        MediaSource.sokuja => defaultSamehadakuGenres,
+        MediaSource.belloreaper => defaultSamehadakuGenres,
+      };
 
   /// Kembalikan daftar genre secara sinkron (RAM -> disk cache -> bawaan) agar UI tampil instan 0ms.
   List<GenreItem> getInstantGenres(MediaSource source) {
@@ -181,6 +186,51 @@ class AnimeRepository {
         );
       }
       return (carousel: bundle.top10, defaultFeed: bundle.recent);
+    } else if (source == MediaSource.sokuja) {
+      if (!forceRefresh) {
+        final car = _carouselCache[source];
+        final lat = _paginatedCache['${source.id}::latest::1'];
+        if (car != null &&
+            car.expiresAt.isAfter(now) &&
+            lat != null &&
+            lat.expiresAt.isAfter(now)) {
+          return (carousel: car.items, defaultFeed: lat.page);
+        }
+      }
+
+      final bundle = await _sokuja.fetchHomeBundle(
+        forceRefresh: forceRefresh,
+      );
+      if (bundle == null) return null;
+
+      if (bundle.popular.isNotEmpty) {
+        _carouselCache[source] = (
+          items: bundle.popular,
+          expiresAt: now.add(const Duration(minutes: 5)),
+        );
+      }
+      if (bundle.latest.items.isNotEmpty) {
+        _storePaginatedCache(
+          '${source.id}::latest::1',
+          bundle.latest,
+          const Duration(minutes: 3),
+        );
+      }
+      if (bundle.ongoing.items.isNotEmpty) {
+        _storePaginatedCache(
+          '${source.id}::ongoing::1',
+          bundle.ongoing,
+          const Duration(minutes: 3),
+        );
+      }
+      if (bundle.completed.items.isNotEmpty) {
+        _storePaginatedCache(
+          '${source.id}::completed::1',
+          bundle.completed,
+          const Duration(minutes: 3),
+        );
+      }
+      return (carousel: bundle.popular, defaultFeed: bundle.latest);
     } else {
       if (!forceRefresh) {
         final car = _carouselCache[source];
@@ -236,9 +286,13 @@ class AnimeRepository {
       }
     }
 
-    final items = source == MediaSource.samehadaku
-        ? await _samehadaku.fetchTop10(forceRefresh: forceRefresh)
-        : await _otakudesu.fetchHomeOngoing(forceRefresh: forceRefresh);
+    final items = switch (source) {
+      MediaSource.samehadaku =>
+        await _samehadaku.fetchTop10(forceRefresh: forceRefresh),
+      MediaSource.sokuja =>
+        await _sokuja.fetchPopularCarousel(forceRefresh: forceRefresh),
+      _ => await _otakudesu.fetchHomeOngoing(forceRefresh: forceRefresh),
+    };
     if (items.isNotEmpty) {
       _carouselCache[source] = (
         items: items,
@@ -268,9 +322,13 @@ class AnimeRepository {
       }
     }
 
-    final raw = source == MediaSource.samehadaku
-        ? await _samehadaku.fetchGenres(forceRefresh: forceRefresh)
-        : await _otakudesu.fetchGenres(forceRefresh: forceRefresh);
+    final raw = switch (source) {
+      MediaSource.samehadaku =>
+        await _samehadaku.fetchGenres(forceRefresh: forceRefresh),
+      MediaSource.sokuja =>
+        await _sokuja.fetchGenres(forceRefresh: forceRefresh),
+      _ => await _otakudesu.fetchGenres(forceRefresh: forceRefresh),
+    };
     final sorted = sortGenresByPriority(
       raw,
       (g) => g.genreId.isNotEmpty ? g.genreId : g.title,
@@ -332,19 +390,26 @@ class AnimeRepository {
       }
     }
 
-    final res = source == MediaSource.samehadaku
-        ? await _samehadaku.fetchPaginated(
-            endpoint,
-            page: safePage,
-            cancelToken: cancelToken,
-            forceRefresh: forceRefresh,
-          )
-        : await _otakudesu.fetchPaginated(
-            endpoint,
-            page: safePage,
-            cancelToken: cancelToken,
-            forceRefresh: forceRefresh,
-          );
+    final res = switch (source) {
+      MediaSource.samehadaku => await _samehadaku.fetchPaginated(
+          endpoint,
+          page: safePage,
+          cancelToken: cancelToken,
+          forceRefresh: forceRefresh,
+        ),
+      MediaSource.sokuja => await _sokuja.fetchPaginated(
+          endpoint,
+          page: safePage,
+          cancelToken: cancelToken,
+          forceRefresh: forceRefresh,
+        ),
+      _ => await _otakudesu.fetchPaginated(
+          endpoint,
+          page: safePage,
+          cancelToken: cancelToken,
+          forceRefresh: forceRefresh,
+        ),
+    };
     if (res != null && res.items.isNotEmpty) {
       _storePaginatedCache(cacheKey, res, const Duration(minutes: 3));
     }
@@ -360,9 +425,12 @@ class AnimeRepository {
     assert(source.isAnime);
     final q = query.trim();
     if (q.isEmpty) return const [];
-    return source == MediaSource.samehadaku
-        ? _samehadaku.search(q, page: page, cancelToken: cancelToken)
-        : _otakudesu.search(q, cancelToken: cancelToken);
+    return switch (source) {
+      MediaSource.samehadaku =>
+        _samehadaku.search(q, page: page, cancelToken: cancelToken),
+      MediaSource.sokuja => _sokuja.search(q, cancelToken: cancelToken),
+      _ => _otakudesu.search(q, cancelToken: cancelToken),
+    };
   }
 
   Future<AnimeDetail?> fetchDetail(
@@ -377,15 +445,20 @@ class AnimeRepository {
       return cached.detail;
     }
 
-    final detail = source == MediaSource.samehadaku
-        ? await _samehadaku.fetchDetail(
-            animeId,
-            allowWebViewFallback: allowWebViewFallback,
-          )
-        : await _otakudesu.fetchDetail(
-            animeId,
-            allowWebViewFallback: allowWebViewFallback,
-          );
+    final detail = switch (source) {
+      MediaSource.samehadaku => await _samehadaku.fetchDetail(
+          animeId,
+          allowWebViewFallback: allowWebViewFallback,
+        ),
+      MediaSource.sokuja => await _sokuja.fetchDetail(
+          animeId,
+          allowWebViewFallback: allowWebViewFallback,
+        ),
+      _ => await _otakudesu.fetchDetail(
+          animeId,
+          allowWebViewFallback: allowWebViewFallback,
+        ),
+    };
     if (detail != null) {
       if (_detailCache.length >= 24) {
         _detailCache.remove(_detailCache.keys.first);
@@ -406,9 +479,11 @@ class AnimeRepository {
       return cached.detail;
     }
 
-    var detail = source == MediaSource.samehadaku
-        ? await _samehadaku.fetchEpisode(episodeId)
-        : await _otakudesu.fetchEpisode(episodeId);
+    var detail = switch (source) {
+      MediaSource.samehadaku => await _samehadaku.fetchEpisode(episodeId),
+      MediaSource.sokuja => await _sokuja.fetchEpisode(episodeId),
+      _ => await _otakudesu.fetchEpisode(episodeId),
+    };
     if (detail == null) return null;
 
     // Jika poster Otakudesu kosong, ambil secara sinkron 0ms dari cache detail di RAM saja
@@ -484,9 +559,11 @@ class AnimeRepository {
       return cached.url;
     }
 
-    final resolved = source == MediaSource.samehadaku
-        ? await _samehadaku.fetchServerUrl(serverId)
-        : await _otakudesu.fetchServerUrl(serverId);
+    final resolved = switch (source) {
+      MediaSource.samehadaku => await _samehadaku.fetchServerUrl(serverId),
+      MediaSource.sokuja => await _sokuja.fetchServerUrl(serverId),
+      _ => await _otakudesu.fetchServerUrl(serverId),
+    };
     if (resolved != null && resolved.isNotEmpty) {
       if (_serverUrlCache.length >= 48) {
         _serverUrlCache.remove(_serverUrlCache.keys.first);
@@ -501,8 +578,10 @@ class AnimeRepository {
 
   Future<AnimeBatchDetail?> fetchBatch(MediaSource source, String batchId) async {
     assert(source.isAnime);
-    return source == MediaSource.samehadaku
-        ? _samehadaku.fetchBatch(batchId)
-        : _otakudesu.fetchBatch(batchId);
+    return switch (source) {
+      MediaSource.samehadaku => _samehadaku.fetchBatch(batchId),
+      MediaSource.sokuja => Future.value(null),
+      _ => _otakudesu.fetchBatch(batchId),
+    };
   }
 }

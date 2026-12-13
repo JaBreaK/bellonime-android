@@ -1,6 +1,6 @@
 # BelloNime Flutter (Android Native)
 
-Aplikasi Android native **BelloNime** — streaming anime (**Samehadaku**, **Otakudesu**) dan baca komik/manga/manhwa (**Belloreaper**) dengan desain **minimalist monochrome `Inter`** yang ringan untuk perangkat low-end.
+Aplikasi native **BelloNime** (Android & Windows) — streaming anime (**Samehadaku**, **Otakudesu**, **Sokuja Direct MP4**) dan baca komik/manga/manhwa (**Belloreaper**) dengan desain **minimalist monochrome `Inter`** yang ringan.
 
 ## Fitur Utama
 - **Multi-Source Portal (`/`):** resume pill otomatis sesuai sumber terakhir, 3 kartu sumber, akses cepat Koleksi.

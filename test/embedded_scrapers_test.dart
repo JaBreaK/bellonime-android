@@ -6,6 +6,7 @@ import 'package:bellonime/core/network/windows_curl_client.dart';
 import 'package:bellonime/data/scrapers/otakudesu_scraper.dart';
 import 'package:bellonime/data/scrapers/samehadaku_scraper.dart';
 import 'package:bellonime/data/scrapers/scraper_utils.dart';
+import 'package:bellonime/data/scrapers/sokuja_scraper.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -461,6 +462,162 @@ void main() {
       expect(parsed!.statusCode, 200);
       expect(parsed.body, html);
       expect(parsed.finalUrl, 'https://v2.samehadaku.how/anime/frieren/');
+    });
+  });
+
+  group('SokujaScraper pure parsers', () {
+    test('resolves Next.js _next/image proxy URLs and relative paths', () {
+      expect(
+        SokujaScraper.resolveMediaUrl(
+          '/_next/image/?url=%2Fuploads%2F2026%2F09%2Fposter.webp&amp;w=640&amp;q=75',
+          'https://x6.sokuja.uk',
+        ),
+        'https://x6.sokuja.uk/uploads/2026/09/poster.webp',
+      );
+      expect(
+        SokujaScraper.resolveMediaUrl(
+          '/uploads/2026/12/thumb.webp',
+          'https://x6.sokuja.uk',
+        ),
+        'https://x6.sokuja.uk/uploads/2026/12/thumb.webp',
+      );
+    });
+
+    test('parses home bundle (popular, ongoing, completed, and latest flight cards)', () {
+      const flightPayload =
+          r'1:["$","$L3e","ep-11240",{"prefetch":false,"href":"/ao-ashi-season-2-episode-11-subtitle-indonesia/","children":[["$","div",null,{"children":[["$","$L3f",null,{"src":"/uploads/2026/12/ao.webp","alt":"Ao Ashi Season 2"}],["$","span",null,{"children":["EP ","11"]}],["$","span",null,{"children":"TV"}],["$","span",null,{"children":"Ongoing"}]]}],["$","div",null,{"children":[["$","span",null,{"children":["Episode ","11"]}],["$","span",null,{"children":["· ","2 jam lalu"]}]]}]]}]';
+      final html = '''
+        <h2>Anime Populer Mingguan</h2>
+        <div><a class="group block" href="/anime/black-clover-season-2-subtitle-indonesia/">
+          <img alt="Black Clover Season 2" src="/_next/image/?url=%2Fuploads%2Fbc.webp&amp;w=640&amp;q=75" />
+          <span>TV</span><span>★ 8.7</span>
+        </a></div>
+        <h2>Ongoing Series</h2>
+        <div><a class="group block" href="/anime/ao-ashi-season-2-subtitle-indonesia/">
+          <img alt="Ao Ashi Season 2" src="/uploads/ao.webp" />
+          <span>TV</span>
+        </a></div>
+        <h2>Anime Completed</h2>
+        <div><a class="group block" href="/anime/bleach-subtitle-indonesia/">
+          <img alt="Bleach" src="https://gbr.sokuja.uk/bleach.jpg" />
+          <span>TV</span>
+        </a></div>
+        <h2>Update Terbaru</h2>
+        <a href="/?page=2">2</a>
+        <script>self.__next_f.push(${jsonEncode([1, flightPayload])})</script>
+      ''';
+
+      final bundle = SokujaScraper.parseHomeBundleHtml(html);
+      expect(bundle.popular.length, 1);
+      expect(bundle.popular.first.title, 'Black Clover Season 2');
+      expect(bundle.popular.first.rank, 1);
+      expect(bundle.popular.first.poster, 'https://x6.sokuja.uk/uploads/bc.webp');
+      expect(bundle.ongoing.items.length, 1);
+      expect(bundle.completed.items.length, 1);
+      expect(bundle.latest.items.length, 1);
+      expect(bundle.latest.items.first.title, 'Ao Ashi Season 2');
+      expect(bundle.latest.items.first.episodes, '11');
+      expect(bundle.latest.items.first.episodeId, 'ao-ashi-season-2-episode-11-subtitle-indonesia');
+      expect(bundle.latest.items.first.releasedOn, '2 jam lalu');
+      expect(bundle.latest.hasNext, isTrue);
+    });
+
+    test('parses native search JSON and genres HTML', () {
+      const searchJson = '''
+        {"results":[{"slug":"one-piece-subtitle-indonesia","title":"One Piece","thumbnailUrl":"https://gbr.sokuja.uk/op.jpg","type":"TV","status":"Hiatus","score":"8.72"}]}
+      ''';
+      final items = SokujaScraper.parseSearchJson(searchJson);
+      expect(items.length, 1);
+      expect(items.first.animeId, 'one-piece-subtitle-indonesia');
+      expect(items.first.score, '8.72');
+
+      const genreHtml =
+          '<a href="/genre/action/"><span>Action</span><span>337</span></a>'
+          '<a href="/genre/isekai/"><span>Isekai</span><span>120</span></a>';
+      final genres = SokujaScraper.parseGenresHtml(genreHtml);
+      expect(genres.length, 2);
+      expect(genres.first.genreId, 'action');
+    });
+
+    test('parses detail HTML with flight episodes and episode HTML with expanded MP4 CDN mirrors', () {
+      final flightEps = jsonEncode([
+        {
+          'id': 10866,
+          'slug': 'one-piece-episode-1179-subtitle-indonesia',
+          'title': 'One Piece Episode 1179',
+          'episodeNumber': 1179,
+          'createdAt': r'$D2026-09-20T16:00:00Z',
+        },
+        {
+          'id': 10867,
+          'slug': 'one-piece-episode-1180-subtitle-indonesia',
+          'title': 'One Piece Episode 1180',
+          'episodeNumber': 1180,
+          'createdAt': r'$D2026-09-27T16:00:00Z',
+        },
+      ]);
+      final detailHtml = '''
+        <h1>One Piece Subtitle Indonesia</h1>
+        <script type="application/ld+json">{"alternateName":"ワンピース","ratingValue":87.2,"bestRating":100,"image":"https://gbr.sokuja.uk/op.jpg"}</script>
+        <dl class="space-y-2">
+          <dt>Status</dt><dd>Ongoing</dd>
+          <dt>Tipe</dt><dd>TV</dd>
+          <dt>Studio</dt><dd>Toei Animation</dd>
+          <dt>Tahun</dt><dd>1999</dd>
+        </dl>
+        <a href="/genre/action/">Action</a>
+        <div class="prose"><p>Petualangan Monkey D. Luffy.</p></div>
+        <div>Informasi Anime</div>
+        <script>self.__next_f.push(${jsonEncode([1, 'episodes:$flightEps'])})</script>
+      ''';
+      final det = SokujaScraper.parseDetailHtml(detailHtml);
+      expect(det, isNotNull);
+      expect(det!.title, 'One Piece');
+      expect(det.score, '8.72');
+      expect(det.studios, 'Toei Animation');
+      expect(det.episodeList.length, 2);
+      expect(det.episodeList.first.episodeId, 'one-piece-episode-1180-subtitle-indonesia');
+
+      final epFlight =
+          '{"episodeId":10867,"prev":{"slug":"one-piece-episode-1179-subtitle-indonesia","title":"Ep 1179"},"next":{"slug":"one-piece-episode-1181-subtitle-indonesia","title":"Ep 1181"}}';
+      final epHtml = '''
+        <div id="video-player-area"></div>
+        <h1>One Piece Episode 1180 Subtitle Indonesia</h1>
+        <script>{"thumbnailUrl":"https://gbr.sokuja.uk/op.jpg"}</script>
+        <h2>Episode Lainnya</h2>
+        <a href="/one-piece-episode-1179-subtitle-indonesia/"><img alt="Episode 1179" src="/uploads/ep1179.webp" /></a>
+        <h2>Informasi Series</h2>
+        <a href="/anime/one-piece-subtitle-indonesia/"><img alt="One Piece" src="https://gbr.sokuja.uk/op.jpg" /></a>
+        <script>self.__next_f.push(${jsonEncode([1, epFlight])})</script>
+      ''';
+      const mirrorsJson = '''
+        {
+          "mirrors": [
+            {"id":1,"serverName":"SOKUJA","embedUrl":"https://storages.sokuja.uk/op-1080p.mp4","embedType":"mp4","quality":"1080p"},
+            {"id":2,"serverName":"SOKUJA","embedUrl":"https://storages.sokuja.uk/op-720p.mp4","embedType":"mp4","quality":"720p"}
+          ],
+          "videoHostFallbackGroups": [
+            ["storages.sokuja.uk","ww.opqrstuvwxyz.uk","youtube.jantan.net","storages.sokuja.id"]
+          ]
+        }
+      ''';
+      final ep = SokujaScraper.parseEpisodeHtml(
+        epHtml,
+        mirrorsJson: mirrorsJson,
+        episodeSlug: 'one-piece-episode-1180-subtitle-indonesia',
+      );
+      expect(ep, isNotNull);
+      expect(ep!.animeId, 'one-piece-subtitle-indonesia');
+      expect(ep.prevEpisodeId, 'one-piece-episode-1179-subtitle-indonesia');
+      expect(ep.nextEpisodeId, 'one-piece-episode-1181-subtitle-indonesia');
+      expect(ep.relatedEpisodes.length, 1);
+      expect(ep.qualities.length, 2);
+      final q1080 = ep.qualities.firstWhere((q) => q.title == '1080p');
+      expect(q1080.serverList.length, 4);
+      // Open non-CF mirror prioritized ahead of strict CF storages.sokuja.uk
+      expect(q1080.serverList.first.serverId, 'direct:https://ww.opqrstuvwxyz.uk/op-1080p.mp4');
+      expect(q1080.serverList.last.serverId, 'direct:https://storages.sokuja.uk/op-1080p.mp4');
+      expect(ep.downloadData?.formats.first.title, 'MP4 Direct');
     });
   });
 }

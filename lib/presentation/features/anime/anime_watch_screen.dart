@@ -1377,6 +1377,16 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
 (function() {
   var src = $encodedUrl;
   var video = document.getElementById('bellonime-video');
+  var errored = false;
+  video.addEventListener('error', function() {
+    if (errored) return;
+    errored = true;
+    try {
+      if (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
+        window.flutter_inappwebview.callHandler('bellonimeVideoDead', { reason: 'direct_media_error' });
+      }
+    } catch (_) {}
+  });
   function fallbackSrc() { video.src = src; video.play().catch(function(){}); }
   if (${isHls ? 'true' : 'false'}) {
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -1460,9 +1470,18 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   Future<void> _initNativePlayer() async {
     setState(() => _nativeLoading = true);
     try {
+      final parsed = Uri.tryParse(widget.url);
+      final host = parsed?.host.toLowerCase() ?? '';
+      final isSokujaCdn = host.contains('sokuja') ||
+          host.contains('opqrstuvwxyz') ||
+          host.contains('jantan.net') ||
+          host.contains('nontony');
       final controller = VideoPlayerController.networkUrl(
         Uri.parse(widget.url),
-        httpHeaders: const {'User-Agent': AppConstants.userAgent},
+        httpHeaders: {
+          'User-Agent': AppConstants.userAgent,
+          if (isSokujaCdn) 'Referer': '${AppConstants.defaultSokujaBaseUrl}/',
+        },
       );
       await controller.initialize();
       if (!mounted) {
@@ -1611,13 +1630,19 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     }
 
     final parsed = Uri.tryParse(widget.url);
-    final isWibufile = parsed != null &&
-        parsed.host.toLowerCase().contains('wibufile.com');
+    final hostLower = parsed?.host.toLowerCase() ?? '';
+    final isWibufile = hostLower.contains('wibufile.com');
+    final isSokujaCdn = hostLower.contains('sokuja') ||
+        hostLower.contains('opqrstuvwxyz') ||
+        hostLower.contains('jantan.net') ||
+        hostLower.contains('nontony');
     final referer = isWibufile
         ? '${AppConstants.defaultSamehadakuBaseUrl}/'
-        : (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty
-            ? '${parsed.scheme}://${parsed.host}/'
-            : null);
+        : isSokujaCdn
+            ? '${AppConstants.defaultSokujaBaseUrl}/'
+            : (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty
+                ? '${parsed.scheme}://${parsed.host}/'
+                : null);
 
     return Stack(
       fit: StackFit.expand,

@@ -317,17 +317,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   ),
                 ),
-                child: Row(
-                  children: [
-                    for (final src in MediaSource.values) ...[
-                      _SourceChip(
-                        source: src,
-                        active: src == _source,
-                        onTap: () => _switchSource(src),
-                      ),
-                      if (src != MediaSource.values.last) const SizedBox(width: 7),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final src in MediaSource.values) ...[
+                        _SourceChip(
+                          source: src,
+                          active: src == _source,
+                          onTap: () => _switchSource(src),
+                        ),
+                        if (src != MediaSource.values.last) const SizedBox(width: 7),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

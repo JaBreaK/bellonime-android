@@ -822,7 +822,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               final a = st.animeCarousel[index];
                               final hero = 'hero-${source.id}-${a.animeId}-$index';
                               final ep = cleanEpisodeBadge(a.episodes);
-                              final badge = source == MediaSource.samehadaku
+                              final badge = (source == MediaSource.samehadaku ||
+                                      source == MediaSource.sokuja)
                                   ? '#${a.rank ?? (index + 1)}'
                                   : (ep.isNotEmpty ? 'EP $ep' : null);
                               return MediaCard(

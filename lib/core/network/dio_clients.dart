@@ -169,9 +169,11 @@ class ApiClients {
 
   String _samehadakuBaseUrl = AppConstants.defaultSamehadakuBaseUrl;
   String _otakudesuBaseUrl = AppConstants.defaultOtakudesuBaseUrl;
+  String _sokujaBaseUrl = AppConstants.defaultSokujaBaseUrl;
 
   String get samehadakuBaseUrl => _samehadakuBaseUrl;
   String get otakudesuBaseUrl => _otakudesuBaseUrl;
+  String get sokujaBaseUrl => _sokujaBaseUrl;
 
   final Map<String, Future<Map<String, dynamic>?>> _inFlightJson = {};
   final Map<String, Future<String?>> _inFlightText = {};
@@ -285,7 +287,9 @@ class ApiClients {
     if (!_allowNativeCurl || host.isEmpty) return false;
     if (_nativeHttpHosts.contains(host)) return true;
     final shHost = Uri.tryParse(_samehadakuBaseUrl)?.host.toLowerCase() ?? '';
-    return shHost.isNotEmpty && host == shHost;
+    final skHost = Uri.tryParse(_sokujaBaseUrl)?.host.toLowerCase() ?? '';
+    return (shHost.isNotEmpty && host == shHost) ||
+        (skHost.isNotEmpty && host == skHost);
   }
 
   Map<String, String> _buildNativeHeaders(
@@ -489,12 +493,16 @@ class ApiClients {
   void _applyDomainsMap(Map<dynamic, dynamic> map) {
     final sh = map['samehadaku']?.toString();
     final od = map['otakudesu']?.toString();
+    final sk = map['sokuja']?.toString();
     final brApi = map['belloreaperApi']?.toString();
     if (sh != null && sh.isNotEmpty) {
       _samehadakuBaseUrl = _cleanBaseUrl(sh, _samehadakuBaseUrl);
     }
     if (od != null && od.isNotEmpty) {
       _otakudesuBaseUrl = _cleanBaseUrl(od, _otakudesuBaseUrl);
+    }
+    if (sk != null && sk.isNotEmpty) {
+      _sokujaBaseUrl = _cleanBaseUrl(sk, _sokujaBaseUrl);
     }
     if (brApi != null && brApi.isNotEmpty) {
       final cleaned = _cleanBaseUrl(brApi, shngmDio.options.baseUrl);
@@ -531,6 +539,7 @@ class ApiClients {
           jsonEncode({
             'samehadaku': _samehadakuBaseUrl,
             'otakudesu': _otakudesuBaseUrl,
+            'sokuja': _sokujaBaseUrl,
             'belloreaperApi': shngmDio.options.baseUrl,
           }),
         );

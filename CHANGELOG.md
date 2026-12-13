@@ -1,5 +1,10 @@
 # Changelog BelloNime
 
+## v1.9.0
+- **Sumber Baru: Sokuja (Direct MP4 HD)**: tertanam 100% native di dalam aplikasi tanpa server eksternal — mendukung streaming `.mp4` langsung per kualitas (`480p`/`720p`/`1080p`) dengan 4 mirror CDN *auto-failover* (`storages.sokuja.id`, `youtube.jantan.net`, `ww.opqrstuvwxyz.uk`, `storages.sokuja.uk`), pencarian JSON bawaan, 90 genre, dan 1-request Home Bundle (`Populer Mingguan`, `Terbaru`, `Ongoing`, `Tamat`).
+- **UI Multi-Sumber 4 Tab**: daftar sumber di layar Pencarian kini mendukung scroll horizontal agar rapi di HP layar kecil hingga desktop, serta sinkronisasi domain Sokuja otomatis lewat `config/sources.json`.
+- **Player Auto-Failover Direct MP4**: deteksi error `<video>` otomatis di player HTML5 Windows untuk langsung pindah mirror CDN cadangan jika host sibuk.
+
 ## v1.8.1
 - **Notifikasi Update & Latar Belakang Lebih Andal**: perbaiki bug `JobScheduler` yang sebelumnya ter-reset setiap kali aplikasi dibuka sehingga cek latar belakang per 1 jam sering tertunda, serta tambahkan `setPersisted(true)` + `RECEIVE_BOOT_COMPLETED` agar tetap aktif setelah HP di-restart.
 - **Deteksi Update Lebih Cepat**: pangkas cooldown cek pembaruan otomatis dari 12 jam menjadi **30 menit** dan tambahkan pengecekan ringan saat aplikasi di-*resume* dari *recent apps*.

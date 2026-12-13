@@ -37,13 +37,17 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
         if (!mounted) return;
         final repo = ref.read(animeRepositoryProvider);
         final libRepo = ref.read(libraryRepositoryProvider);
+        final active = ref.read(activeSourceProvider);
+        final target = active == MediaSource.sokuja
+            ? MediaSource.sokuja
+            : MediaSource.samehadaku;
         unawaited(() async {
           try {
-            final bundle = await repo.fetchHomeBundle(MediaSource.samehadaku);
+            final bundle = await repo.fetchHomeBundle(target);
             if (bundle != null &&
                 (bundle.carousel.isNotEmpty || bundle.defaultFeed.items.isNotEmpty)) {
               await libRepo.saveHomeSnapshot(
-                MediaSource.samehadaku,
+                target,
                 HomeDiskSnapshot(
                   carouselAnime: bundle.carousel,
                   feedAnime: bundle.defaultFeed.items,

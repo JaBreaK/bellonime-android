@@ -516,7 +516,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   String _qualitySubtitle(String normalized) => switch (normalized) {
-        '1080p' => 'Samehadaku 1080p · Otakudesu otomatis 720p',
+        '1080p' => 'Samehadaku & Sokuja 1080p · Otakudesu otomatis 720p',
         '720p' => 'Resolusi 720p · seimbang tajam & lancar',
         '480p' => 'Resolusi 480p · hemat kuota & cepat dimuat',
         _ => 'Pilih jalur server tercepat secara otomatis',
