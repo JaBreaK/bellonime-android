@@ -72,7 +72,40 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _syncBackgroundNotifications();
+      unawaited(_handleAppResumed());
+    }
+  }
+
+  Future<void> _handleAppResumed() async {
+    await _syncBackgroundNotifications();
+    if (!mounted || !isMobilePlatform) return;
+    final settings = ref.read(appSettingsProvider);
+    if (!settings.autoCheckUpdates && !settings.notificationsEnabled) return;
+
+    // Cooldown 30 menit dijaga oleh AppUpdaterService, jadi resume cepat tidak nembak jaringan berulang.
+    final updRes = await ref.read(appUpdaterProvider).checkForUpdate(force: false);
+    if (!mounted ||
+        updRes.status != UpdateCheckStatus.available ||
+        updRes.update == null) {
+      return;
+    }
+
+    if (settings.notificationsEnabled) {
+      final found = await ref.read(notificationServiceProvider).checkAllUpdates(
+        bookmarks: const [],
+        animeRepo: ref.read(animeRepositoryProvider),
+        mangaRepo: ref.read(mangaRepositoryProvider),
+        updater: ref.read(appUpdaterProvider),
+        notifyPhone: true,
+        precheckedUpdate: updRes,
+      );
+      if (found.isNotEmpty && mounted) {
+        await ref.read(notificationsProvider.notifier).addNew(found);
+      }
+    }
+
+    if (mounted && settings.autoCheckUpdates) {
+      await showUpdateBottomSheet(context, ref, updRes.update!);
     }
   }
 

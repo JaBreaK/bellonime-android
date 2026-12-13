@@ -274,10 +274,17 @@ class MainActivity : FlutterActivity() {
             scheduler.cancel(BG_JOB_ID)
             return
         }
+        // Jangan jadwalkan ulang jika job sudah aktif agar timer periodik 1 jam tidak terus ter-reset tiap buka app.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            scheduler.getPendingJob(BG_JOB_ID) != null
+        ) {
+            return
+        }
         val component = ComponentName(this, NotificationCheckJobService::class.java)
         val job = JobInfo.Builder(BG_JOB_ID, component)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPeriodic(60L * 60L * 1000L) // Cek tiap 1 jam di latar belakang
+            .setPersisted(true)
             .build()
         scheduler.schedule(job)
     }

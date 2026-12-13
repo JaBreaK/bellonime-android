@@ -1,5 +1,9 @@
 # Changelog BelloNime
 
+## v1.8.1
+- **Notifikasi Update & Latar Belakang Lebih Andal**: perbaiki bug `JobScheduler` yang sebelumnya ter-reset setiap kali aplikasi dibuka sehingga cek latar belakang per 1 jam sering tertunda, serta tambahkan `setPersisted(true)` + `RECEIVE_BOOT_COMPLETED` agar tetap aktif setelah HP di-restart.
+- **Deteksi Update Lebih Cepat**: pangkas cooldown cek pembaruan otomatis dari 12 jam menjadi **30 menit** dan tambahkan pengecekan ringan saat aplikasi di-*resume* dari *recent apps*.
+
 ## v1.8.0
 - **Dukungan Windows Desktop (x64)**: build native Windows lengkap dengan dark title bar, ikon aplikasi, borderless fullscreen (`F11`/`Esc`), shared WebView2 profile, player HTML5 + `hls.js` untuk stream langsung, kolom baca Webtoon desktop, dan mouse-drag scroll.
 - **Samehadaku Turbo**: tambah persistent warm `HeadlessInAppWebView` pool per origin dengan `fetch()` paralel (Windows & Android), jalur cepat native Windows SChannel + gzip (`~460–790ms`), skip round-trip DoH+SNI saat Cloudflare membalas HTTP 403, serta cache HTML 3 menit.

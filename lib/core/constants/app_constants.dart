@@ -76,14 +76,22 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.8.0';
-  static const int appBuildNumber = 15;
+  static const String appVersion = '1.8.1';
+  static const int appBuildNumber = 16;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.8.0',
+      version: '1.8.1',
       tag: 'Terbaru',
+      changes: [
+        'Perbaiki notifikasi update & episode latar belakang: JobScheduler kini tidak ter-reset setiap kali aplikasi dibuka dan tetap aktif setelah HP di-restart (setPersisted + RECEIVE_BOOT_COMPLETED).',
+        'Percepat interval cek pembaruan otomatis dari 12 jam menjadi 30 menit serta aktifkan cek otomatis saat aplikasi dibuka kembali dari latar belakang.',
+      ],
+    ),
+    (
+      version: '1.8.0',
+      tag: 'v1.8.0',
       changes: [
         'Dukungan penuh Windows Desktop (x64): dark title bar, borderless fullscreen native (F11 / Esc), WebView2 shared profile, player HTML5 + HLS.js, dan mouse-drag scroll.',
         'Optimalisasi kecepatan Samehadaku besar-besaran: persistent warm HeadlessInAppWebView pool dengan fetch() paralel di Android & Windows, jalur native WinSSL/SChannel + gzip di Windows (~460–790ms), serta skip DoH+SNI saat kena HTTP 403 Cloudflare.',

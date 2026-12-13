@@ -308,7 +308,7 @@ class AppUpdaterService {
         );
 
   static const MethodChannel _channel = MethodChannel('com.bellonime.app/updater');
-  static const int _autoCheckIntervalMs = 12 * 60 * 60 * 1000; // 12 jam
+  static const int _autoCheckIntervalMs = 30 * 60 * 1000; // 30 menit
 
   final LibraryRepository _repo;
   final Dio _dio;
