@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 
 /**
  * JobService latar belakang ringan (tanpa plugin eksternal) untuk memeriksa:
- * 1) Episode terbaru anime yang di-bookmark (Samehadaku & Otakudesu)
+ * 1) Episode/chapter terbaru yang di-bookmark (Samehadaku, Otakudesu, Sokuja, & Belloreaper)
  * 2) Rilis pembaruan aplikasi BelloNime di GitHub Releases
  */
 class NotificationCheckJobService : JobService() {
@@ -34,6 +34,7 @@ class NotificationCheckJobService : JobService() {
         private const val KEY_SOURCE_DOMAINS = "flutter.bellonime_source_domains_v1"
         private const val DEFAULT_SAMEHADAKU_BASE = "https://v2.samehadaku.how"
         private const val DEFAULT_OTAKUDESU_BASE = "https://otakudesu.blog"
+        private const val DEFAULT_SOKUJA_BASE = "https://x6.sokuja.uk"
         private const val SHNGM_API_BASE = "https://api.shinigami.io/v1"
         private const val SCRAPER_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -148,7 +149,7 @@ class NotificationCheckJobService : JobService() {
                     val mediaId = item.optString("mediaId", "")
                     val seriesTitle = item.optString("title", "")
                     val poster = item.optString("poster", "")
-                    if ((source != "samehadaku" && source != "otakudesu" && source != "belloreaper") || mediaId.isBlank()) continue
+                    if ((source != "samehadaku" && source != "otakudesu" && source != "sokuja" && source != "belloreaper") || mediaId.isBlank()) continue
                     checked++
 
                     val encodedId = URLEncoder.encode(mediaId, "UTF-8")
@@ -220,39 +221,80 @@ class NotificationCheckJobService : JobService() {
                     } catch (_: Exception) {
                         JSONObject()
                     }
-                    val sourceBase = (if (source == "samehadaku") {
-                        domainsJson.optString("samehadaku", DEFAULT_SAMEHADAKU_BASE)
-                    } else {
-                        domainsJson.optString("otakudesu", DEFAULT_OTAKUDESU_BASE)
+                    val sourceBase = (when (source) {
+                        "samehadaku" -> domainsJson.optString("samehadaku", DEFAULT_SAMEHADAKU_BASE)
+                        "sokuja" -> domainsJson.optString("sokuja", DEFAULT_SOKUJA_BASE)
+                        else -> domainsJson.optString("otakudesu", DEFAULT_OTAKUDESU_BASE)
                     }).trimEnd('/')
 
                     val detHtml = httpGetText("$sourceBase/anime/$encodedId/") ?: continue
-                    val epPattern = if (source == "samehadaku") {
-                        Regex("href=\"[^\"]*/([^/\"?#]+-episode-[^/\"?#]+)/?\"")
-                    } else {
-                        Regex("href=\"[^\"]*/episode/([^/\"?#]+)/?\"")
-                    }
-                    val seenSlugs = LinkedHashSet<String>()
-                    for (m in epPattern.findAll(detHtml)) {
-                        val slug = m.groupValues.getOrNull(1)?.trim() ?: ""
-                        if (slug.isNotEmpty()) seenSlugs.add(slug)
-                    }
-                    if (seenSlugs.isEmpty()) continue
+                    var epId = ""
+                    var maxEpNum: Double? = null
 
-                    var epId = seenSlugs.first()
-                    var maxEpNum = parseEpNumber(epId.replace('-', ' '))
-                    for (candSlug in seenSlugs) {
-                        val num = parseEpNumber(candSlug.replace('-', ' '))
-                        if (num != null && (maxEpNum == null || num > maxEpNum)) {
-                            maxEpNum = num
-                            epId = candSlug
+                    if (source == "sokuja") {
+                        // Sokuja (Next.js Flight) menyematkan daftar episode JSON: {"slug":"...","episodeNumber":11}
+                        val unescaped = detHtml.replace("\\\"", "\"")
+                        val flightPatterns = listOf(
+                            Regex("\\{[^\\{\\}]*\"slug\":\"([^\"]+)\"[^\\{\\}]*\"episodeNumber\":(\\d+(?:\\.\\d+)?)[^\\{\\}]*\\}"),
+                            Regex("\\{[^\\{\\}]*\"episodeNumber\":(\\d+(?:\\.\\d+)?)[^\\{\\}]*\"slug\":\"([^\"]+)\"[^\\{\\}]*\\}")
+                        )
+                        for ((pIdx, pat) in flightPatterns.withIndex()) {
+                            for (m in pat.findAll(unescaped)) {
+                                val slug = (if (pIdx == 0) m.groupValues.getOrNull(1) else m.groupValues.getOrNull(2))?.trim() ?: ""
+                                val num = (if (pIdx == 0) m.groupValues.getOrNull(2) else m.groupValues.getOrNull(1))?.toDoubleOrNull()
+                                val curMax = maxEpNum
+                                if (slug.isNotEmpty() && num != null && (curMax == null || num > curMax)) {
+                                    maxEpNum = num
+                                    epId = slug
+                                }
+                            }
+                            if (epId.isNotEmpty()) break
+                        }
+                        if (epId.isEmpty()) {
+                            val fallbackPat = Regex("href=\"/([^/\"?#]+-episode-[^/\"?#]+)/?\"")
+                            for (m in fallbackPat.findAll(detHtml)) {
+                                val slug = m.groupValues.getOrNull(1)?.trim() ?: ""
+                                if (slug.isEmpty()) continue
+                                val num = parseEpNumber(slug.replace('-', ' '))
+                                val curMax = maxEpNum
+                                if (epId.isEmpty() || (num != null && (curMax == null || num > curMax))) {
+                                    epId = slug
+                                    if (num != null) maxEpNum = num
+                                }
+                            }
+                        }
+                        if (epId.isEmpty()) continue
+                    } else {
+                        val epPattern = if (source == "samehadaku") {
+                            Regex("href=\"[^\"]*/([^/\"?#]+-episode-[^/\"?#]+)/?\"")
+                        } else {
+                            Regex("href=\"[^\"]*/episode/([^/\"?#]+)/?\"")
+                        }
+                        val seenSlugs = LinkedHashSet<String>()
+                        for (m in epPattern.findAll(detHtml)) {
+                            val slug = m.groupValues.getOrNull(1)?.trim() ?: ""
+                            if (slug.isNotEmpty()) seenSlugs.add(slug)
+                        }
+                        if (seenSlugs.isEmpty()) continue
+
+                        epId = seenSlugs.first()
+                        maxEpNum = parseEpNumber(epId.replace('-', ' '))
+                        for (candSlug in seenSlugs) {
+                            val num = parseEpNumber(candSlug.replace('-', ' '))
+                            val curMax = maxEpNum
+                            if (num != null && (curMax == null || num > curMax)) {
+                                maxEpNum = num
+                                epId = candSlug
+                            }
                         }
                     }
-                    val epTitle = if (maxEpNum != null) {
-                        val numStr = if (maxEpNum == maxEpNum.toLong().toDouble()) {
-                            maxEpNum.toLong().toString()
+
+                    val bestNum = maxEpNum
+                    val epTitle = if (bestNum != null) {
+                        val numStr = if (bestNum == bestNum.toLong().toDouble()) {
+                            bestNum.toLong().toString()
                         } else {
-                            maxEpNum.toString()
+                            bestNum.toString()
                         }
                         "Episode $numStr"
                     } else {
@@ -268,7 +310,11 @@ class NotificationCheckJobService : JobService() {
                     } else if (prevEpId != epId) {
                         snapshots.put(snapKey, epId)
                         snapChanged = true
-                        val srcLabel = if (source == "samehadaku") "Samehadaku" else "Otakudesu"
+                        val srcLabel = when (source) {
+                            "samehadaku" -> "Samehadaku"
+                            "sokuja" -> "Sokuja"
+                            else -> "Otakudesu"
+                        }
                         val notifTitle = "Episode Baru · $seriesTitle"
                         val notifBody = "${if (epTitle.isNotEmpty()) epTitle else "Episode terbaru"} sudah tersedia di $srcLabel."
                         val payload = JSONObject().apply {
