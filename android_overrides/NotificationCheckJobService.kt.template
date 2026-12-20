@@ -32,8 +32,8 @@ class NotificationCheckJobService : JobService() {
         private const val KEY_NOTIFICATIONS = "flutter.bellonime_notifications_v1"
         private const val KEY_NOTIFIED_APP_VER = "flutter.bellonime_notified_app_ver_v1"
         private const val KEY_SOURCE_DOMAINS = "flutter.bellonime_source_domains_v1"
-        private const val DEFAULT_SAMEHADAKU_BASE = "https://v2.samehadaku.how"
-        private const val DEFAULT_OTAKUDESU_BASE = "https://otakudesu.blog"
+        private const val DEFAULT_SAMEHADAKU_BASE = "https://v1.samehadaku.si"
+        private const val DEFAULT_OTAKUDESU_BASE = "https://otakudesu.show"
         private const val DEFAULT_SOKUJA_BASE = "https://x6.sokuja.uk"
         private const val SHNGM_API_BASE = "https://api.shinigami.io/v1"
         private const val SCRAPER_UA =

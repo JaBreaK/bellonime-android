@@ -205,8 +205,8 @@ class AppConstants {
   static const String remoteSourcesConfigUrl =
       'https://raw.githubusercontent.com/$githubOwner/$githubRepo/main/config/sources.json';
 
-  static const String defaultSamehadakuBaseUrl = 'https://v2.samehadaku.how';
-  static const String defaultOtakudesuBaseUrl = 'https://otakudesu.blog';
+  static const String defaultSamehadakuBaseUrl = 'https://v1.samehadaku.si';
+  static const String defaultOtakudesuBaseUrl = 'https://otakudesu.show';
   static const String defaultSokujaBaseUrl = 'https://x6.sokuja.uk';
 
   static const String shngmBaseUrl = String.fromEnvironment(
