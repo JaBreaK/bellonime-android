@@ -1540,7 +1540,9 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
       fallbackSrc();
     } else {
       var s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+      s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js';
+      s.integrity = 'sha384-OYXwUsBNRex9vwWB4Qxhv5BJQXmysScivKT6Q/AC3xiCOcczxtUcVMrTZ4DbM7M2';
+      s.crossOrigin = 'anonymous';
       s.onload = function() {
         if (window.Hls && Hls.isSupported()) {
           var hls = new Hls({ enableWorker: true });

@@ -13,6 +13,7 @@ fi
 echo "==> Applying custom BelloNime Android manifest, FileProvider, MainActivity updater bridge & icons..."
 cp -f android_overrides/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 cp -rf android_overrides/res/* android/app/src/main/res/
+cp -f android_overrides/proguard-rules.pro android/app/proguard-rules.pro
 
 if [ -f "android_overrides/MainActivity.kt.template" ]; then
   MAIN_ACT="$(find android/app/src/main/kotlin -name 'MainActivity.kt' 2>/dev/null | head -n 1 || true)"
@@ -54,6 +55,23 @@ s = p.read_text()
 s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.bellonime.app"', s)
 s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = maxOf(23, flutter.minSdkVersion)', s)
 s = re.sub(r'minSdk\s*=\s*\d+', lambda m: 'minSdk = 23' if int(m.group(0).split('=')[1].strip()) < 23 else m.group(0), s)
+
+# R8: minify + shrink resources untuk release (keep rules di proguard-rules.pro)
+if "isMinifyEnabled" not in s:
+    s = re.sub(
+        r'(getByName\("release"\)\s*\{)',
+        r'\1\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+        s,
+        count=1,
+    )
+    if "isMinifyEnabled" not in s:
+        # Template lama: blok release { ... } di dalam buildTypes
+        s = re.sub(
+            r'(buildTypes\s*\{\s*release\s*\{)',
+            r'\1\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+            s,
+            count=1,
+        )
 
 key_props = p.parent.parent / "key.properties"
 if key_props.exists() and "bellonimeReleaseSigning" not in s:
@@ -100,6 +118,13 @@ s = p.read_text()
 s = re.sub(r'applicationId\s+"[^"]+"', 'applicationId "com.bellonime.app"', s)
 s = re.sub(r'minSdk\s*=?\s*flutter\.minSdkVersion', 'minSdk = 23', s)
 s = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', s)
+if 'minifyEnabled' not in s:
+    s = re.sub(
+        r'(buildTypes\s*\{\s*release\s*\{)',
+        r'\1\n            minifyEnabled true\n            shrinkResources true\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+        s,
+        count=1,
+    )
 p.write_text(s)
 PY
 fi
