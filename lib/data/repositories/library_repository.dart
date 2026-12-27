@@ -624,21 +624,52 @@ class LibraryRepository {
       throw const FormatException('File JSON tidak berisi data bookmarks atau history.');
     }
 
-    final incomingBm = (decoded['bookmarks'] is List)
-        ? (decoded['bookmarks'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(BookmarkItem.fromJson)
-            .whereType<BookmarkItem>()
-            .toList()
-        : <BookmarkItem>[];
+    // Validasi ketat sebelum menyentuh data lama: key yang ada tapi bukan
+    // List (atau berisi item bukan objek) membatalkan seluruh import.
+    List<Map<String, dynamic>> strictList(String key) {
+      if (!decoded.containsKey(key)) return const [];
+      final value = decoded[key];
+      if (value is! List) {
+        throw FormatException('Data "$key" pada backup harus berupa daftar.');
+      }
+      final items = <Map<String, dynamic>>[];
+      for (final item in value) {
+        if (item is! Map<String, dynamic>) {
+          throw FormatException('Item "$key" pada backup tidak valid.');
+        }
+        items.add(item);
+      }
+      return items;
+    }
 
-    final incomingHist = (decoded['history'] is List)
-        ? (decoded['history'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map(HistoryItem.fromJson)
-            .whereType<HistoryItem>()
-            .toList()
-        : <HistoryItem>[];
+    final rawBm = strictList('bookmarks');
+    final rawHist = strictList('history');
+    if (decoded.containsKey('entryProgress') &&
+        decoded['entryProgress'] is! Map) {
+      throw const FormatException(
+        'Data "entryProgress" pada backup harus berupa objek.',
+      );
+    }
+
+    final incomingBm = rawBm
+        .map(BookmarkItem.fromJson)
+        .whereType<BookmarkItem>()
+        .toList();
+    if (incomingBm.length != rawBm.length) {
+      throw const FormatException(
+        'Sebagian bookmark pada backup tidak valid, import dibatalkan.',
+      );
+    }
+
+    final incomingHist = rawHist
+        .map(HistoryItem.fromJson)
+        .whereType<HistoryItem>()
+        .toList();
+    if (incomingHist.length != rawHist.length) {
+      throw const FormatException(
+        'Sebagian riwayat pada backup tidak valid, import dibatalkan.',
+      );
+    }
 
     final List<BookmarkItem> finalBm;
     if (merge) {
@@ -688,15 +719,25 @@ class LibraryRepository {
       ].take(AppConstants.maxHistoryItems).toList();
     }
 
+    // Parse entryProgress juga sebelum menulis apa pun.
+    Map<String, EntryProgress>? incomingProg;
+    if (decoded['entryProgress'] is Map) {
+      incomingProg = <String, EntryProgress>{};
+      for (final e in (decoded['entryProgress'] as Map).entries) {
+        final parsed = EntryProgress.fromJson(e.value);
+        if (parsed == null) {
+          throw const FormatException(
+            'Sebagian progress pada backup tidak valid, import dibatalkan.',
+          );
+        }
+        incomingProg[e.key.toString()] = parsed;
+      }
+    }
+
     await saveBookmarks(finalBm);
     await _saveHistory(finalHist);
 
-    if (decoded['entryProgress'] is Map) {
-      final incomingProg = <String, EntryProgress>{};
-      (decoded['entryProgress'] as Map).forEach((k, v) {
-        final parsed = EntryProgress.fromJson(v);
-        if (parsed != null) incomingProg[k.toString()] = parsed;
-      });
+    if (incomingProg != null) {
       if (merge) {
         final mergedProg = Map<String, EntryProgress>.from(loadEntryProgress());
         for (final e in incomingProg.entries) {

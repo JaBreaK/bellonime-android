@@ -730,8 +730,47 @@ class ApiClients {
     return map;
   }
 
+  // Batas waktu total per rantai fallback, bukan per lapis, agar tumpukan
+  // Direct + DoH + native + WebView tidak menggantung ~100 detik.
+  static const Duration _directGetDeadline = Duration(seconds: 35);
+  static const Duration _directPostDeadline = Duration(seconds: 30);
+  static const Duration _jsonDeadline = Duration(seconds: 20);
+
+  Future<T> _withDeadline<T>(
+    Duration deadline,
+    CancelToken? callerToken,
+    Future<T> Function(CancelToken token) run,
+    T onTimeout,
+  ) async {
+    final token = CancelToken();
+    final timer = Timer(deadline, () => token.cancel('deadline'));
+    if (callerToken != null) {
+      unawaited(
+        callerToken.whenCancel.then((_) {
+          if (!token.isCancelled) token.cancel('caller');
+        }),
+      );
+    }
+    try {
+      return await run(token).timeout(
+        deadline + const Duration(seconds: 2),
+        onTimeout: () => onTimeout,
+      );
+    } catch (_) {
+      return onTimeout;
+    } finally {
+      timer.cancel();
+    }
+  }
+
   void _storeHtmlCache(String url, String body) {
-    if (body.isEmpty) return;
+    // Jangan cache body parsial / soft-error: halaman challenge, blokir ISP,
+    // respons mungil, atau HTML terpotong tanpa penutup.
+    if (body.length < 512) return;
+    if (_looksLikeCloudflareChallenge(body)) return;
+    if (_looksLikeIspBlock(body, Uri.tryParse(url))) return;
+    final low = body.toLowerCase();
+    if (low.contains('<html') && !low.contains('</html>')) return;
     if (_htmlCache.length >= _maxHtmlCacheEntries) {
       _htmlCache.remove(_htmlCache.keys.first);
     }
@@ -757,21 +796,32 @@ class ApiClients {
       }
     }
     if (cancelToken != null) {
-      return _executeDirectGet(
-        url,
-        referer: referer,
-        cancelToken: cancelToken,
-        allowWebViewFallback: allowWebViewFallback,
+      return _withDeadline<String?>(
+        _directGetDeadline,
+        cancelToken,
+        (token) => _executeDirectGet(
+          url,
+          referer: referer,
+          cancelToken: token,
+          allowWebViewFallback: allowWebViewFallback,
+        ),
+        null,
       );
     }
     final inFlightKey = allowWebViewFallback ? url : 'bg::$url';
     final existing = _inFlightText[inFlightKey] ?? _inFlightText[url];
     if (existing != null) return existing;
 
-    final future = _executeDirectGet(
-      url,
-      referer: referer,
-      allowWebViewFallback: allowWebViewFallback,
+    final future = _withDeadline<String?>(
+      _directGetDeadline,
+      null,
+      (token) => _executeDirectGet(
+        url,
+        referer: referer,
+        cancelToken: token,
+        allowWebViewFallback: allowWebViewFallback,
+      ),
+      null,
     ).whenComplete(() {
       _inFlightText.remove(inFlightKey);
     });
@@ -972,6 +1022,25 @@ class ApiClients {
     Map<String, String> form, {
     String? referer,
     CancelToken? cancelToken,
+  }) {
+    return _withDeadline<({int statusCode, String body})?>(
+      _directPostDeadline,
+      cancelToken,
+      (token) => _executePostDirectForm(
+        url,
+        form,
+        referer: referer,
+        cancelToken: token,
+      ),
+      null,
+    );
+  }
+
+  Future<({int statusCode, String body})?> _executePostDirectForm(
+    String url,
+    Map<String, String> form, {
+    String? referer,
+    CancelToken? cancelToken,
   }) async {
     final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
     final origin = _extractOrigin(referer ?? url);
@@ -1118,18 +1187,31 @@ class ApiClients {
     CancelToken? cancelToken,
   }) {
     if (cancelToken != null) {
-      return _executeShngmGet(
-        path,
-        queryParameters: queryParameters,
-        cancelToken: cancelToken,
+      return _withDeadline<Map<String, dynamic>?>(
+        _jsonDeadline,
+        cancelToken,
+        (token) => _executeShngmGet(
+          path,
+          queryParameters: queryParameters,
+          cancelToken: token,
+        ),
+        null,
       );
     }
     final key = _buildKey(path, queryParameters);
     final existing = _inFlightJson[key];
     if (existing != null) return existing;
 
-    final future =
-        _executeShngmGet(path, queryParameters: queryParameters).whenComplete(() {
+    final future = _withDeadline<Map<String, dynamic>?>(
+      _jsonDeadline,
+      null,
+      (token) => _executeShngmGet(
+        path,
+        queryParameters: queryParameters,
+        cancelToken: token,
+      ),
+      null,
+    ).whenComplete(() {
       _inFlightJson.remove(key);
     });
     _inFlightJson[key] = future;

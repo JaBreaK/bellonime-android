@@ -247,13 +247,15 @@ class MangaRepository {
     final data = json?['data'];
     if (data is! Map<String, dynamic>) return null;
     final detail = MangaDetail.fromJson(data);
-    if (_detailCache.length >= 24) {
-      _detailCache.remove(_detailCache.keys.first);
+    if (detail.mangaId.isNotEmpty && detail.title.trim().isNotEmpty) {
+      if (_detailCache.length >= 24) {
+        _detailCache.remove(_detailCache.keys.first);
+      }
+      _detailCache[mangaId] = (
+        detail: detail,
+        expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      );
     }
-    _detailCache[mangaId] = (
-      detail: detail,
-      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
-    );
     return detail;
   }
 
@@ -274,6 +276,7 @@ class MangaRepository {
     final seenIds = <String>{};
     final seenCursors = <String>{};
     String? cursor;
+    var complete = false;
 
     for (var i = 0; i < maxPages; i++) {
       final params = <String, dynamic>{'limit': AppConstants.chapterMaxLimit};
@@ -287,13 +290,15 @@ class MangaRepository {
         return i == 0 ? null : all;
       }
 
-      if (json['data'] is List) {
-        for (final raw
-            in (json['data'] as List).whereType<Map<String, dynamic>>()) {
-          final ch = ChapterItem.fromJson(raw);
-          if (ch.chapterId.isNotEmpty && seenIds.add(ch.chapterId)) {
-            all.add(ch);
-          }
+      if (json['data'] is! List) {
+        // Respons cacat di tengah pagination: hasil parsial, jangan cache.
+        return all.isEmpty ? null : all;
+      }
+      for (final raw
+          in (json['data'] as List).whereType<Map<String, dynamic>>()) {
+        final ch = ChapterItem.fromJson(raw);
+        if (ch.chapterId.isNotEmpty && seenIds.add(ch.chapterId)) {
+          all.add(ch);
         }
       }
 
@@ -301,16 +306,19 @@ class MangaRepository {
           ? ChapterCursorMeta.fromJson(json['meta'] as Map<String, dynamic>)
           : null;
       final nextCursor = meta?.nextCursor;
-      if (meta == null ||
-          !meta.hasNext ||
-          nextCursor == null ||
-          !seenCursors.add(nextCursor)) {
+      if (meta == null || !meta.hasNext || nextCursor == null) {
+        complete = true;
+        break;
+      }
+      if (!seenCursors.add(nextCursor)) {
+        // Cursor berputar: berhenti, tapi hasil dianggap belum lengkap.
         break;
       }
       cursor = nextCursor;
     }
 
-    if (all.isNotEmpty) {
+    // Hanya daftar chapter yang terbukti lengkap yang boleh masuk cache.
+    if (complete && all.isNotEmpty) {
       if (_chaptersCache.length >= 16) {
         _chaptersCache.remove(_chaptersCache.keys.first);
       }
@@ -352,13 +360,15 @@ class MangaRepository {
     final data = json?['data'];
     if (data is! Map<String, dynamic>) return null;
     final detail = ChapterDetail.fromJson(data);
-    if (_chapterCache.length >= 10) {
-      _chapterCache.remove(_chapterCache.keys.first);
+    if (detail.imageUrls.isNotEmpty) {
+      if (_chapterCache.length >= 10) {
+        _chapterCache.remove(_chapterCache.keys.first);
+      }
+      _chapterCache[chapterId] = (
+        detail: detail,
+        expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      );
     }
-    _chapterCache[chapterId] = (
-      detail: detail,
-      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
-    );
     return detail;
   }
 

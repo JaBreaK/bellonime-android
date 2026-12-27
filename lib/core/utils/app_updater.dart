@@ -114,11 +114,40 @@ class _ApkCandidate {
     required this.url,
     required this.fileName,
     this.sizeBytes,
+    this.sha256,
   });
 
   final String url;
   final String fileName;
   final int? sizeBytes;
+  final String? sha256;
+}
+
+/// Hanya URL HTTPS dengan host yang boleh dipakai updater.
+bool isSecureApkUrl(String url) {
+  final uri = Uri.tryParse(url.trim());
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+}
+
+String? _normalizeSha256(Object? raw) {
+  if (raw == null) return null;
+  var v = raw.toString().trim().toLowerCase();
+  if (v.startsWith('sha256:')) v = v.substring(7).trim();
+  return RegExp(r'^[0-9a-f]{64}$').hasMatch(v) ? v : null;
+}
+
+/// Cari SHA-256 untuk [fileName] di body rilis (baris nama file + hex, atau
+/// satu hex tunggal). Null kalau tidak ada / ambigu.
+String? _sha256FromBody(String body, String fileName) {
+  final hexRx = RegExp(r'\b[0-9a-fA-F]{64}\b');
+  for (final line in body.split('\n')) {
+    if (line.contains(fileName)) {
+      final m = hexRx.firstMatch(line);
+      if (m != null) return m.group(0)!.toLowerCase();
+    }
+  }
+  final all = hexRx.allMatches(body).map((m) => m.group(0)!.toLowerCase()).toSet();
+  return all.length == 1 ? all.single : null;
 }
 
 class AppUpdateInfo {
@@ -132,6 +161,7 @@ class AppUpdateInfo {
     required this.fileName,
     required this.abiLabel,
     this.sizeBytes,
+    this.sha256,
     this.publishedAt,
   });
 
@@ -144,6 +174,7 @@ class AppUpdateInfo {
   final String fileName;
   final String abiLabel;
   final int? sizeBytes;
+  final String? sha256;
   final String? publishedAt;
 }
 
@@ -216,8 +247,13 @@ AppUpdateInfo? parseGitHubReleaseUpdate(
       final name = (item['name'] ?? '').toString().trim();
       final url = (item['browser_download_url'] ?? '').toString().trim();
       final size = item['size'] is num ? (item['size'] as num).toInt() : null;
-      if (name.toLowerCase().endsWith('.apk') && url.startsWith('http')) {
-        candidates.add(_ApkCandidate(url: url, fileName: name, sizeBytes: size));
+      if (name.toLowerCase().endsWith('.apk') && isSecureApkUrl(url)) {
+        candidates.add(_ApkCandidate(
+          url: url,
+          fileName: name,
+          sizeBytes: size,
+          sha256: _normalizeSha256(item['digest']),
+        ));
       }
     }
   }
@@ -225,7 +261,7 @@ AppUpdateInfo? parseGitHubReleaseUpdate(
   // 2) Fallback: parse tautan .apk langsung dari deskripsi release
   if (candidates.isEmpty && body.isNotEmpty) {
     final urlRx = RegExp(
-      r'https?://[^\s)\]>"]+\.apk(?:\?[^\s)\]>"]*)?',
+      r'https://[^\s)\]>"]+\.apk(?:\?[^\s)\]>"]*)?',
       caseSensitive: false,
     );
     final seen = <String>{};
@@ -272,6 +308,7 @@ AppUpdateInfo? parseGitHubReleaseUpdate(
     fileName: picked.fileName,
     abiLabel: _detectAbiLabel('${picked.fileName} ${picked.url}'),
     sizeBytes: picked.sizeBytes,
+    sha256: picked.sha256 ?? _sha256FromBody(body, picked.fileName),
     publishedAt: publishedAt.isNotEmpty ? publishedAt : null,
   );
 }
@@ -408,6 +445,9 @@ class AppUpdaterService {
     required void Function(int received, int total) onProgress,
     required CancelToken cancelToken,
   }) async {
+    if (!isSecureApkUrl(info.downloadUrl)) {
+      throw Exception('URL unduhan pembaruan tidak aman (harus HTTPS).');
+    }
     final tempDir = await getTemporaryDirectory();
     final updateDir = Directory('${tempDir.path}/updates');
     if (await updateDir.exists()) {
@@ -459,6 +499,26 @@ class AppUpdaterService {
       if (length < 1024 * 1024) {
         await partFile.delete();
         throw Exception('File APK tidak valid atau terpotong.');
+      }
+      if (info.sizeBytes != null && info.sizeBytes! > 0 && length != info.sizeBytes) {
+        await partFile.delete();
+        throw Exception('Ukuran APK tidak cocok dengan data rilis.');
+      }
+      final expectedSha = info.sha256;
+      if (expectedSha != null) {
+        String? actualSha;
+        try {
+          actualSha = await _channel.invokeMethod<String>(
+            'sha256File',
+            {'path': partPath},
+          );
+        } catch (_) {
+          actualSha = null;
+        }
+        if (actualSha == null || actualSha.toLowerCase() != expectedSha) {
+          await partFile.delete();
+          throw Exception('Verifikasi SHA-256 APK gagal.');
+        }
       }
 
       final destFile = File(finalPath);

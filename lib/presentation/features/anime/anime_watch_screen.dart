@@ -44,7 +44,8 @@ class AnimeWatchScreen extends ConsumerStatefulWidget {
   ConsumerState<AnimeWatchScreen> createState() => _AnimeWatchScreenState();
 }
 
-class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
+class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
+    with WidgetsBindingObserver {
   late final HistoryNotifier _historyNotifier;
 
   EpisodeDetail? _detail;
@@ -69,6 +70,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   int _totalDurationSeconds = 0;
   bool _shownResumeToast = false;
   Timer? _saveProgressTimer;
+  int _lastFlushedSeconds = -1;
+  int _prevReportedSeconds = -1;
 
   // Auto-Next Episode countdown saat video selesai
   int? _autoNextSeconds;
@@ -89,6 +92,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _historyNotifier = ref.read(historyProvider.notifier);
     if (ref.read(appSettingsProvider).wakelockEnabled) {
       _enableWakelock();
@@ -97,7 +101,18 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   }
 
   @override
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Aplikasi ke latar belakang: simpan progress sekarang juga.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _flushVideoProgress();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _saveProgressTimer?.cancel();
     _autoNextTimer?.cancel();
     _flushVideoProgress();
@@ -208,15 +223,26 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
     }
 
     if (posSeconds >= 3) {
-      _saveProgressTimer ??= Timer(const Duration(seconds: 4), () {
+      // Posisi tidak bergerak (pause/buffering): flush sekarang, jangan
+      // menunggu timer, supaya progress tidak hilang kalau aplikasi ditutup.
+      if (posSeconds == _prevReportedSeconds) {
+        _saveProgressTimer?.cancel();
         _saveProgressTimer = null;
         _flushVideoProgress();
-      });
+      } else {
+        _saveProgressTimer ??= Timer(const Duration(seconds: 15), () {
+          _saveProgressTimer = null;
+          _flushVideoProgress();
+        });
+      }
     }
+    _prevReportedSeconds = posSeconds;
   }
 
   void _flushVideoProgress() {
     if (_lastPositionSeconds < 3) return;
+    if (_lastPositionSeconds == _lastFlushedSeconds) return;
+    _lastFlushedSeconds = _lastPositionSeconds;
     _historyNotifier.updateAnimeProgress(
       source: widget.source,
       episodeId: widget.episodeId,
@@ -260,6 +286,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
       _candidateIndex = 0;
       _resumeSeconds = savedSec;
       _lastPositionSeconds = savedSec;
+      _lastFlushedSeconds = -1;
+      _prevReportedSeconds = -1;
       _totalDurationSeconds = savedDur;
       _shownResumeToast = false;
       _statusNote = 'Mencari jalur tercepat...';
@@ -535,7 +563,23 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen> {
   Widget build(BuildContext context) {
     final detail = _detail;
     final settings = ref.watch(appSettingsProvider);
-    final entryProgressMap = ref.watch(entryProgressProvider);
+    // Hanya rebuild kalau progress episode terkait (selain yang sedang
+    // diputar) berubah; flush progress episode ini tidak memicu rebuild.
+    final relatedIds = detail == null
+        ? const <String>[]
+        : detail.relatedEpisodes
+            .map((e) => e.episodeId)
+            .where((id) => id != widget.episodeId)
+            .toList();
+    ref.watch(
+      entryProgressProvider.select(
+        (map) => relatedIds
+            .map((id) =>
+                map[EntryProgress.keyOf(widget.source, id)]?.position ?? -1)
+            .join(','),
+      ),
+    );
+    final entryProgressMap = ref.read(entryProgressProvider);
     final screenSize = MediaQuery.sizeOf(context);
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -1423,6 +1467,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     _videoController?.removeListener(_onNativeTick);
     _chewieController?.dispose();
     _videoController?.dispose();
+    _chewieController = null;
+    _videoController = null;
     super.dispose();
   }
 
@@ -1435,7 +1481,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   }
 
   void _notifyFailed({bool hostDown = false}) {
-    if (_failoverDispatched) return;
+    if (!mounted || _failoverDispatched) return;
     _failoverDispatched = true;
     _loadTimeoutTimer?.cancel();
     widget.onPlaybackFailed(hostDown);
@@ -1447,9 +1493,32 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     return _directVideoPattern.hasMatch(uri.path) || _directVideoPattern.hasMatch(raw);
   }
 
+  bool _nativeErrorHandled = false;
+
   void _onNativeTick() {
     final ctrl = _videoController;
-    if (ctrl == null || !ctrl.value.isInitialized) return;
+    if (ctrl == null) return;
+    if (ctrl.value.hasError) {
+      // Error ExoPlayer di tengah jalan: lepas controller lalu failover,
+      // jangan biarkan player menggantung dengan controller bocor.
+      if (_nativeErrorHandled) return;
+      _nativeErrorHandled = true;
+      ctrl.removeListener(_onNativeTick);
+      final chewie = _chewieController;
+      _chewieController = null;
+      _videoController = null;
+      chewie?.dispose();
+      ctrl.dispose();
+      if (mounted) {
+        setState(() {
+          _useNativePlayer = false;
+          _nativeLoading = false;
+        });
+        _startLoadTimeout();
+      }
+      return;
+    }
+    if (!ctrl.value.isInitialized) return;
     final posSec = ctrl.value.position.inSeconds;
     final durSec = ctrl.value.duration.inSeconds;
     if (posSec <= 0) return;
@@ -1468,7 +1537,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   }
 
   Future<void> _initNativePlayer() async {
-    setState(() => _nativeLoading = true);
+    if (mounted) setState(() => _nativeLoading = true);
+    VideoPlayerController? controller;
     try {
       final parsed = Uri.tryParse(widget.url);
       final host = parsed?.host.toLowerCase() ?? '';
@@ -1476,7 +1546,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           host.contains('opqrstuvwxyz') ||
           host.contains('jantan.net') ||
           host.contains('nontony');
-      final controller = VideoPlayerController.networkUrl(
+      controller = VideoPlayerController.networkUrl(
         Uri.parse(widget.url),
         httpHeaders: {
           'User-Agent': AppConstants.userAgent,
@@ -1494,6 +1564,10 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
         final seekTarget = (widget.resumeSeconds - 3)
             .clamp(0, durSec > 5 ? durSec - 5 : widget.resumeSeconds);
         await controller.seekTo(Duration(seconds: seekTarget));
+        if (!mounted) {
+          await controller.dispose();
+          return;
+        }
         _lastNativeReportedSec = seekTarget;
         widget.onProgressReported(seekTarget, durSec, true);
       }
@@ -1523,13 +1597,28 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           backgroundColor: Colors.white.withValues(alpha: 0.14),
         ),
       );
+      if (!mounted) {
+        chewie.dispose();
+        await controller.dispose();
+        return;
+      }
       setState(() {
         _videoController = controller;
         _chewieController = chewie;
         _nativeLoading = false;
       });
+      // Kepemilikan controller berpindah ke state; jangan dispose di catch.
+      controller = null;
     } catch (_) {
       // Fallback mulus ke InAppWebView jika codec/header ditolak ExoPlayer.
+      // Controller yang gagal initialize/seek wajib dilepas agar tidak bocor.
+      final failed = controller;
+      if (failed != null) {
+        failed.removeListener(_onNativeTick);
+        try {
+          await failed.dispose();
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
         _useNativePlayer = false;

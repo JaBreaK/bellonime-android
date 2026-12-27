@@ -459,7 +459,11 @@ class AnimeRepository {
           allowWebViewFallback: allowWebViewFallback,
         ),
     };
-    if (detail != null) {
+    // Detail kosong/parsial (tanpa judul atau daftar episode) tidak di-cache
+    // agar percobaan berikutnya benar-benar mengambil ulang.
+    if (detail != null &&
+        detail.title.trim().isNotEmpty &&
+        detail.episodeList.isNotEmpty) {
       if (_detailCache.length >= 24) {
         _detailCache.remove(_detailCache.keys.first);
       }
@@ -510,13 +514,18 @@ class AnimeRepository {
       }
     }
 
-    if (_episodeCache.length >= 12) {
-      _episodeCache.remove(_episodeCache.keys.first);
+    // Episode tanpa jalur streaming sama sekali dianggap parsial: jangan cache.
+    if (detail.title.trim().isNotEmpty &&
+        (detail.qualities.isNotEmpty ||
+            detail.defaultStreamingUrl.trim().isNotEmpty)) {
+      if (_episodeCache.length >= 12) {
+        _episodeCache.remove(_episodeCache.keys.first);
+      }
+      _episodeCache[cacheKey] = (
+        detail: detail,
+        expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      );
     }
-    _episodeCache[cacheKey] = (
-      detail: detail,
-      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
-    );
     return detail;
   }
 
