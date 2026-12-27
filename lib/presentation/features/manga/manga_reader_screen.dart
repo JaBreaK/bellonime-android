@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -346,6 +347,17 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     }
   }
 
+  /// Lebar decode halaman komik: lebar tampil x devicePixelRatio.
+  /// Kualitas visual sama, RAM decode turun drastis untuk halaman webtoon
+  /// resolusi besar yang sebelumnya ter-decode utuh.
+  int _readerDecodeWidth() {
+    final size = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final displayWidth =
+        (isDesktopPlatform && size.width > 860) ? 860.0 : size.width;
+    return (displayWidth * dpr).ceil();
+  }
+
   void _precacheAhead(int currentIndex) {
     final ch = _chapter;
     if (ch == null || !mounted) return;
@@ -382,6 +394,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
           url,
           cacheManager: readerCacheManager,
           headers: const {'User-Agent': AppConstants.userAgent},
+          maxWidth: _readerDecodeWidth(),
         ),
         context,
       );
@@ -544,7 +557,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                     controller: _webtoonScroll,
                     // Padding tetap (EdgeInsets.zero) agar gambar penuh hingga area kamera/poni & 0 flicker saat toggle fullscreen
                     padding: EdgeInsets.zero,
-                    cacheExtent: 1400,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(1400),
                     itemCount: totalPages + 1,
                     itemBuilder: (context, index) {
                       final screenW = MediaQuery.sizeOf(context).width;
@@ -849,7 +862,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 }
 
-/// Halaman komik **100% full-res** (tanpa `memCacheWidth` cap) dengan aspect-ratio tracking & per-page retry.
+/// Halaman komik dengan decode dibatasi lebar tampil x devicePixelRatio
+/// (`memCacheWidth`), aspect-ratio tracking & per-page retry.
 class _FullResReaderPage extends StatefulWidget {
   const _FullResReaderPage({
     super.key,
@@ -876,11 +890,16 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final placeholderHeight =
         (screenWidth / (widget.cachedAspectRatio ?? 0.68)).clamp(240.0, 900.0);
+    final displayWidth =
+        (isDesktopPlatform && screenWidth > 860) ? 860.0 : screenWidth;
+    final decodeWidth =
+        (displayWidth * MediaQuery.devicePixelRatioOf(context)).ceil();
 
     return CachedNetworkImage(
       key: ValueKey('${widget.url}#$_retryCount'),
       imageUrl: widget.url,
       cacheManager: readerCacheManager,
+      memCacheWidth: decodeWidth,
       httpHeaders: const {'User-Agent': AppConstants.userAgent},
       width: double.infinity,
       fit: BoxFit.fitWidth,

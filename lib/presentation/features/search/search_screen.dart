@@ -85,6 +85,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _animeResults = const [];
         _mangaResults = const [];
         _hasNextManga = false;
+        _loadingMore = false;
       });
       return;
     }
@@ -166,6 +167,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Future<void> _loadMoreManga() async {
     if (_loadingMore || !_hasNextManga || _activeQuery.isEmpty) return;
+    // Token dan konteks ditangkap di awal: kalau query/sumber berubah saat
+    // load-more jalan, _executeSearch membatalkan token ini dan hasil lama
+    // dibuang, tidak nyangkut ke hasil baru.
+    final token = _cancelToken;
+    final queryAtStart = _activeQuery;
+    final sourceAtStart = _source;
     setState(() => _loadingMore = true);
     final nextPage = _mangaPage + 1;
     final res = await ref.read(mangaRepositoryProvider).fetchMangaList(
@@ -173,9 +180,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           pageSize: AppConstants.mangaSearchPageSize,
           sort: '',
           sortOrder: '',
-          query: _activeQuery,
+          query: queryAtStart,
+          cancelToken: token,
         );
-    if (!mounted) return;
+    if (!mounted ||
+        (token?.isCancelled ?? false) ||
+        _activeQuery != queryAtStart ||
+        _source != sourceAtStart) {
+      return;
+    }
     if (res == null) {
       setState(() => _loadingMore = false);
       return;
@@ -196,6 +209,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _switchSource(MediaSource src) {
     if (src == _source) return;
     AppHaptics.selection();
+    _cancelToken?.cancel();
     setState(() {
       _source = src;
       _animeResults = const [];

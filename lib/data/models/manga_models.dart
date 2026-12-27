@@ -1,4 +1,5 @@
 import '../../core/constants/app_constants.dart';
+import '../../core/network/url_guard.dart';
 import '../../core/utils/formatters.dart';
 
 class MangaTaxonomyItem {
@@ -281,8 +282,15 @@ class ChapterDetail {
     final base = (json['base_url'] ?? '').toString().trim();
     final rawBase = baseLow.isNotEmpty
         ? baseLow
-        : (base.isNotEmpty ? base : AppConstants.shngmCdnFallback);
-    final cleanBase = rawBase.replaceFirst(RegExp(r'/+$'), '');
+        : (base.isNotEmpty ? base : AppConstants.shngmCdn);
+    // Base URL dari API hanya dipakai bila HTTPS host publik; selain itu
+    // jatuh ke CDN config agar gambar tidak diarahkan ke host privat/http.
+    final parsedBase = Uri.tryParse(rawBase);
+    final safeBase =
+        (parsedBase != null && UrlGuard.isSafeRemoteConfigUrl(parsedBase))
+            ? rawBase
+            : AppConstants.shngmCdn;
+    final cleanBase = safeBase.replaceFirst(RegExp(r'/+$'), '');
 
     final chObj = json['chapter'];
     final urls = <String>[];

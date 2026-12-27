@@ -242,7 +242,7 @@ class WebViewDirectFetcher {
           blockNetworkImage: true,
           mediaPlaybackRequiresUserGesture: true,
           cacheEnabled: true,
-          mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
+          mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
         ),
         onWebViewCreated: (controller) {
           session.controller = controller;

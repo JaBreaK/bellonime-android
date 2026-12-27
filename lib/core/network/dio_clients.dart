@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
 import 'sni_fragment_relay.dart';
+import 'url_guard.dart';
 import 'webview_fetcher.dart';
 import 'windows_curl_client.dart';
 
@@ -190,11 +191,14 @@ class ApiClients {
   bool _probingOffline = false;
   bool _refreshingDomains = false;
 
+  /// Config domain remote hanya diterima bila HTTPS ke host publik
+  /// (lihat [UrlGuard]); selain itu fallback bawaan yang dipakai, jadi
+  /// config kompromi tidak bisa mengarahkan aplikasi ke http polos,
+  /// IP privat/localhost, atau host mencurigakan.
   static String _cleanBaseUrl(String raw, String fallback) {
     final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.tryParse(trimmed);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return fallback;
-    if (uri.scheme != 'http' && uri.scheme != 'https') return fallback;
+    if (uri == null || !UrlGuard.isSafeRemoteConfigUrl(uri)) return fallback;
     return trimmed;
   }
 
@@ -495,6 +499,7 @@ class ApiClients {
     final od = map['otakudesu']?.toString();
     final sk = map['sokuja']?.toString();
     final brApi = map['belloreaperApi']?.toString();
+    final brCdn = map['belloreaperCdn']?.toString();
     if (sh != null && sh.isNotEmpty) {
       _samehadakuBaseUrl = _cleanBaseUrl(sh, _samehadakuBaseUrl);
     }
@@ -509,6 +514,11 @@ class ApiClients {
       if (cleaned.isNotEmpty) {
         shngmDio.options.baseUrl = cleaned;
       }
+    }
+    if (brCdn != null && brCdn.isNotEmpty) {
+      // CDN manga ikut pindah bersama config; sebelumnya kunci ini diabaikan
+      // sehingga gambar chapter tetap menembak CDN lama.
+      AppConstants.shngmCdn = _cleanBaseUrl(brCdn, AppConstants.shngmCdn);
     }
   }
 
@@ -541,6 +551,7 @@ class ApiClients {
             'otakudesu': _otakudesuBaseUrl,
             'sokuja': _sokujaBaseUrl,
             'belloreaperApi': shngmDio.options.baseUrl,
+            'belloreaperCdn': AppConstants.shngmCdn,
           }),
         );
         await _prefs?.setInt(_sourceDomainsTsKey, nowMs);

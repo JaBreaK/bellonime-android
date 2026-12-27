@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:math';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/constants/app_constants.dart';
+import '../../../core/network/url_guard.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
@@ -79,6 +81,12 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
 
   bool _synopsisExpanded = false;
   bool _relatedNewestFirst = true;
+
+  /// Batas tampil awal episode terkait agar seri ratusan episode tidak
+  /// membangun semua tile + poster di frame pertama.
+  static const int _relatedInitialCount = 30;
+  static const int _relatedLoadStep = 60;
+  int _relatedVisibleCount = _relatedInitialCount;
   bool _isEmbedFullscreen = false;
   bool _isManualFullscreen = false;
 
@@ -1236,10 +1244,12 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                     GestureDetector(
                                       onTap: () {
                                         AppHaptics.selection();
-                                        setState(
-                                          () =>
-                                              _relatedNewestFirst = !_relatedNewestFirst,
-                                        );
+                                        setState(() {
+                                          _relatedNewestFirst =
+                                              !_relatedNewestFirst;
+                                          _relatedVisibleCount =
+                                              _relatedInitialCount;
+                                        });
                                       },
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
@@ -1277,7 +1287,9 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                   ],
                                 ),
                                 const SizedBox(height: 10),
-                                for (final ep in related) ...[
+                                for (final ep in related.take(
+                                  _relatedVisibleCount,
+                                )) ...[
                                   _RelatedEpisodeTile(
                                     episode: ep,
                                     seriesTitle: detail.seriesTitle,
@@ -1303,6 +1315,38 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                   ),
                                   const SizedBox(height: 8),
                                 ],
+                                if (related.length > _relatedVisibleCount)
+                                  GestureDetector(
+                                    onTap: () {
+                                      AppHaptics.selection();
+                                      setState(
+                                        () => _relatedVisibleCount +=
+                                            _relatedLoadStep,
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 12,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surface,
+                                        borderRadius: BorderRadius.circular(11),
+                                        border: Border.all(
+                                          color: AppColors.borderSubtle,
+                                        ),
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          'Tampilkan lebih banyak (${related.length - _relatedVisibleCount} lagi)',
+                                          style: const TextStyle(
+                                            color: AppColors.textPrimary,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ],
                           ),
@@ -1379,6 +1423,20 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   int _lastNativeReportedSec = -1;
   bool _endedDispatched = false;
 
+  /// Nonce bridge per sesi player; payload WebView tanpa nonce ini ditolak.
+  final String _bridgeNonce = _generateBridgeNonce();
+
+  static String _generateBridgeNonce() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
+  bool _isValidBridgePayload(Object? arg) =>
+      arg is Map && arg['__bnNonce'] == _bridgeNonce;
+
   InAppWebViewController? _webController;
   int _webProgress = 0;
   bool _webError = false;
@@ -1388,6 +1446,12 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   @override
   void initState() {
     super.initState();
+    if (!UrlGuard.isSafeStreamUrl(widget.url)) {
+      // URL stream dari host privat/localhost atau skema asing tidak dimuat;
+      // langsung failover ke server cadangan.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _notifyFailed());
+      return;
+    }
     if (_isDirectStream(widget.url)) {
       if (isWindowsPlatform) {
         _useDirectHtmlWrapper = true;
@@ -1427,7 +1491,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     errored = true;
     try {
       if (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
-        window.flutter_inappwebview.callHandler('bellonimeVideoDead', { reason: 'direct_media_error' });
+        window.flutter_inappwebview.callHandler('bellonimeVideoDead', { __bnNonce: '$_bridgeNonce', reason: 'direct_media_error' });
       }
     } catch (_) {}
   });
@@ -1752,7 +1816,10 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
               : null,
           initialUserScripts: UnmodifiableListView<UserScript>([
             UserScript(
-              source: buildVideoBridgeScript(resumeSeconds: widget.resumeSeconds),
+              source: buildVideoBridgeScript(
+                resumeSeconds: widget.resumeSeconds,
+                nonce: _bridgeNonce,
+              ),
               injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
               forMainFrameOnly: false,
             ),
@@ -1768,7 +1835,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
             builtInZoomControls: false,
             displayZoomControls: false,
             transparentBackground: true,
-            mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
+            mixedContentMode: MixedContentMode.MIXED_CONTENT_COMPATIBILITY_MODE,
             userAgent: AppConstants.userAgent,
             isInspectable: kDebugMode,
           ),
@@ -1777,7 +1844,9 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
             controller.addJavaScriptHandler(
               handlerName: 'bellonimeVideoProgress',
               callback: (args) {
-                if (args.isEmpty || args.first is! Map) return null;
+                if (args.isEmpty || !_isValidBridgePayload(args.first)) {
+                  return null;
+                }
                 final data = args.first as Map;
                 final pos = data['position'] is num
                     ? (data['position'] as num).toInt()
@@ -1799,8 +1868,10 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
             );
             controller.addJavaScriptHandler(
               handlerName: 'bellonimeVideoDead',
-              callback: (_) {
-                if (mounted) {
+              callback: (args) {
+                if (args.isNotEmpty &&
+                    _isValidBridgePayload(args.first) &&
+                    mounted) {
                   _notifyFailed();
                 }
                 return null;
@@ -1809,9 +1880,15 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           },
           onCreateWindow: (_, __) async => false,
           shouldOverrideUrlLoading: (controller, action) async {
-            if (!widget.adBlockEnabled) return NavigationActionPolicy.ALLOW;
             final uri = action.request.url;
             if (uri == null) return NavigationActionPolicy.ALLOW;
+            // Navigasi ke host privat/localhost selalu dibatalkan, terlepas
+            // dari pengaturan ad-block.
+            if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+                UrlGuard.isPrivateOrLocalHost(uri.host)) {
+              return NavigationActionPolicy.CANCEL;
+            }
+            if (!widget.adBlockEnabled) return NavigationActionPolicy.ALLOW;
             if (_isBlockedUrl(uri.scheme, uri.host)) return NavigationActionPolicy.CANCEL;
             return NavigationActionPolicy.ALLOW;
           },

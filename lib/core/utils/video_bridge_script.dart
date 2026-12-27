@@ -2,7 +2,10 @@
 /// 1) Melacak posisi detik `<video>` (main frame & cross-origin iframe) dan auto-seek ke posisi terakhir.
 /// 2) Mendeteksi halaman soft-404 anime lama (HTTP 200 bertuliskan "Video removed" / "no longer available")
 ///    lalu memberi sinyal `bellonimeVideoDead` agar app otomatis failover ke jalur cadangan.
-String buildVideoBridgeScript({required int resumeSeconds}) {
+/// [nonce] rahasia per sesi player: setiap payload wajib membawanya dan
+/// frame atas hanya meneruskan pesan ber-nonce sama, jadi frame/script lain
+/// di halaman embed tidak bisa memalsukan progress, ended, atau sinyal dead.
+String buildVideoBridgeScript({required int resumeSeconds, required String nonce}) {
   final safeResume = resumeSeconds >= 5 ? (resumeSeconds - 3).clamp(0, 86400) : 0;
   return '''
 (function() {
@@ -10,6 +13,7 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
   window.__bellonimeBridgeActive = true;
 
   var TARGET_RESUME = $safeResume;
+  var NONCE = '$nonce';
   var IS_TOP = (window === window.top);
   var resumeApplied = (TARGET_RESUME <= 0);
   var resumeNotified = false;
@@ -22,6 +26,7 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
   function sendToFlutter(pos, dur, resumed, ended) {
     var payload = {
       __bellonimeVideo: true,
+      __bnNonce: NONCE,
       position: Math.floor(pos),
       duration: Math.floor(dur || 0),
       resumed: !!resumed,
@@ -39,7 +44,7 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
   function reportDead(reason) {
     if (deadReported) return;
     deadReported = true;
-    var payload = { __bellonimeDead: true, reason: String(reason || 'dead') };
+    var payload = { __bellonimeDead: true, __bnNonce: NONCE, reason: String(reason || 'dead') };
     try {
       if (IS_TOP && window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
         window.flutter_inappwebview.callHandler('bellonimeVideoDead', payload);
@@ -53,7 +58,9 @@ String buildVideoBridgeScript({required int resumeSeconds}) {
     window.addEventListener('message', function(ev) {
       try {
         var d = ev && ev.data;
-        if (!d) return;
+        if (!d || d.__bnNonce !== NONCE) return;
+        // Hanya pesan dari frame anak yang diteruskan, bukan dari frame atas sendiri.
+        if (!ev.source || ev.source === window) return;
         if (d.__bellonimeVideo === true) {
           if (window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === 'function') {
             window.flutter_inappwebview.callHandler('bellonimeVideoProgress', d);

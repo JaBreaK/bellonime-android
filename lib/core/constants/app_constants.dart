@@ -83,13 +83,13 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.9.1';
+  static const String appVersion = '1.9.2';
   static const int appBuildNumber = 17;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.9.1',
+      version: '1.9.2',
       tag: 'Terbaru',
       changes: [
         'Sumber baru Sokuja (Direct MP4 HD · Tanpa Iklan) tertanam langsung di aplikasi — streaming file MP4 asli per kualitas (480p/720p/1080p) dengan 4 mirror CDN auto-failover, pencarian JSON instan, 90 genre, dan 1-request Home Bundle (Populer Mingguan + Terbaru + Ongoing + Tamat).',
@@ -215,6 +215,10 @@ class AppConstants {
   );
 
   static const String shngmCdnFallback = 'https://cdn.shinigami.gg';
+
+  /// CDN manga aktif; diperbarui dari config domain remote (`belloreaperCdn`)
+  /// setelah lolos validasi HTTPS host publik, fallback ke [shngmCdnFallback].
+  static String shngmCdn = shngmCdnFallback;
 
   static const String scraperUserAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
