@@ -26,3 +26,6 @@
 # WorkManager / JobScheduler yang mereferensikan class lewat nama
 -keep class * extends androidx.work.ListenableWorker { *; }
 -keep class * extends android.app.job.JobService { *; }
+
+# Flutter deferred components reference Play Core classes that are not bundled.
+-dontwarn com.google.android.play.core.**
