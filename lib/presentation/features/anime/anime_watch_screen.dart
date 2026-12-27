@@ -50,9 +50,22 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     with WidgetsBindingObserver {
   late final HistoryNotifier _historyNotifier;
 
+  /// Episode yang sedang diputar. State internal, bukan widget.episodeId,
+  /// supaya ganti episode tidak perlu navigasi halaman baru: halaman,
+  /// posisi scroll, dan urutan daftar episode tetap, hanya isi player
+  /// dan metadata yang diganti di tempat.
+  late String _episodeId;
+  String? _fallbackPoster;
+
   EpisodeDetail? _detail;
   bool _loading = true;
   bool _hasError = false;
+
+  /// Sedang pindah episode di halaman yang sama. Detail lama tetap tampil,
+  /// area player menunjukkan loading, halaman tidak dikosongkan.
+  bool _switchingEpisode = false;
+
+  final ScrollController _scrollController = ScrollController();
 
   List<QualityOption> _qualityOptions = const [];
   QualityOption? _activeQuality;
@@ -101,6 +114,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _episodeId = widget.episodeId;
+    _fallbackPoster = widget.fallbackPoster;
     _historyNotifier = ref.read(historyProvider.notifier);
     if (ref.read(appSettingsProvider).wakelockEnabled) {
       _enableWakelock();
@@ -119,10 +134,22 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   }
 
   @override
+  void didUpdateWidget(AnimeWatchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Rute dipakai ulang dengan episode lain (mis. deep link): pindah di
+    // tempat juga, jangan sampai state menunjuk episode lama.
+    if (widget.episodeId != oldWidget.episodeId &&
+        widget.episodeId != _episodeId) {
+      _navigateEpisode(widget.episodeId, widget.fallbackPoster ?? '');
+    }
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _saveProgressTimer?.cancel();
     _autoNextTimer?.cancel();
+    _scrollController.dispose();
     _flushVideoProgress();
     _disableWakelock();
     _restorePortraitUi();
@@ -213,7 +240,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
         setState(() => _autoNextSeconds = null);
         final poster = (_detail?.poster.isNotEmpty ?? false)
             ? _detail!.poster
-            : (widget.fallbackPoster ?? '');
+            : (_fallbackPoster ?? '');
         _navigateEpisode(nextId, poster);
       } else {
         setState(() => _autoNextSeconds = rem);
@@ -253,22 +280,32 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     _lastFlushedSeconds = _lastPositionSeconds;
     _historyNotifier.updateAnimeProgress(
       source: widget.source,
-      episodeId: widget.episodeId,
+      episodeId: _episodeId,
       positionSeconds: _lastPositionSeconds,
       durationSeconds: _totalDurationSeconds,
     );
   }
 
-  Future<void> _loadEpisode() async {
+  /// Muat episode [targetEpisodeId] (default episode aktif) di halaman ini.
+  /// Dengan [keepPage], detail lama tetap tampil selama memuat dan episode
+  /// aktif baru diganti setelah detail baru berhasil diambil; kalau gagal,
+  /// episode lama dimuat ulang supaya player tidak menggantung kosong.
+  Future<void> _loadEpisode({
+    String? targetEpisodeId,
+    String? targetPoster,
+    bool keepPage = false,
+  }) async {
+    final targetId = targetEpisodeId ?? _episodeId;
+    final keepOldPage = keepPage && _detail != null && targetId != _episodeId;
     final gen = ++_loadGeneration;
     _triedUrls.clear();
     _downHosts.clear();
 
     // Baca detik tersimpan sebelum upsert riwayat (cek riwayat & progress per-episode)
-    final existing = _historyNotifier.findForEpisode(widget.source, widget.episodeId);
+    final existing = _historyNotifier.findForEpisode(widget.source, targetId);
     final savedEntry = ref
         .read(entryProgressProvider.notifier)
-        .forEntry(widget.source, widget.episodeId);
+        .forEntry(widget.source, targetId);
     final int savedSec;
     final int savedDur;
     if (existing != null && existing.hasResumableVideoProgress) {
@@ -285,12 +322,17 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     }
 
     setState(() {
-      _loading = true;
+      // Pindah episode: halaman dan detail lama tetap, player saja yang
+      // dikosongkan (player lama ter-dispose) dan menunjukkan loading.
+      _loading = !keepOldPage;
+      _switchingEpisode = keepOldPage;
       _hasError = false;
       _serverError = null;
       _activeStreamUrl = '';
-      _qualityOptions = const [];
-      _activeQuality = null;
+      if (!keepOldPage) {
+        _qualityOptions = const [];
+        _activeQuality = null;
+      }
       _candidateIndex = 0;
       _resumeSeconds = savedSec;
       _lastPositionSeconds = savedSec;
@@ -298,17 +340,26 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       _prevReportedSeconds = -1;
       _totalDurationSeconds = savedDur;
       _shownResumeToast = false;
-      _statusNote = 'Mencari jalur tercepat...';
+      _statusNote =
+          keepOldPage ? 'Memuat episode...' : 'Mencari jalur tercepat...';
     });
 
     final detail = await ref
         .read(animeRepositoryProvider)
-        .fetchEpisode(widget.source, widget.episodeId);
+        .fetchEpisode(widget.source, targetId);
     if (!mounted || gen != _loadGeneration) return;
 
     if (detail == null) {
+      if (keepOldPage) {
+        // Gagal pindah: tetap di episode lama, muat ulang player-nya.
+        setState(() => _switchingEpisode = false);
+        _showToast('Gagal memuat episode, tetap di episode ini');
+        await _loadEpisode();
+        return;
+      }
       setState(() {
         _loading = false;
+        _switchingEpisode = false;
         _hasError = true;
       });
       return;
@@ -319,8 +370,14 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     final initialQuality = pickInitialQuality(options, preferredQ);
 
     setState(() {
+      // Detail baru berhasil diambil: baru sekarang episode aktif diganti.
+      _episodeId = targetId;
+      if (targetPoster != null && targetPoster.isNotEmpty) {
+        _fallbackPoster = targetPoster;
+      }
       _detail = detail;
       _loading = false;
+      _switchingEpisode = false;
       _qualityOptions = options;
       _activeQuality = initialQuality;
     });
@@ -332,11 +389,11 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
         : detail.title;
     final poster = detail.poster.isNotEmpty
         ? detail.poster
-        : (widget.fallbackPoster ?? '');
+        : (_fallbackPoster ?? '');
     unawaited(
       _historyNotifier.upsert(
         HistoryItem(
-          entryId: widget.episodeId,
+          entryId: targetId,
           entryTitle: compactEp,
           seriesId: detail.animeId,
           seriesTitle: detail.seriesTitle,
@@ -436,6 +493,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   }
 
   Future<void> _selectQuality(QualityOption option) async {
+    if (_switchingEpisode) return;
     if (_lastPositionSeconds >= 5) {
       _resumeSeconds = _lastPositionSeconds;
       _shownResumeToast = true;
@@ -453,7 +511,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   /// Auto-failover saat embed mengembalikan error HTTP/jaringan, soft-404, atau macet.
   Future<void> _handleAutoFailover(bool hostDown) async {
     final active = _activeQuality;
-    if (active == null || _resolvingServer) return;
+    if (active == null || _resolvingServer || _switchingEpisode) return;
     if (hostDown) {
       final failedHost = Uri.tryParse(_activeStreamUrl)?.host.toLowerCase() ?? '';
       if (failedHost.isNotEmpty) _downHosts.add(failedHost);
@@ -473,7 +531,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   /// Tombol 1-tap user saat video lag/buffering untuk pindah ke jalur cadangan berikutnya.
   Future<void> _switchToNextBackup() async {
     final active = _activeQuality;
-    if (active == null || _resolvingServer) return;
+    if (active == null || _resolvingServer || _switchingEpisode) return;
     AppHaptics.selection();
     if (_lastPositionSeconds >= 5) {
       _resumeSeconds = _lastPositionSeconds;
@@ -545,12 +603,25 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     );
   }
 
+  /// Pindah episode di halaman yang sama: tanpa navigasi, tanpa transisi
+  /// halaman, posisi scroll dan urutan daftar episode tidak berubah.
+  /// Dipakai daftar episode, tombol Prev/Next, dan auto-next.
   void _navigateEpisode(String episodeId, String poster) {
+    if (episodeId.isEmpty || episodeId == _episodeId || _switchingEpisode) {
+      return;
+    }
     _cancelAutoNext();
     AppHaptics.light();
+    // Progress episode lama disimpan sebelum state posisi direset.
     _flushVideoProgress();
-    context.pushReplacement(
-      AppRoutes.animeWatch(widget.source, episodeId, poster: poster),
+    _saveProgressTimer?.cancel();
+    _saveProgressTimer = null;
+    unawaited(
+      _loadEpisode(
+        targetEpisodeId: episodeId,
+        targetPoster: poster,
+        keepPage: true,
+      ),
     );
   }
 
@@ -577,7 +648,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
         ? const <String>[]
         : detail.relatedEpisodes
             .map((e) => e.episodeId)
-            .where((id) => id != widget.episodeId)
+            .where((id) => id != _episodeId)
             .toList();
     ref.watch(
       entryProgressProvider.select(
@@ -658,15 +729,30 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (_loading)
-                      const Center(
-                        child: SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: Colors.white,
-                          ),
+                    if (_loading || _switchingEpisode)
+                      Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            ),
+                            if (_switchingEpisode) ...[
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Memuat episode...',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       )
                     else if (_resolvingServer)
@@ -755,13 +841,28 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                       )
                     else
                       _HybridVideoPlayer(
-                        key: ValueKey('$_activeStreamUrl::$_candidateIndex'),
+                        // Episode ikut di key: URL sama di episode lain
+                        // tetap player baru dengan resume episode itu.
+                        key: ValueKey(
+                          '$_episodeId::$_activeStreamUrl::$_candidateIndex',
+                        ),
                         url: _activeStreamUrl,
                         resumeSeconds: _resumeSeconds,
                         adBlockEnabled: settings.adBlockEnabled,
-                        onProgressReported: _onVideoProgress,
-                        onPlaybackEnded: _startAutoNextCountdown,
-                        onPlaybackFailed: _handleAutoFailover,
+                        // Callback player lama yang terlambat datang setelah
+                        // pindah episode tidak boleh mengotori episode baru.
+                        onProgressReported: (pos, dur, resumed) {
+                          if (_switchingEpisode) return;
+                          _onVideoProgress(pos, dur, resumed);
+                        },
+                        onPlaybackEnded: () {
+                          if (_switchingEpisode) return;
+                          _startAutoNextCountdown();
+                        },
+                        onPlaybackFailed: (hostDown) {
+                          if (_switchingEpisode) return;
+                          _handleAutoFailover(hostDown);
+                        },
                         onFullscreenChanged: (isEmbedFs) {
                           if (mounted) {
                             setState(() {
@@ -883,7 +984,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                   onTap: () {
                                     final poster = detail!.poster.isNotEmpty
                                         ? detail.poster
-                                        : (widget.fallbackPoster ?? '');
+                                        : (_fallbackPoster ?? '');
                                     _navigateEpisode(detail.nextEpisodeId!, poster);
                                   },
                                   child: ConstrainedBox(
@@ -985,6 +1086,9 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                             onAction: _loadEpisode,
                           )
                         : ListView(
+                            // Controller tetap: posisi scroll bertahan saat
+                            // pindah episode di halaman yang sama.
+                            controller: _scrollController,
                             padding: EdgeInsets.fromLTRB(16, 14, 16, bottomInset + 28),
                             children: [
                               // Breadcrumb ‹ seriesTitle
@@ -1000,7 +1104,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                                   detail.animeId,
                                                   poster: detail.poster.isNotEmpty
                                                       ? detail.poster
-                                                      : widget.fallbackPoster,
+                                                      : _fallbackPoster,
                                                   title: detail.seriesTitle,
                                                 ),
                                               ),
@@ -1148,7 +1252,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                                 detail.prevEpisodeId!,
                                                 detail.poster.isNotEmpty
                                                     ? detail.poster
-                                                    : (widget.fallbackPoster ?? ''),
+                                                    : (_fallbackPoster ?? ''),
                                               )
                                           : null,
                                       child: Row(
@@ -1188,7 +1292,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                                 detail.nextEpisodeId!,
                                                 detail.poster.isNotEmpty
                                                     ? detail.poster
-                                                    : (widget.fallbackPoster ?? ''),
+                                                    : (_fallbackPoster ?? ''),
                                               )
                                           : null,
                                       child: Row(
@@ -1332,7 +1436,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                   _RelatedEpisodeTile(
                                     episode: ep,
                                     seriesTitle: detail.seriesTitle,
-                                    isPlaying: ep.episodeId == widget.episodeId,
+                                    isPlaying: ep.episodeId == _episodeId,
                                     accentColor: widget.source.accentColor,
                                     progress: entryProgressMap[EntryProgress.keyOf(
                                       widget.source,
@@ -1340,8 +1444,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                     )],
                                     fallbackPoster: detail.poster.isNotEmpty
                                         ? detail.poster
-                                        : (widget.fallbackPoster ?? ''),
-                                    onTap: ep.episodeId == widget.episodeId
+                                        : (_fallbackPoster ?? ''),
+                                    onTap: ep.episodeId == _episodeId
                                         ? null
                                         : () => _navigateEpisode(
                                               ep.episodeId,
@@ -1349,7 +1453,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                                   ? ep.poster
                                                   : (detail.poster.isNotEmpty
                                                       ? detail.poster
-                                                      : (widget.fallbackPoster ?? '')),
+                                                      : (_fallbackPoster ?? '')),
                                             ),
                                   ),
                                   const SizedBox(height: 8),
