@@ -32,16 +32,19 @@ class GenrePillStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (loading && items.isEmpty) {
       return SizedBox(
-        height: 32,
+        // Area sentuh 48dp, visual pill tetap 32dp di tengah.
+        height: 48,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
           itemCount: 7,
           separatorBuilder: (_, __) => const SizedBox(width: 7),
-          itemBuilder: (_, index) => PulseSkeleton(
-            width: 56.0 + (index % 3) * 18,
-            height: 32,
-            borderRadius: const BorderRadius.all(Radius.circular(10)),
+          itemBuilder: (_, index) => Center(
+            child: PulseSkeleton(
+              width: 56.0 + (index % 3) * 18,
+              height: 32,
+              borderRadius: const BorderRadius.all(Radius.circular(10)),
+            ),
           ),
         ),
       );
@@ -50,7 +53,7 @@ class GenrePillStrip extends StatelessWidget {
     if (items.isEmpty) return const SizedBox.shrink();
 
     return SizedBox(
-      height: 32,
+      height: 48,
       child: ShaderMask(
         shaderCallback: (bounds) => const LinearGradient(
           begin: Alignment.centerLeft,
@@ -75,29 +78,46 @@ class GenrePillStrip extends StatelessWidget {
             final label = isAll ? allLabel : items[index - 1].label;
             final active = activeId == id;
 
-            return GestureDetector(
-              onTap: () {
-                AppHaptics.selection();
-                onSelected(active && !isAll ? null : id);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: active ? Colors.white : AppColors.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: active ? Colors.white : AppColors.borderSubtle,
-                  ),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: active ? AppColors.bgDeep : AppColors.textMuted,
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                    letterSpacing: -0.05,
+            return Semantics(
+              button: true,
+              selected: active,
+              label: label,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  AppHaptics.selection();
+                  onSelected(active && !isAll ? null : id);
+                },
+                child: SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: ExcludeSemantics(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        height: 32,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: active ? Colors.white : AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color:
+                                active ? Colors.white : AppColors.borderSubtle,
+                          ),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color:
+                                active ? AppColors.bgDeep : AppColors.textMuted,
+                            fontSize: 12,
+                            fontWeight:
+                                active ? FontWeight.w600 : FontWeight.w500,
+                            letterSpacing: -0.05,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

@@ -188,6 +188,18 @@ class BookmarksNotifier extends StateNotifier<List<BookmarkItem>> {
     state = updated;
     await _repo.saveBookmarks(updated);
   }
+
+  /// Kembalikan bookmark persis seperti semula (untuk undo), di posisi
+  /// asalnya bila [index] diberikan. Tidak melakukan apa-apa bila bookmark
+  /// yang sama sudah ada lagi, agar undo tidak menggandakan/menghapus.
+  Future<void> restore(BookmarkItem item, {int? index}) async {
+    if (isBookmarked(item.mediaId, item.source)) return;
+    final updated = [...state];
+    final at = (index ?? 0).clamp(0, updated.length);
+    updated.insert(at, item);
+    state = updated;
+    await _repo.saveBookmarks(updated);
+  }
 }
 
 final bookmarksProvider =

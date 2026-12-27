@@ -57,10 +57,12 @@ class BelloNimeApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) {
         // Batasi textScaleFactor ekstrem agar layout tab 1-baris & badge tetap rapi.
+        // Maks 1.3 aman sejak geometri grid/carousel dihitung dari textScaler
+        // (lihat mediaCardGridAspectRatio di media_card.dart).
         final media = MediaQuery.of(context);
         final clampedScaler = media.textScaler.clamp(
           minScaleFactor: 0.85,
-          maxScaleFactor: 1.2,
+          maxScaleFactor: 1.3,
         );
         return MediaQuery(
           data: media.copyWith(textScaler: clampedScaler),

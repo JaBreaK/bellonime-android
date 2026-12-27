@@ -416,7 +416,10 @@ class AnimeRepository {
     return res;
   }
 
-  Future<List<AnimeItem>> search(
+  /// Hasil pencarian anime. Null berarti gagal ambil data dari sumber
+  /// (jaringan/server), list kosong berarti pencarian berhasil tapi tidak
+  /// ada hasil yang cocok.
+  Future<List<AnimeItem>?> search(
     MediaSource source,
     String query, {
     int page = 1,

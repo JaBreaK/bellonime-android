@@ -778,60 +778,112 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () {
-                                  AppHaptics.selection();
-                                  if (_autoScrolling) {
-                                    _stopAutoScroll();
-                                  } else {
-                                    _startAutoScroll();
-                                  }
-                                },
-                                onLongPress: _cycleAutoScrollSpeed,
-                                child: Container(
-                                  height: 40,
-                                  padding: const EdgeInsets.symmetric(horizontal: 11),
-                                  decoration: BoxDecoration(
+                              Container(
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: _autoScrolling
+                                      ? Colors.white
+                                      : AppColors.surface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
                                     color: _autoScrolling
                                         ? Colors.white
-                                        : AppColors.surface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: _autoScrolling
-                                          ? Colors.white
-                                          : AppColors.borderSubtle,
-                                    ),
+                                        : AppColors.borderSubtle,
                                   ),
-                                  alignment: Alignment.center,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        _autoScrolling
-                                            ? Icons.pause_rounded
-                                            : Icons.slow_motion_video_rounded,
-                                        size: 16,
-                                        color: _autoScrolling
-                                            ? AppColors.bgDeep
-                                            : AppColors.textSecondary,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        _autoScrollSpeed ==
-                                                _autoScrollSpeed.truncateToDouble()
-                                            ? '${_autoScrollSpeed.toInt()}×'
-                                            : '$_autoScrollSpeed×',
-                                        style: TextStyle(
-                                          color: _autoScrolling
-                                              ? AppColors.bgDeep
-                                              : AppColors.textSecondary,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          fontFeatures: kTabularFigures,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Semantics(
+                                      button: true,
+                                      label: _autoScrolling
+                                          ? 'Jeda auto-scroll'
+                                          : 'Mulai auto-scroll',
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          AppHaptics.selection();
+                                          if (_autoScrolling) {
+                                            _stopAutoScroll();
+                                          } else {
+                                            _startAutoScroll();
+                                          }
+                                        },
+                                        onLongPress: _cycleAutoScrollSpeed,
+                                        child: SizedBox(
+                                          height: 40,
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(11, 0, 6, 0),
+                                            child: Center(
+                                              widthFactor: 1,
+                                              child: Icon(
+                                                _autoScrolling
+                                                    ? Icons.pause_rounded
+                                                    : Icons.slow_motion_video_rounded,
+                                                size: 16,
+                                                color: _autoScrolling
+                                                    ? AppColors.bgDeep
+                                                    : AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 18,
+                                      color: _autoScrolling
+                                          ? AppColors.bgDeep.withValues(alpha: 0.18)
+                                          : AppColors.borderSubtle,
+                                    ),
+                                    // Label kecepatan bisa diketuk untuk ganti
+                                    // 1x/1.5x/2x, tidak hanya long-press.
+                                    Semantics(
+                                      button: true,
+                                      label:
+                                          'Kecepatan auto-scroll ${_autoScrollSpeed == _autoScrollSpeed.truncateToDouble() ? '${_autoScrollSpeed.toInt()}x' : '${_autoScrollSpeed}x'}, ketuk untuk ganti',
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: _cycleAutoScrollSpeed,
+                                        child: SizedBox(
+                                          height: 40,
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
+                                            child: Center(
+                                              widthFactor: 1,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    _autoScrollSpeed ==
+                                                            _autoScrollSpeed.truncateToDouble()
+                                                        ? '${_autoScrollSpeed.toInt()}×'
+                                                        : '$_autoScrollSpeed×',
+                                                    style: TextStyle(
+                                                      color: _autoScrolling
+                                                          ? AppColors.bgDeep
+                                                          : AppColors.textSecondary,
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w600,
+                                                      fontFeatures: kTabularFigures,
+                                                    ),
+                                                  ),
+                                                  Icon(
+                                                    Icons.expand_more_rounded,
+                                                    size: 14,
+                                                    color: _autoScrolling
+                                                        ? AppColors.bgDeep
+                                                        : AppColors.textMuted,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -1177,20 +1229,69 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
   bool _newestFirst = true;
   String _query = '';
   final TextEditingController _searchController = TextEditingController();
+  late final ScrollController _scrollController;
+  final GlobalKey _activeItemKey = GlobalKey();
+
+  /// Perkiraan tinggi satu item + separator, untuk offset awal sebelum
+  /// item aktif benar-benar ter-layout (lalu dikoreksi ensureVisible).
+  static const double _estimatedItemStride = 56;
 
   @override
   void initState() {
     super.initState();
     _chapters = widget.initialChapters;
+    final activeIndex = _chapters == null ? -1 : _activeIndexIn(_chapters!);
+    _scrollController = ScrollController(
+      initialScrollOffset: _offsetForIndex(activeIndex),
+    );
     if (_chapters == null) {
       _load();
+    } else if (activeIndex > 3) {
+      _ensureActiveVisibleSoon();
     }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  /// Indeks chapter aktif pada urutan awal sheet (terbaru dulu).
+  int _activeIndexIn(List<ChapterItem> chapters) {
+    final sorted = List<ChapterItem>.from(chapters)
+      ..sort((a, b) => b.numericOrder.compareTo(a.numericOrder));
+    return sorted.indexWhere((c) => c.chapterId == widget.currentChapterId);
+  }
+
+  double _offsetForIndex(int index) {
+    if (index <= 3) return 0;
+    // Sisakan sekitar dua item di atas chapter aktif sebagai konteks.
+    final offset = index * _estimatedItemStride - _estimatedItemStride * 2;
+    return offset < 0 ? 0 : offset;
+  }
+
+  void _ensureActiveVisibleSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _activeItemKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx, alignment: 0.25);
+      }
+    });
+  }
+
+  /// Chapter baru termuat setelah sheet terbuka: lompat ke chapter aktif.
+  void _scrollToActiveAfterLoad(List<ChapterItem> chapters) {
+    final index = _activeIndexIn(chapters);
+    if (index <= 3) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(_offsetForIndex(index).clamp(0.0, max));
+      _ensureActiveVisibleSoon();
+    });
   }
 
   Future<void> _load() async {
@@ -1212,6 +1313,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
       _chapters = res;
       _loading = false;
     });
+    _scrollToActiveAfterLoad(res);
   }
 
   @override
@@ -1367,6 +1469,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                               compact: true,
                             )
                           : ListView.separated(
+                              controller: _scrollController,
                               itemCount: filtered.length,
                               separatorBuilder: (_, __) => const SizedBox(height: 6),
                               itemBuilder: (_, index) {
@@ -1389,6 +1492,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                         : 'Hal. ${prog.position.clamp(1, prog.total)}/${prog.total}';
 
                                 return Material(
+                                  key: active ? _activeItemKey : null,
                                   color: active
                                       ? AppColors.surfaceActive
                                       : AppColors.surface,

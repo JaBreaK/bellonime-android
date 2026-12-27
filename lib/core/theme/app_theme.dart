@@ -14,7 +14,8 @@ class AppColors {
   static const Color textPrimary = Color(0xFFFFFFFF);
   static const Color textSecondary = Color(0xFFE5E5E7);
   static const Color textMuted = Color(0xFFA1A1AA);
-  static const Color textDim = Color(0xFF71717A);
+  // #91919B: kontras >= 4.5:1 di semua surface gelap (termasuk surfaceActive).
+  static const Color textDim = Color(0xFF91919B);
   static const Color amber = Color(0xFFFBBF24);
   static const Color emerald = Color(0xFF34D399);
   static const Color danger = Color(0xFFF87171);

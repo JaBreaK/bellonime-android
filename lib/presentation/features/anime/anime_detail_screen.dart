@@ -359,35 +359,54 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   const SizedBox(height: 11),
                                   Wrap(
                                     spacing: 6,
-                                    runSpacing: 6,
+                                    runSpacing: 0,
                                     children: [
                                       for (final g in detail.genreList)
-                                        GestureDetector(
-                                          onTap: () {
-                                            if (g.genreId.isEmpty) return;
-                                            AppHaptics.selection();
-                                            ref.read(pendingGenreFilterProvider.notifier).state = (
-                                              source: widget.source,
-                                              genreId: g.genreId,
-                                            );
-                                            context.go('/home');
-                                          },
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 3.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.surface,
-                                              borderRadius: BorderRadius.circular(8),
-                                              border: Border.all(color: AppColors.borderSubtle),
-                                            ),
-                                            child: Text(
-                                              g.title,
-                                              style: const TextStyle(
-                                                color: AppColors.textSecondary,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w500,
+                                        Semantics(
+                                          button: true,
+                                          label: 'Genre ${g.title}',
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              if (g.genreId.isEmpty) return;
+                                              AppHaptics.selection();
+                                              ref.read(pendingGenreFilterProvider.notifier).state = (
+                                                source: widget.source,
+                                                genreId: g.genreId,
+                                              );
+                                              context.go('/home');
+                                            },
+                                            // Target sentuh minimal 48dp tinggi,
+                                            // visual chip tetap ringkas di tengah.
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minWidth: 48,
+                                                minHeight: 48,
+                                              ),
+                                              child: Center(
+                                                widthFactor: 1,
+                                                heightFactor: 1,
+                                                child: ExcludeSemantics(
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 9,
+                                                      vertical: 3.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.surface,
+                                                      borderRadius: BorderRadius.circular(8),
+                                                      border: Border.all(color: AppColors.borderSubtle),
+                                                    ),
+                                                    child: Text(
+                                                      g.title,
+                                                      style: const TextStyle(
+                                                        color: AppColors.textSecondary,
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w500,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),

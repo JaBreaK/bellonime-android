@@ -182,7 +182,8 @@ class SokujaScraper {
     );
   }
 
-  Future<List<AnimeItem>> search(
+  /// Null bila endpoint pencarian gagal diambil; kosong bila tidak ada hasil.
+  Future<List<AnimeItem>?> search(
     String query, {
     int limit = 30,
     CancelToken? cancelToken,
@@ -197,7 +198,7 @@ class SokujaScraper {
       referer: '$_baseUrl/',
       cancelToken: cancelToken,
     );
-    if (raw == null || raw.isEmpty) return const [];
+    if (raw == null || raw.isEmpty) return null;
     return parseSearchJson(raw, baseUrl: _baseUrl);
   }
 
@@ -632,13 +633,15 @@ class SokujaScraper {
   }
 
   /// Parse JSON pencarian bawaan `/api/search/?q=...`.
-  static List<AnimeItem> parseSearchJson(
+  /// Null bila respons bukan JSON pencarian yang valid (dianggap gagal),
+  /// list kosong bila valid tapi tidak ada hasil.
+  static List<AnimeItem>? parseSearchJson(
     String rawJson, {
     String baseUrl = 'https://x6.sokuja.uk',
   }) {
     try {
       final decoded = jsonDecode(rawJson);
-      if (decoded is! Map || decoded['results'] is! List) return const [];
+      if (decoded is! Map || decoded['results'] is! List) return null;
       final out = <AnimeItem>[];
       for (final raw in decoded['results'] as List) {
         if (raw is! Map) continue;
@@ -662,7 +665,7 @@ class SokujaScraper {
       }
       return out;
     } catch (_) {
-      return const [];
+      return null;
     }
   }
 

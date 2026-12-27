@@ -527,9 +527,13 @@ void main() {
         {"results":[{"slug":"one-piece-subtitle-indonesia","title":"One Piece","thumbnailUrl":"https://gbr.sokuja.uk/op.jpg","type":"TV","status":"Hiatus","score":"8.72"}]}
       ''';
       final items = SokujaScraper.parseSearchJson(searchJson);
-      expect(items.length, 1);
+      expect(items, isNotNull);
+      expect(items!.length, 1);
       expect(items.first.animeId, 'one-piece-subtitle-indonesia');
       expect(items.first.score, '8.72');
+      // JSON valid tanpa hasil = kosong, respons rusak = null (error).
+      expect(SokujaScraper.parseSearchJson('{"results":[]}'), isEmpty);
+      expect(SokujaScraper.parseSearchJson('<html>blocked</html>'), isNull);
 
       const genreHtml =
           '<a href="/genre/action/"><span>Action</span><span>337</span></a>'

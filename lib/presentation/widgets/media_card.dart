@@ -3,6 +3,35 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import 'poster_image.dart';
 
+/// Tinggi total MediaCard pada [width] tertentu: poster 3:4 + jarak 7 +
+/// judul 2 baris (12.5 x 1.28) + jarak 2.5 + meta 1 baris (11 x 1.25),
+/// dengan ukuran font yang sudah diskalakan [textScaler].
+double mediaCardHeight(double width, TextScaler textScaler) {
+  final titleHeight = textScaler.scale(12.5) * 1.28 * 2;
+  final metaHeight = textScaler.scale(11) * 1.25;
+  // +2 buffer pembulatan line-height font.
+  return width * 4 / 3 + 7 + titleHeight + 2.5 + metaHeight + 2;
+}
+
+/// childAspectRatio grid MediaCard yang mengikuti lebar sel dan textScaler,
+/// supaya judul 2 baris + meta tidak overflow saat skala teks membesar.
+/// Dibatasi maks 0.56 agar tampilan sel lebar (2 kolom/tablet) tidak berubah
+/// dari sebelumnya; sel sempit/skala besar otomatis lebih tinggi.
+double mediaCardGridAspectRatio({
+  required double cellWidth,
+  required TextScaler textScaler,
+}) {
+  if (cellWidth <= 0) return 0.56;
+  final ratio = cellWidth / mediaCardHeight(cellWidth, textScaler);
+  return ratio > 0.56 ? 0.56 : ratio;
+}
+
+/// Lebar sel grid dengan padding horizontal 16 dan crossAxisSpacing 12,
+/// pola yang dipakai grid Beranda/Koleksi/Pencarian.
+double mediaCardGridCellWidth(double screenWidth, int columns) {
+  return (screenWidth - 32 - 12 * (columns - 1)) / columns;
+}
+
 /// Kartu poster 3:4 monokrom minimalis dengan efek press-scale halus (tanpa BackdropFilter).
 class MediaCard extends StatefulWidget {
   const MediaCard({
@@ -164,6 +193,7 @@ class _MediaCardState extends State<MediaCard> {
                       color: AppColors.textDim,
                       fontSize: 11,
                       fontWeight: FontWeight.w400,
+                      height: 1.25,
                       fontFeatures: kTabularFigures,
                     ),
                   ),

@@ -377,35 +377,54 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                   const SizedBox(height: 11),
                                   Wrap(
                                     spacing: 6,
-                                    runSpacing: 6,
+                                    runSpacing: 0,
                                     children: [
                                       for (final g in detail.genres)
-                                        GestureDetector(
-                                          onTap: () {
-                                            if (g.slug.isEmpty) return;
-                                            AppHaptics.selection();
-                                            ref.read(pendingGenreFilterProvider.notifier).state = (
-                                              source: MediaSource.belloreaper,
-                                              genreId: g.slug,
-                                            );
-                                            context.go('/home');
-                                          },
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 3.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.surface,
-                                              borderRadius: BorderRadius.circular(8),
-                                              border: Border.all(color: AppColors.borderSubtle),
-                                            ),
-                                            child: Text(
-                                              g.name,
-                                              style: const TextStyle(
-                                                color: AppColors.textSecondary,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w500,
+                                        Semantics(
+                                          button: true,
+                                          label: 'Genre ${g.name}',
+                                          child: GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () {
+                                              if (g.slug.isEmpty) return;
+                                              AppHaptics.selection();
+                                              ref.read(pendingGenreFilterProvider.notifier).state = (
+                                                source: MediaSource.belloreaper,
+                                                genreId: g.slug,
+                                              );
+                                              context.go('/home');
+                                            },
+                                            // Target sentuh minimal 48dp tinggi,
+                                            // visual chip tetap ringkas di tengah.
+                                            child: ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minWidth: 48,
+                                                minHeight: 48,
+                                              ),
+                                              child: Center(
+                                                widthFactor: 1,
+                                                heightFactor: 1,
+                                                child: ExcludeSemantics(
+                                                  child: Container(
+                                                    padding: const EdgeInsets.symmetric(
+                                                      horizontal: 9,
+                                                      vertical: 3.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.surface,
+                                                      borderRadius: BorderRadius.circular(8),
+                                                      border: Border.all(color: AppColors.borderSubtle),
+                                                    ),
+                                                    child: Text(
+                                                      g.name,
+                                                      style: const TextStyle(
+                                                        color: AppColors.textSecondary,
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w500,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -443,7 +462,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 ),
               ),
             )
-          else if (_detailError && detail == null)
+          else if (_detailError && detail == null && _chapters.isEmpty && !_loadingChapters)
+            // Error penuh hanya bila tidak ada chapter yang bisa ditampilkan.
+            // Bila chapter sudah termuat, lanjut ke tampilan normal dengan
+            // banner error detail di atasnya.
             SliverToBoxAdapter(
               child: ErrorStateView(
                 title: 'Gagal memuat detail komik',
@@ -462,6 +484,54 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (_detailError && detail == null) ...[
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: AppColors.danger.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.cloud_off_rounded,
+                              size: 17,
+                              color: AppColors.danger,
+                            ),
+                            const SizedBox(width: 9),
+                            const Expanded(
+                              child: Text(
+                                'Detail komik gagal dimuat. Daftar chapter tetap bisa dibaca.',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _loadDetail,
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                              ),
+                              child: const Text(
+                                'Coba lagi',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     if (resumeItem != null || firstCh != null)
                       FilledButton.icon(
                         onPressed: () {

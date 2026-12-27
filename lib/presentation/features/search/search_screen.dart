@@ -152,12 +152,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _hasNextManga = res.hasNext;
       });
     } else {
+      // null = gagal ambil data (jaringan/server), list kosong = memang
+      // tidak ada hasil. Bedakan agar user dapat tombol coba lagi.
       final list = await ref.read(animeRepositoryProvider).search(
             _source,
             query,
             cancelToken: token,
           );
       if (!mounted || token.isCancelled) return;
+      if (list == null) {
+        setState(() {
+          _loading = false;
+          _hasError = true;
+          _animeResults = const [];
+        });
+        return;
+      }
       setState(() {
         _loading = false;
         _animeResults = list;
@@ -230,6 +240,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final width = MediaQuery.sizeOf(context).width;
     final cols = settings.gridDensity.resolveColumns(width);
+    final gridAspectRatio = mediaCardGridAspectRatio(
+      cellWidth: mediaCardGridCellWidth(width, cols),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
     final resultCount = _source.isManga ? _mangaResults.length : _animeResults.length;
 
     return Scaffold(
@@ -423,7 +437,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   crossAxisCount: cols,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 0.56,
+                  childAspectRatio: gridAspectRatio,
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (_, __) => const MediaCardSkeleton(),
@@ -468,7 +482,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   crossAxisCount: cols,
                   mainAxisSpacing: 16,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 0.56,
+                  childAspectRatio: gridAspectRatio,
                 ),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {

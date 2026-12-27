@@ -714,36 +714,41 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                   fontSize: 12.5,
                                 ),
                               ),
-                              if (hasQualities) ...[
-                                const SizedBox(height: 12),
-                                FilledButton(
-                                  onPressed: () {
-                                    _triedUrls.clear();
-                                    _downHosts.clear();
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: () {
+                                  _triedUrls.clear();
+                                  _downHosts.clear();
+                                  if (hasQualities) {
                                     _resolveFromQueue(
                                       _activeQuality ?? _qualityOptions.first,
                                       startIndex: 0,
                                       note: 'Mencari jalur tercepat...',
                                     );
-                                  },
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: AppColors.bgDeep,
-                                    shape: const StadiumBorder(),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 8,
-                                    ),
+                                  } else {
+                                    // Belum ada opsi kualitas (detail/server
+                                    // belum termuat): muat ulang episode.
+                                    _loadEpisode();
+                                  }
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: AppColors.bgDeep,
+                                  shape: const StadiumBorder(),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 8,
                                   ),
-                                  child: const Text(
-                                    'Coba lagi',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                child: const Text(
+                                  'Coba lagi',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              ],
+                              ),
                             ],
                           ),
                         ),
@@ -775,19 +780,23 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                       Positioned(
                         top: 8,
                         left: 8,
-                        child: Material(
-                          color: Colors.black.withValues(alpha: 0.52),
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            onTap: () => context.pop(),
-                            customBorder: const CircleBorder(),
-                            child: const SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: Icon(
-                                Icons.arrow_back_rounded,
-                                color: Colors.white,
-                                size: 19,
+                        child: Tooltip(
+                          message: 'Kembali',
+                          child: Material(
+                            color: Colors.black.withValues(alpha: 0.52),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              onTap: () => context.pop(),
+                              customBorder: const CircleBorder(),
+                              // Target sentuh 48dp, ikon tetap 19dp.
+                              child: const SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  Icons.arrow_back_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
                               ),
                             ),
                           ),
@@ -803,21 +812,27 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                       Positioned(
                         top: 8,
                         right: 8,
-                        child: Material(
-                          color: Colors.black.withValues(alpha: 0.48),
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            onTap: _toggleManualFullscreen,
-                            customBorder: const CircleBorder(),
-                            child: SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: Icon(
-                                _isManualFullscreen
-                                    ? Icons.fullscreen_exit_rounded
-                                    : Icons.fullscreen_rounded,
-                                color: Colors.white,
-                                size: 19,
+                        child: Tooltip(
+                          message: _isManualFullscreen
+                              ? 'Keluar layar penuh'
+                              : 'Layar penuh',
+                          child: Material(
+                            color: Colors.black.withValues(alpha: 0.48),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              onTap: _toggleManualFullscreen,
+                              customBorder: const CircleBorder(),
+                              // Target sentuh 48dp, ikon tetap 19dp.
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  _isManualFullscreen
+                                      ? Icons.fullscreen_exit_rounded
+                                      : Icons.fullscreen_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
                               ),
                             ),
                           ),
@@ -830,7 +845,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                         top: 10,
                         right: 10,
                         child: Container(
-                          padding: const EdgeInsets.fromLTRB(11, 7, 7, 7),
+                          padding: const EdgeInsets.fromLTRB(11, 0, 0, 0),
                           decoration: BoxDecoration(
                             color: AppColors.surfaceElevated.withValues(alpha: 0.94),
                             borderRadius: BorderRadius.circular(11),
@@ -857,45 +872,69 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                   fontFeatures: kTabularFigures,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () {
-                                  final poster = detail!.poster.isNotEmpty
-                                      ? detail.poster
-                                      : (widget.fallbackPoster ?? '');
-                                  _navigateEpisode(detail.nextEpisodeId!, poster);
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 4.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Text(
-                                    'Putar',
-                                    style: TextStyle(
-                                      color: AppColors.bgDeep,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
+                              const SizedBox(width: 4),
+                              // Target sentuh Putar minimal 48dp tinggi,
+                              // visual tombol tetap ringkas di tengah.
+                              Semantics(
+                                button: true,
+                                label: 'Putar episode berikutnya sekarang',
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    final poster = detail!.poster.isNotEmpty
+                                        ? detail.poster
+                                        : (widget.fallbackPoster ?? '');
+                                    _navigateEpisode(detail.nextEpisodeId!, poster);
+                                  },
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    child: Center(
+                                      widthFactor: 1,
+                                      heightFactor: 1,
+                                      child: ExcludeSemantics(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 4.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: const Text(
+                                            'Putar',
+                                            style: TextStyle(
+                                              color: AppColors.bgDeep,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              GestureDetector(
-                                onTap: () {
-                                  AppHaptics.selection();
-                                  _cancelAutoNext();
-                                },
-                                child: const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    size: 15,
-                                    color: AppColors.textMuted,
+                              Semantics(
+                                button: true,
+                                label: 'Tutup, jangan lanjut otomatis',
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    AppHaptics.selection();
+                                    _cancelAutoNext();
+                                  },
+                                  child: const SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 15,
+                                      color: AppColors.textMuted,
+                                    ),
                                   ),
                                 ),
                               ),

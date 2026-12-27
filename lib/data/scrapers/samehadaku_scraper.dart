@@ -169,7 +169,8 @@ class SamehadakuScraper {
         : _parseOffMain(parseCard2ListHtml, html, html.length);
   }
 
-  Future<List<AnimeItem>> search(
+  /// Null bila halaman pencarian gagal diambil; kosong bila tidak ada hasil.
+  Future<List<AnimeItem>?> search(
     String query, {
     int page = 1,
     CancelToken? cancelToken,
@@ -183,7 +184,7 @@ class SamehadakuScraper {
       referer: '$_baseUrl/',
       cancelToken: cancelToken,
     );
-    if (html == null || html.isEmpty) return const [];
+    if (html == null || html.isEmpty) return null;
     final parsed = await _parseOffMain(parseCard2ListHtml, html, html.length);
     return parsed.items;
   }

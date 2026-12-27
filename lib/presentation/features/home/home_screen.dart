@@ -637,6 +637,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final tabs = AppConstants.tabsFor(source);
     final width = MediaQuery.sizeOf(context).width;
     final cols = settings.gridDensity.resolveColumns(width);
+    final gridAspectRatio = mediaCardGridAspectRatio(
+      cellWidth: mediaCardGridCellWidth(width, cols),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    // Carousel: tinggi mengikuti skala teks agar judul 2 baris + meta muat.
+    final carouselHeight = mediaCardHeight(
+      132,
+      MediaQuery.textScalerOf(context),
+    );
+    final effectiveCarouselHeight = carouselHeight > 234 ? carouselHeight : 234.0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     HistoryItem? sourceResume;
@@ -753,7 +763,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         bottom: sourceResume != null ? 14 : 18,
                       ),
                       child: SizedBox(
-                        height: 234,
+                        height: effectiveCarouselHeight,
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
                           child: showCarouselSkeleton
@@ -978,7 +988,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     crossAxisCount: cols,
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.56,
+                    childAspectRatio: gridAspectRatio,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (_, __) => const MediaCardSkeleton(),
@@ -1036,7 +1046,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     crossAxisCount: cols,
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.56,
+                    childAspectRatio: gridAspectRatio,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {

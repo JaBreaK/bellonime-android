@@ -53,7 +53,8 @@ class BottomFloatingDock extends ConsumerStatefulWidget {
 class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
     with TickerProviderStateMixin {
   static const int _slotCount = 5;
-  static const double _itemSize = 42.0;
+  // 48dp: target sentuh minimum yang nyaman dan aksesibel.
+  static const double _itemSize = 48.0;
   static const double _itemGap = 6.0;
   static const double _dockPadding = 6.0;
   static const double _slotStride = _itemSize + _itemGap;

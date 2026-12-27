@@ -831,16 +831,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             final service = ref.read(notificationServiceProvider);
                             if (v) {
                               final granted = await service.requestPermission();
+                              if (!mounted) return;
+                              if (!granted) {
+                                // Izin ditolak: switch tetap mati dan cek
+                                // latar tidak dijadwalkan, jangan pura-pura aktif.
+                                _showToast(
+                                  'Izin notifikasi ditolak. Aktifkan dulu di setelan HP, lalu nyalakan lagi di sini',
+                                );
+                                return;
+                              }
                               await notifier.setNotificationsEnabled(true);
                               await service.scheduleBackgroundChecks(true);
                               if (!mounted) return;
-                              if (!granted) {
-                                _showToast(
-                                  'Aktifkan izin notifikasi di setelan HP agar tampil di status bar',
-                                );
-                              } else {
-                                _showToast('Notifikasi HP aktif');
-                              }
+                              _showToast('Notifikasi HP aktif');
                             } else {
                               await notifier.setNotificationsEnabled(false);
                               await service.scheduleBackgroundChecks(false);

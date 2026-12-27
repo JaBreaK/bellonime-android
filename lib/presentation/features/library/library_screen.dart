@@ -54,6 +54,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final width = MediaQuery.sizeOf(context).width;
     final cols = settings.gridDensity.resolveColumns(width);
+    final gridAspectRatio = mediaCardGridAspectRatio(
+      cellWidth: mediaCardGridCellWidth(width, cols),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
 
     final filteredHistory = _sourceFilter == null
         ? historyAll
@@ -291,7 +295,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     crossAxisCount: cols,
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.56,
+                    childAspectRatio: gridAspectRatio,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -330,16 +334,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             },
                           ),
                           Positioned(
-                            right: 6,
-                            bottom: 46,
-                            child: GestureDetector(
-                              onTap: () {
-                                AppHaptics.light();
-                                ref
-                                    .read(bookmarksProvider.notifier)
-                                    .remove(b.mediaId, b.source);
-                              },
-                              child: Container(
+                            right: 0,
+                            bottom: 35,
+                            // Target sentuh 48dp, visual lingkaran tetap 26dp.
+                            child: IconButton(
+                              onPressed: () => _removeBookmarkWithUndo(
+                                b,
+                                bookmarksAll.indexOf(b),
+                              ),
+                              tooltip: 'Hapus bookmark',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: Container(
                                 width: 26,
                                 height: 26,
                                 decoration: BoxDecoration(
@@ -370,6 +379,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
         ],
       ),
+    );
+  }
+
+  void _removeBookmarkWithUndo(BookmarkItem item, int index) {
+    AppHaptics.light();
+    ref.read(bookmarksProvider.notifier).remove(item.mediaId, item.source);
+    showTopRightBanner(
+      context,
+      message: 'Bookmark dihapus',
+      icon: Icons.bookmark_remove_outlined,
+      actionLabel: 'Urungkan',
+      onAction: () {
+        AppHaptics.selection();
+        ref.read(bookmarksProvider.notifier).restore(item, index: index);
+      },
     );
   }
 
