@@ -52,6 +52,11 @@ class LibraryRepository {
   static const String _lastBmCheckKey = 'bellonime_last_bm_check_v1';
   static const String _homeCachePrefix = 'bellonime_home_cache_v1_';
   static const String _genreCachePrefix = 'bellonime_genre_cache_v1_';
+  static const String _readerRatiosKey = 'bellonime_reader_ratios_v1';
+
+  /// Batas chapter yang rasio halamannya disimpan. Cukup untuk resume
+  /// chapter yang sedang dibaca tanpa membengkakkan storage.
+  static const int maxReaderRatioChapters = 12;
   static const Duration _homeSnapshotMaxAge = Duration(hours: 24);
   static const Duration _genreDiskTtl = Duration(days: 7);
 
@@ -240,6 +245,104 @@ class LibraryRepository {
 
   Future<void> _saveHistory(List<HistoryItem> items) async {
     await _prefs.setString(_historyKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+  }
+
+  // --- Rasio halaman reader per chapter (untuk resume yang tepat) ---
+  // Tanpa ini, lompatan resume menghitung tinggi halaman sebelumnya
+  // dari tebakan rasio default dan mendarat di halaman yang salah.
+  // Format: {chapterId: {updatedAt, total, ratios: {"0": 0.68, ...}}}
+  Map<String, dynamic> _loadReaderRatioChapters() {
+    final raw = _prefs.getString(_readerRatiosKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      return decoded.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Rasio tersimpan untuk [chapterId]. Kosong bila belum ada, rusak,
+  /// atau jumlah halaman berubah sejak disimpan (isi chapter berubah,
+  /// rasio lama tidak lagi bisa dipercaya).
+  Map<int, double> loadReaderAspectRatios(
+    String chapterId, {
+    int? totalPages,
+  }) {
+    final entry = _loadReaderRatioChapters()[chapterId];
+    if (entry is! Map) return const {};
+    final storedTotal =
+        entry['total'] is num ? (entry['total'] as num).toInt() : null;
+    if (totalPages != null &&
+        totalPages > 0 &&
+        storedTotal != null &&
+        storedTotal != totalPages) {
+      return const {};
+    }
+    final ratios = entry['ratios'];
+    if (ratios is! Map) return const {};
+    final out = <int, double>{};
+    ratios.forEach((key, value) {
+      final index = int.tryParse(key.toString());
+      final ratio = value is num ? value.toDouble() : null;
+      if (index != null &&
+          index >= 0 &&
+          (totalPages == null || index < totalPages) &&
+          ratio != null &&
+          ratio.isFinite &&
+          ratio > 0) {
+        out[index] = ratio;
+      }
+    });
+    return out;
+  }
+
+  Future<void> saveReaderAspectRatios(
+    String chapterId,
+    Map<int, double> ratios, {
+    required int totalPages,
+  }) async {
+    if (chapterId.isEmpty || ratios.isEmpty || totalPages <= 0) return;
+    final clean = <String, double>{
+      for (final e in ratios.entries)
+        if (e.key >= 0 &&
+            e.key < totalPages &&
+            e.value.isFinite &&
+            e.value > 0)
+          '${e.key}': e.value,
+    };
+    if (clean.isEmpty) return;
+    final chapters = _loadReaderRatioChapters();
+    // Cap waktu monoton supaya urutan terbaru/tertua selalu pasti,
+    // termasuk beberapa simpan dalam milidetik yang sama.
+    var updatedAt = DateTime.now().millisecondsSinceEpoch;
+    for (final entry in chapters.values) {
+      if (entry is Map && entry['updatedAt'] is num) {
+        final at = (entry['updatedAt'] as num).toInt();
+        if (at >= updatedAt) updatedAt = at + 1;
+      }
+    }
+    chapters[chapterId] = {
+      'updatedAt': updatedAt,
+      'total': totalPages,
+      'ratios': clean,
+    };
+    // Pangkas ke chapter terbaru saja.
+    if (chapters.length > maxReaderRatioChapters) {
+      final sorted = chapters.entries.toList()
+        ..sort((a, b) {
+          int at(MapEntry<String, dynamic> e) =>
+              e.value is Map && (e.value as Map)['updatedAt'] is num
+                  ? ((e.value as Map)['updatedAt'] as num).toInt()
+                  : 0;
+          return at(b).compareTo(at(a));
+        });
+      chapters
+        ..clear()
+        ..addEntries(sorted.take(maxReaderRatioChapters));
+    }
+    await _prefs.setString(_readerRatiosKey, jsonEncode(chapters));
   }
 
   // --- Recent Searches ---

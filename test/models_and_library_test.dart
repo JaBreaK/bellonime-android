@@ -610,5 +610,48 @@ void main() {
       await repo.saveLastBookmarkCheckAt(now);
       expect(repo.loadLastBookmarkCheckAt(), now);
     });
+
+    test('reader aspect ratios round-trip per chapter', () async {
+      await repo.saveReaderAspectRatios(
+        'ch-1',
+        {0: 0.5, 1: 0.25, 14: 0.8},
+        totalPages: 34,
+      );
+      final loaded = repo.loadReaderAspectRatios('ch-1', totalPages: 34);
+      expect(loaded, {0: 0.5, 1: 0.25, 14: 0.8});
+      expect(repo.loadReaderAspectRatios('ch-lain', totalPages: 34), isEmpty);
+    });
+
+    test('reader aspect ratios discarded when page count changed', () async {
+      await repo.saveReaderAspectRatios('ch-1', {0: 0.5}, totalPages: 34);
+      expect(repo.loadReaderAspectRatios('ch-1', totalPages: 35), isEmpty);
+    });
+
+    test('reader aspect ratios ignore invalid entries', () async {
+      await repo.saveReaderAspectRatios(
+        'ch-1',
+        {0: 0.5, 1: 0, 2: -1, 99: 0.7},
+        totalPages: 34,
+      );
+      expect(repo.loadReaderAspectRatios('ch-1', totalPages: 34), {0: 0.5});
+    });
+
+    test('reader aspect ratio cache capped to newest chapters', () async {
+      for (var i = 0;
+          i < LibraryRepository.maxReaderRatioChapters + 3;
+          i++) {
+        await repo.saveReaderAspectRatios('ch-$i', {0: 0.5}, totalPages: 10);
+      }
+      // Tiga chapter tertua terbuang, yang terbaru tetap ada.
+      expect(repo.loadReaderAspectRatios('ch-0', totalPages: 10), isEmpty);
+      expect(repo.loadReaderAspectRatios('ch-2', totalPages: 10), isEmpty);
+      expect(
+        repo.loadReaderAspectRatios(
+          'ch-${LibraryRepository.maxReaderRatioChapters + 2}',
+          totalPages: 10,
+        ),
+        {0: 0.5},
+      );
+    });
   });
 }
