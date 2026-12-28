@@ -20,6 +20,7 @@ import '../../../data/repositories/library_repository.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/error_state_view.dart';
 import '../../widgets/top_banner.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class MangaReaderScreen extends ConsumerStatefulWidget {
   const MangaReaderScreen({
@@ -845,7 +846,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     if (animate) {
       _webtoonScroll.animateTo(
         target,
-        duration: const Duration(milliseconds: 220),
+        duration: AppMotion.of(context, AppMotion.standard),
         curve: Curves.easeOutCubic,
       );
     } else {
@@ -1093,7 +1094,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
             const SizedBox(height: 12),
             Text(message,
                 style: const TextStyle(
-                    color: AppColors.textMuted, fontSize: 12.5)),
+                    color: AppColors.textMuted, fontSize: AppType.bodySize)),
           ],
         ),
       );
@@ -1257,7 +1258,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                               horizontal: 16, vertical: 8),
                         ),
                         child: const Text('Lompat sekarang',
-                            style: TextStyle(fontSize: 12.5)),
+                            style: TextStyle(fontSize: AppType.bodySize)),
                       ),
                     ],
                   ),
@@ -1273,16 +1274,17 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
             child: IgnorePointer(
               ignoring: !_showHud,
               child: AnimatedSlide(
-                duration: const Duration(milliseconds: 190),
+                duration: AppMotion.of(context, AppMotion.standard),
                 curve: Curves.easeOutCubic,
                 offset: _showHud ? Offset.zero : const Offset(0, -1),
                 child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 170),
+                  duration: AppMotion.of(context, AppMotion.standard),
                   opacity: _showHud ? 1.0 : 0.0,
                   child: Container(
                     padding: EdgeInsets.fromLTRB(8, topInset + 6, 8, 10),
                     decoration: BoxDecoration(
-                      color: AppColors.bgDeep.withValues(alpha: 0.92),
+                      color: AppColors.bgDeep
+                          .withValues(alpha: AppAlpha.surfaceScrim),
                       border: Border(
                         bottom: BorderSide(color: AppColors.borderSubtle),
                       ),
@@ -1316,11 +1318,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                       : 'Belloreaper Reader',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  style: AppType.bodyLgStrong
+                                      .copyWith(color: AppColors.textPrimary),
                                 ),
                                 if (chapter != null)
                                   Text(
@@ -1329,7 +1328,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: AppColors.textMuted,
-                                      fontSize: 11.5,
+                                      fontSize: AppType.captionSize,
                                       fontFeatures: kTabularFigures,
                                     ),
                                   ),
@@ -1363,17 +1362,18 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
               child: IgnorePointer(
                 ignoring: !_showHud,
                 child: AnimatedSlide(
-                  duration: const Duration(milliseconds: 190),
+                  duration: AppMotion.of(context, AppMotion.standard),
                   curve: Curves.easeOutCubic,
                   offset: _showHud ? Offset.zero : const Offset(0, 1),
                   child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 170),
+                    duration: AppMotion.of(context, AppMotion.standard),
                     opacity: _showHud ? 1.0 : 0.0,
                     child: Container(
                       padding:
                           EdgeInsets.fromLTRB(14, 10, 14, bottomInset + 12),
                       decoration: BoxDecoration(
-                        color: AppColors.bgDeep.withValues(alpha: 0.94),
+                        color: AppColors.bgDeep
+                            .withValues(alpha: AppAlpha.surfaceScrim),
                         border: Border(
                           top: BorderSide(color: AppColors.borderSubtle),
                         ),
@@ -1386,22 +1386,20 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                               children: [
                                 Text(
                                   'Hal. ${_currentPage + 1}',
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: kTabularFigures,
-                                  ),
+                                  style: AppType.captionStrong.copyWith(
+                                      color: AppColors.textPrimary,
+                                      fontFeatures: kTabularFigures),
                                 ),
                                 Expanded(
                                   child: SliderTheme(
                                     data: SliderTheme.of(context).copyWith(
                                       activeTrackColor: Colors.white,
-                                      inactiveTrackColor:
-                                          Colors.white.withValues(alpha: 0.16),
+                                      inactiveTrackColor: Colors.white
+                                          .withValues(
+                                              alpha: AppAlpha.borderMedium),
                                       thumbColor: Colors.white,
-                                      overlayColor:
-                                          Colors.white.withValues(alpha: 0.12),
+                                      overlayColor: Colors.white
+                                          .withValues(alpha: AppAlpha.subtle),
                                       trackHeight: 2.5,
                                       thumbShape: const RoundSliderThumbShape(
                                         enabledThumbRadius: 6,
@@ -1434,7 +1432,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                   '$totalPages',
                                   style: const TextStyle(
                                     color: AppColors.textDim,
-                                    fontSize: 11.5,
+                                    fontSize: AppType.captionSize,
                                     fontFeatures: kTabularFigures,
                                   ),
                                 ),
@@ -1462,7 +1460,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                   color: _autoScrolling
                                       ? Colors.white
                                       : AppColors.surface,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.card),
                                   border: Border.all(
                                     color: _autoScrolling
                                         ? Colors.white
@@ -1514,8 +1513,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                       width: 1,
                                       height: 18,
                                       color: _autoScrolling
-                                          ? AppColors.bgDeep
-                                              .withValues(alpha: 0.18)
+                                          ? AppColors.bgDeep.withValues(
+                                              alpha: AppAlpha.borderMedium)
                                           : AppColors.borderSubtle,
                                     ),
                                     // Label kecepatan bisa diketuk untuk ganti
@@ -1548,7 +1547,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                                           ? AppColors.bgDeep
                                                           : AppColors
                                                               .textSecondary,
-                                                      fontSize: 11.5,
+                                                      fontSize:
+                                                          AppType.captionSize,
                                                       fontWeight:
                                                           FontWeight.w600,
                                                       fontFeatures:
@@ -1742,7 +1742,7 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
         // rapi di dalam extent, bukan gepeng/celah/overflow.
         fit: BoxFit.cover,
         filterQuality: FilterQuality.medium,
-        fadeInDuration: const Duration(milliseconds: 120),
+        fadeInDuration: AppMotion.fast,
         fadeOutDuration: Duration.zero,
         imageBuilder: (context, imageProvider) {
           return Image(
@@ -1824,8 +1824,8 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
                 'Halaman ${widget.pageNumber} gagal dimuat',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style:
-                    const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                style: const TextStyle(
+                    color: AppColors.textMuted, fontSize: AppType.bodySize),
               ),
             ),
             const SizedBox(width: 8),
@@ -1840,7 +1840,8 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Muat ulang', style: TextStyle(fontSize: 11.5)),
+              child: const Text('Muat ulang',
+                  style: TextStyle(fontSize: AppType.captionSize)),
             ),
           ],
         ),
@@ -1860,7 +1861,8 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
           const SizedBox(height: 8),
           Text(
             'Halaman ${widget.pageNumber} gagal dimuat',
-            style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+            style: const TextStyle(
+                color: AppColors.textMuted, fontSize: AppType.bodySize),
           ),
           const SizedBox(height: 10),
           OutlinedButton(
@@ -1871,7 +1873,8 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
               shape: const StadiumBorder(),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             ),
-            child: const Text('Muat ulang', style: TextStyle(fontSize: 11.5)),
+            child: const Text('Muat ulang',
+                style: TextStyle(fontSize: AppType.captionSize)),
           ),
         ],
       ),
@@ -1920,7 +1923,7 @@ class _ChapterEndFooter extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.large),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Column(
@@ -1928,11 +1931,7 @@ class _ChapterEndFooter extends StatelessWidget {
           Text(
             'Selesai membaca ${chapter.displayLabel}',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppType.title.copyWith(color: AppColors.textPrimary),
           ),
           const SizedBox(height: 14),
           Row(
@@ -1975,7 +1974,7 @@ class _ChapterEndFooter extends StatelessWidget {
               style: TextButton.styleFrom(foregroundColor: AppColors.textMuted),
               child: const Text(
                 'Kembali ke detail komik',
-                style: TextStyle(fontSize: 12.5),
+                style: TextStyle(fontSize: AppType.bodySize),
               ),
             ),
           ],
@@ -2011,16 +2010,16 @@ class _HudNavButton extends StatelessWidget {
           ? Colors.white
           : (enabled
               ? AppColors.surface
-              : AppColors.surface.withValues(alpha: 0.5)),
-      borderRadius: BorderRadius.circular(10),
+              : AppColors.surface.withValues(alpha: AppAlpha.overlay)),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color:
                   solidWhite && enabled ? Colors.white : AppColors.borderSubtle,
@@ -2035,12 +2034,8 @@ class _HudNavButton extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: kTabularFigures,
-                  ),
+                  style: AppType.bodyStrong
+                      .copyWith(color: fg, fontFeatures: kTabularFigures),
                 ),
               ),
               if (trailingIcon != null) Icon(trailingIcon, size: 17, color: fg),
@@ -2205,12 +2200,9 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                   _chapters != null
                       ? 'Daftar Chapter (${_chapters!.length})'
                       : 'Daftar Chapter',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: kTabularFigures,
-                  ),
+                  style: AppType.titleLg.copyWith(
+                      color: AppColors.textPrimary,
+                      fontFeatures: kTabularFigures),
                 ),
                 const Spacer(),
                 GestureDetector(
@@ -2220,7 +2212,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: AppColors.borderSubtle),
                     ),
                     child: Row(
@@ -2236,11 +2228,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                         const SizedBox(width: 4),
                         Text(
                           _newestFirst ? 'Terbaru' : 'Terlama',
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: AppType.caption
+                              .copyWith(color: AppColors.textSecondary),
                         ),
                       ],
                     ),
@@ -2253,7 +2242,7 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
               height: 40,
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(color: AppColors.borderSubtle),
               ),
               child: TextField(
@@ -2261,15 +2250,15 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                 textAlignVertical: TextAlignVertical.center,
                 style: const TextStyle(
                   color: AppColors.textPrimary,
-                  fontSize: 13,
+                  fontSize: AppType.bodyLgSize,
                   height: 1.2,
                 ),
                 cursorColor: Colors.white,
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Cari nomor atau judul chapter...',
-                  hintStyle:
-                      const TextStyle(color: AppColors.textDim, fontSize: 12.5),
+                  hintStyle: const TextStyle(
+                      color: AppColors.textDim, fontSize: AppType.bodySize),
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     size: 17,
@@ -2357,14 +2346,17 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                   color: active
                                       ? AppColors.surfaceActive
                                       : AppColors.surface,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.card),
                                   clipBehavior: Clip.antiAlias,
                                   child: InkWell(
                                     onTap: () => widget.onSelect(ch),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.card),
                                     child: Container(
                                       decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadius.card),
                                         border: Border.all(
                                           color: active
                                               ? AppColors.borderStrong
@@ -2404,7 +2396,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                                         .white
                                                                     : AppColors
                                                                         .textSecondary,
-                                                                fontSize: 13,
+                                                                fontSize: AppType
+                                                                    .bodyLgSize,
                                                                 fontWeight: active
                                                                     ? FontWeight
                                                                         .w700
@@ -2443,7 +2436,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                                     TextStyle(
                                                                   color: Colors
                                                                       .white,
-                                                                  fontSize: 9.5,
+                                                                  fontSize: AppType
+                                                                      .microSize,
                                                                   fontWeight:
                                                                       FontWeight
                                                                           .w600,
@@ -2466,7 +2460,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                               const TextStyle(
                                                             color: Color(
                                                                 0xFF8E8E98),
-                                                            fontSize: 11,
+                                                            fontSize: AppType
+                                                                .captionSize,
                                                           ),
                                                         ),
                                                       ],
@@ -2484,7 +2479,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                     decoration: BoxDecoration(
                                                       color:
                                                           progColor.withValues(
-                                                              alpha: 0.14),
+                                                              alpha: AppAlpha
+                                                                  .borderMedium),
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                               6),
@@ -2493,7 +2489,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                       progLabel,
                                                       style: TextStyle(
                                                         color: progColor,
-                                                        fontSize: 10.5,
+                                                        fontSize:
+                                                            AppType.microSize,
                                                         fontWeight:
                                                             FontWeight.w600,
                                                         fontFeatures:
@@ -2506,7 +2503,8 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                     dateStr,
                                                     style: const TextStyle(
                                                       color: AppColors.textDim,
-                                                      fontSize: 11,
+                                                      fontSize:
+                                                          AppType.captionSize,
                                                       fontFeatures:
                                                           kTabularFigures,
                                                     ),
@@ -2523,12 +2521,13 @@ class _ChapterListSheetState extends ConsumerState<_ChapterListSheet> {
                                                     ? 1.0
                                                     : prog.fraction,
                                                 backgroundColor: Colors.white
-                                                    .withValues(alpha: 0.06),
+                                                    .withValues(
+                                                        alpha: AppAlpha.faint),
                                                 valueColor:
                                                     AlwaysStoppedAnimation<
                                                         Color>(
                                                   progColor.withValues(
-                                                      alpha: 0.85),
+                                                      alpha: AppAlpha.scrim),
                                                 ),
                                               ),
                                             ),

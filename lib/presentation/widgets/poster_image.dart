@@ -4,6 +4,7 @@ import '../../core/network/dio_clients.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 class PosterImage extends StatelessWidget {
   const PosterImage({
@@ -37,8 +38,8 @@ class PosterImage extends StatelessWidget {
       height: height,
       alignment: alignment,
       memCacheWidth: memCacheWidth,
-      fadeInDuration: const Duration(milliseconds: 120),
-      fadeOutDuration: const Duration(milliseconds: 60),
+      fadeInDuration: AppMotion.fast,
+      fadeOutDuration: AppMotion.instant,
       placeholder: (context, _) => const ColoredBox(color: AppColors.surface),
       errorWidget: (context, _, __) => onError ?? const _NoCoverFallback(),
     );
@@ -61,7 +62,9 @@ class PosterImage extends StatelessWidget {
             : const _NoCoverFallback())
         : _buildNetworkImage(
             cleanUrl,
-            onError: secondaryUrl.isNotEmpty ? _buildNetworkImage(secondaryUrl) : null,
+            onError: secondaryUrl.isNotEmpty
+                ? _buildNetworkImage(secondaryUrl)
+                : null,
           );
 
     if (borderRadius != null) {
@@ -83,19 +86,16 @@ class _NoCoverFallback extends StatelessWidget {
       color: AppColors.surface,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(6),
-      child: const Column(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.image_not_supported_outlined, color: AppColors.textDim, size: 18),
-          SizedBox(height: 3),
+          const Icon(Icons.image_not_supported_outlined,
+              color: AppColors.textDim, size: 18),
+          const SizedBox(height: 3),
           Text(
             'No Cover',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textDim,
-              fontSize: 9.5,
-              fontWeight: FontWeight.w500,
-            ),
+            style: AppType.micro.copyWith(color: AppColors.textDim),
           ),
         ],
       ),

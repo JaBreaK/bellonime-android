@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:icons_d2/icons_d2.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tokens.dart';
 
 class ErrorStateView extends StatelessWidget {
   const ErrorStateView({
@@ -7,6 +9,7 @@ class ErrorStateView extends StatelessWidget {
     required this.title,
     this.message,
     this.icon = Icons.wifi_off_rounded,
+    this.solarIcon,
     this.actionLabel = 'Coba lagi',
     this.onAction,
     this.compact = false,
@@ -15,6 +18,7 @@ class ErrorStateView extends StatelessWidget {
   final String title;
   final String? message;
   final IconData icon;
+  final SolarIconData? solarIcon;
   final String actionLabel;
   final VoidCallback? onAction;
   final bool compact;
@@ -35,14 +39,20 @@ class ErrorStateView extends StatelessWidget {
               height: compact ? 44 : 56,
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.large),
                 border: Border.all(color: AppColors.borderSubtle),
               ),
-              child: Icon(
-                icon,
-                color: AppColors.textMuted,
-                size: compact ? 22 : 26,
-              ),
+              child: solarIcon != null
+                  ? SolarIcon(
+                      solarIcon!,
+                      color: AppColors.textMuted,
+                      size: compact ? 22 : 26,
+                    )
+                  : Icon(
+                      icon,
+                      color: AppColors.textMuted,
+                      size: compact ? 22 : 26,
+                    ),
             ),
             const SizedBox(height: 14),
             Text(
@@ -64,7 +74,7 @@ class ErrorStateView extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.textMuted,
-                    fontSize: 13,
+                    fontSize: AppType.bodyLgSize,
                     height: 1.45,
                   ),
                 ),
@@ -77,12 +87,10 @@ class ErrorStateView extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.bgDeep,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
                   shape: const StadiumBorder(),
-                  textStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  textStyle: AppType.bodyLgStrong,
                 ),
                 child: Text(actionLabel),
               ),

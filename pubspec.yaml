@@ -1,7 +1,7 @@
 name: bellonime
 description: BelloNime - Aplikasi streaming anime & baca komik multi-sumber (Android native Flutter).
 publish_to: "none"
-version: 1.9.11+28
+version: 1.9.12+29
 
 environment:
   sdk: ">=3.6.0 <4.0.0"
@@ -23,6 +23,11 @@ dependencies:
   wakelock_plus: ^1.5.2
   url_launcher: ^6.3.3
   share_plus: ^10.1.4
+  icons_d2:
+    git:
+      url: https://github.com/godwin159/icons-d2
+      path: packages/flutter
+      ref: 70e0d1bc1a439dae637f5106be0ac9e6bffa2cbc
 
 dev_dependencies:
   flutter_test:

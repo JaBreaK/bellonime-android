@@ -14,6 +14,7 @@ import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
 import '../../widgets/top_banner.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class AnimeBatchScreen extends ConsumerStatefulWidget {
   const AnimeBatchScreen({
@@ -89,7 +90,7 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
         ),
         title: const Text(
           'Batch Download',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          style: AppType.titleLg,
         ),
       ),
       body: _loading
@@ -136,7 +137,7 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(color: AppColors.borderSubtle),
                       ),
                       child: Row(
@@ -147,7 +148,7 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                             width: 78,
                             height: 106,
                             memCacheWidth: 240,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
                           const SizedBox(width: 13),
                           Expanded(
@@ -156,12 +157,9 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                               children: [
                                 Text(
                                   batch.title,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
+                                  style: AppType.title.copyWith(
+                                      color: AppColors.textPrimary,
+                                      height: 1.3),
                                 ),
                                 const SizedBox(height: 7),
                                 Wrap(
@@ -181,7 +179,8 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                                       _MetaChip(label: batch.status!),
                                   ],
                                 ),
-                                if (batch.animeId != null && batch.animeId!.isNotEmpty) ...[
+                                if (batch.animeId != null &&
+                                    batch.animeId!.isNotEmpty) ...[
                                   const SizedBox(height: 9),
                                   GestureDetector(
                                     onTap: () => context.push(
@@ -192,19 +191,16 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                                         title: batch.title,
                                       ),
                                     ),
-                                    child: const Row(
+                                    child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
                                           'Lihat detail anime',
-                                          style: TextStyle(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w500,
-                                          ),
+                                          style: AppType.body.copyWith(
+                                              color: AppColors.textSecondary),
                                         ),
-                                        SizedBox(width: 3),
-                                        Icon(
+                                        const SizedBox(width: 3),
+                                        const Icon(
                                           Icons.chevron_right_rounded,
                                           size: 15,
                                           color: AppColors.textMuted,
@@ -237,17 +233,20 @@ class _AnimeBatchScreenState extends ConsumerState<AnimeBatchScreen> {
                               for (var i = 0; i < dl.formats.length; i++)
                                 SegmentedTabItem(
                                   id: '$i',
-                                  label: compactDownloadFormatLabel(dl.formats[i].title),
+                                  label: compactDownloadFormatLabel(
+                                      dl.formats[i].title),
                                 ),
                             ],
                             onChanged: (id) {
-                              setState(() => _selectedFormatIndex = int.tryParse(id) ?? 0);
+                              setState(() =>
+                                  _selectedFormatIndex = int.tryParse(id) ?? 0);
                             },
                           ),
                           const SizedBox(height: 14),
                         ],
                         for (final q in dl
-                            .formats[_selectedFormatIndex.clamp(0, dl.formats.length - 1)]
+                            .formats[_selectedFormatIndex.clamp(
+                                0, dl.formats.length - 1)]
                             .qualities) ...[
                           _QualityDownloadCard(quality: q, onOpenUrl: _openUrl),
                           const SizedBox(height: 10),
@@ -277,16 +276,13 @@ class _MetaChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2.5),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: highlight ? 0.1 : 0.06),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: highlight ? AppColors.amber : AppColors.textMuted,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w500,
-          fontFeatures: kTabularFigures,
-        ),
+        style: AppType.micro.copyWith(
+            color: highlight ? AppColors.amber : AppColors.textMuted,
+            fontFeatures: kTabularFigures),
       ),
     );
   }
@@ -307,7 +303,7 @@ class _QualityDownloadCard extends StatelessWidget {
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Column(
@@ -317,26 +313,24 @@ class _QualityDownloadCard extends StatelessWidget {
             children: [
               Text(
                 normalizeQualityLabel(quality.title),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: kTabularFigures,
-                ),
+                style: AppType.bodyLgStrong.copyWith(
+                    color: AppColors.textPrimary,
+                    fontFeatures: kTabularFigures),
               ),
               if (quality.size != null && quality.size!.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(999),
+                    color: Colors.white.withValues(alpha: AppAlpha.faint),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                   child: Text(
                     quality.size!,
                     style: const TextStyle(
                       color: AppColors.textMuted,
-                      fontSize: 10.5,
+                      fontSize: AppType.microSize,
                       fontFeatures: kTabularFigures,
                     ),
                   ),
@@ -352,14 +346,15 @@ class _QualityDownloadCard extends StatelessWidget {
               for (final link in quality.urls)
                 Material(
                   color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
                   child: InkWell(
                     onTap: () => onOpenUrl(link.url),
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(AppRadius.chip),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7.5),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 11, vertical: 7.5),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
                         border: Border.all(color: AppColors.borderSubtle),
                       ),
                       child: Row(
@@ -367,11 +362,8 @@ class _QualityDownloadCard extends StatelessWidget {
                         children: [
                           Text(
                             link.title.isNotEmpty ? link.title : 'Download',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
+                            style: AppType.body
+                                .copyWith(color: AppColors.textSecondary),
                           ),
                           const SizedBox(width: 5),
                           const Icon(

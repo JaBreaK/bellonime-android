@@ -2,11 +2,13 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:icons_d2/icons_d2.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../core/utils/desktop_platform.dart';
 import '../../providers/app_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 const double kDockClearance = 92.0;
 
@@ -140,38 +142,43 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
             ),
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 boxShadow: isWindowsPlatform
                     ? null
                     : [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.62),
+                          color:
+                              Colors.black.withValues(alpha: AppAlpha.strong),
                           blurRadius: 30,
                           offset: const Offset(0, 12),
                         ),
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.28),
+                          color: Colors.black
+                              .withValues(alpha: AppAlpha.borderStrong),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
                       ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
+                        color: Colors.white
+                            .withValues(alpha: AppAlpha.borderMedium),
                       ),
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          const Color(0xFF24242A).withValues(alpha: 0.82),
-                          const Color(0xFF141418).withValues(alpha: 0.75),
+                          AppColors.dockSurfaceTop
+                              .withValues(alpha: AppAlpha.scrim),
+                          AppColors.dockSurfaceBottom
+                              .withValues(alpha: AppAlpha.veil),
                         ],
                       ),
                     ),
@@ -195,16 +202,20 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
                                     final clampedSlot = _slideController.value
                                         .clamp(-0.14, _slotCount - 0.86);
                                     return Transform.translate(
-                                      offset: Offset(clampedSlot * _slotStride, 0),
+                                      offset:
+                                          Offset(clampedSlot * _slotStride, 0),
                                       child: child,
                                     );
                                   },
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(999),
+                                      color: Colors.white.withValues(
+                                          alpha: AppAlpha.borderMedium),
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.pill),
                                       border: Border.all(
-                                        color: Colors.white.withValues(alpha: 0.11),
+                                        color: Colors.white
+                                            .withValues(alpha: AppAlpha.subtle),
                                       ),
                                     ),
                                   ),
@@ -217,8 +228,8 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
                                 _DockItem(
                                   size: _itemSize,
                                   icon: widget.currentIndex == 0
-                                      ? Icons.home_rounded
-                                      : Icons.home_outlined,
+                                      ? SolarIcons.homeBold
+                                      : SolarIcons.homeLinear,
                                   label: 'Beranda',
                                   active: widget.currentIndex == 0,
                                   onTap: () {
@@ -230,7 +241,7 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
                                 const SizedBox(width: _itemGap),
                                 _DockItem(
                                   size: _itemSize,
-                                  icon: activeSource.icon,
+                                  icon: _solarSourceIcon(activeSource),
                                   iconKey: activeSource.id,
                                   iconColor: activeSource.accentColor,
                                   label: 'Sumber (${activeSource.label})',
@@ -251,7 +262,7 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
                                 const SizedBox(width: _itemGap),
                                 _DockItem(
                                   size: _itemSize,
-                                  icon: Icons.search_rounded,
+                                  icon: SolarIcons.magnifierLinear,
                                   label: 'Cari',
                                   active: false,
                                   onTap: () {
@@ -264,8 +275,8 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
                                 _DockItem(
                                   size: _itemSize,
                                   icon: widget.currentIndex == 1
-                                      ? Icons.bookmark_rounded
-                                      : Icons.bookmark_border_rounded,
+                                      ? SolarIcons.bookmarkBold
+                                      : SolarIcons.bookmarkLinear,
                                   label: 'Koleksi',
                                   active: widget.currentIndex == 1,
                                   onTap: () {
@@ -278,8 +289,8 @@ class _BottomFloatingDockState extends ConsumerState<BottomFloatingDock>
                                 _DockItem(
                                   size: _itemSize,
                                   icon: widget.currentIndex == 2
-                                      ? Icons.settings_rounded
-                                      : Icons.settings_outlined,
+                                      ? SolarIcons.settingsBold
+                                      : SolarIcons.settingsLinear,
                                   label: 'Setelan',
                                   active: widget.currentIndex == 2,
                                   onTap: () {
@@ -317,7 +328,7 @@ class _DockItem extends StatefulWidget {
   });
 
   final double size;
-  final IconData icon;
+  final SolarIconData icon;
   final String label;
   final bool active;
   final VoidCallback onTap;
@@ -365,6 +376,8 @@ class _DockItemState extends State<_DockItem>
   }
 
   void _triggerIconPop() {
+    // Reduced motion: pop ikon dock mati.
+    if (AppMotion.reduced(context)) return;
     _iconPopController.animateWith(
       SpringSimulation(_popSpring, 0.85, 1.0, 2.4),
     );
@@ -383,8 +396,8 @@ class _DockItemState extends State<_DockItem>
   @override
   Widget build(BuildContext context) {
     final resolvedColor = widget.iconColor ??
-        (widget.active ? Colors.white : const Color(0xFFD4D4D8));
-    final iconWidget = Icon(
+        (widget.active ? Colors.white : AppColors.dockInactive);
+    final iconWidget = SolarIcon(
       widget.icon,
       key: widget.iconKey != null ? ValueKey(widget.iconKey) : null,
       size: 21,
@@ -425,9 +438,7 @@ class _DockItemState extends State<_DockItem>
             height: widget.size,
             child: TweenAnimationBuilder<Offset>(
               tween: Tween<Offset>(begin: Offset.zero, end: _nudge),
-              duration: _pressed
-                  ? const Duration(milliseconds: 60)
-                  : const Duration(milliseconds: 240),
+              duration: _pressed ? AppMotion.instant : AppMotion.standard,
               curve: _pressed ? Curves.easeOut : Curves.easeOutBack,
               builder: (context, offset, child) => Transform.translate(
                 offset: offset,
@@ -435,7 +446,7 @@ class _DockItemState extends State<_DockItem>
               ),
               child: AnimatedScale(
                 scale: _pressed ? 0.88 : 1.0,
-                duration: const Duration(milliseconds: 110),
+                duration: AppMotion.of(context, AppMotion.fast),
                 curve: Curves.easeOutCubic,
                 child: Center(
                   child: AnimatedBuilder(
@@ -446,7 +457,7 @@ class _DockItemState extends State<_DockItem>
                     ),
                     child: widget.iconKey != null
                         ? AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
+                            duration: AppMotion.of(context, AppMotion.standard),
                             child: iconWidget,
                           )
                         : iconWidget,
@@ -460,6 +471,14 @@ class _DockItemState extends State<_DockItem>
     );
   }
 }
+
+/// Pilot ikon Solar: ikon sumber di dock memakai gaya Linear.
+SolarIconData _solarSourceIcon(MediaSource source) => switch (source) {
+      MediaSource.samehadaku => SolarIcons.compassLinear,
+      MediaSource.otakudesu => SolarIcons.tvLinear,
+      MediaSource.sokuja => SolarIcons.boltLinear,
+      MediaSource.belloreaper => SolarIcons.bookLinear,
+    };
 
 class _SourcePickerSheet extends ConsumerWidget {
   const _SourcePickerSheet({required this.onSelected});
@@ -477,23 +496,20 @@ class _SourcePickerSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 2, bottom: 4),
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 4),
             child: Text(
               'Pilih Sumber',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.3,
-              ),
+              style: AppType.titleLg
+                  .copyWith(color: AppColors.textPrimary, letterSpacing: -0.3),
             ),
           ),
           const Padding(
             padding: EdgeInsets.only(left: 2, bottom: 14),
             child: Text(
               'Ganti katalog anime atau komik secara instan.',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+              style: TextStyle(
+                  color: AppColors.textMuted, fontSize: AppType.bodySize),
             ),
           ),
           for (final src in MediaSource.values) ...[
@@ -525,14 +541,14 @@ class _SourceOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: active ? AppColors.surfaceActive : AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color: active ? AppColors.borderStrong : AppColors.borderSubtle,
             ),
@@ -544,10 +560,11 @@ class _SourceOptionTile extends StatelessWidget {
                 height: 38,
                 decoration: BoxDecoration(
                   color: AppColors.bgDeep,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
-                child: Icon(source.icon, size: 19, color: AppColors.textPrimary),
+                child: SolarIcon(_solarSourceIcon(source),
+                    size: 19, color: AppColors.textPrimary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -558,26 +575,22 @@ class _SourceOptionTile extends StatelessWidget {
                       children: [
                         Text(
                           source.label,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppType.title
+                              .copyWith(color: AppColors.textPrimary),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(999),
+                            color:
+                                Colors.white.withValues(alpha: AppAlpha.faint),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
                           ),
                           child: Text(
                             source.badge,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
-                            ),
+                            style: AppType.micro
+                                .copyWith(color: AppColors.textMuted),
                           ),
                         ),
                       ],
@@ -589,7 +602,7 @@ class _SourceOptionTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.textDim,
-                        fontSize: 12,
+                        fontSize: AppType.bodySize,
                       ),
                     ),
                   ],
@@ -597,9 +610,11 @@ class _SourceOptionTile extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               if (active)
-                const Icon(Icons.check_rounded, color: Colors.white, size: 19)
+                const SolarIcon(SolarIcons.checkLinear,
+                    color: Colors.white, size: 19)
               else
-                const Icon(Icons.chevron_right_rounded, color: AppColors.textDim, size: 19),
+                const SolarIcon(SolarIcons.altArrowRightLinear,
+                    color: AppColors.textDim, size: 19),
             ],
           ),
         ),

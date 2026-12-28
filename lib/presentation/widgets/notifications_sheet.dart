@@ -12,6 +12,7 @@ import '../../providers/app_providers.dart';
 import 'poster_image.dart';
 import 'top_banner.dart';
 import 'update_dialog_sheet.dart';
+import '../../core/theme/app_tokens.dart';
 
 Future<void> showNotificationsSheet(BuildContext context, WidgetRef ref) async {
   AppHaptics.selection();
@@ -27,7 +28,8 @@ Future<void> showNotificationsSheet(BuildContext context, WidgetRef ref) async {
     isScrollControlled: true,
     backgroundColor: AppColors.surfaceElevated,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      borderRadius:
+          BorderRadius.vertical(top: Radius.circular(AppRadius.large)),
     ),
     builder: (ctx) => _NotificationsSheetBody(parentContext: parentContext),
   );
@@ -114,7 +116,8 @@ class _NotificationsSheetBodyState
       } else {
         showTopRightBanner(
           widget.parentContext,
-          message: 'BelloNime sudah versi terbaru (v${AppConstants.appVersion})',
+          message:
+              'BelloNime sudah versi terbaru (v${AppConstants.appVersion})',
           icon: Icons.check_circle_outline_rounded,
           accentColor: AppColors.emerald,
         );
@@ -170,32 +173,25 @@ class _NotificationsSheetBodyState
           children: [
             Row(
               children: [
-                const Text(
+                Text(
                   'Notifikasi',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.35,
-                  ),
+                  style: AppType.titleLg.copyWith(
+                      color: AppColors.textPrimary, letterSpacing: -0.35),
                 ),
                 if (unreadCount > 0) ...[
                   const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2.5),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 7.5, vertical: 2.5),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(7),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
                     ),
                     child: Text(
                       '$unreadCount baru',
-                      style: const TextStyle(
-                        color: AppColors.bgDeep,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: kTabularFigures,
-                      ),
+                      style: AppType.micro.copyWith(
+                          color: AppColors.bgDeep,
+                          fontFeatures: kTabularFigures),
                     ),
                   ),
                 ],
@@ -234,7 +230,7 @@ class _NotificationsSheetBodyState
                       backgroundColor: AppColors.surface,
                       side: BorderSide(color: AppColors.borderSubtle),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                       minimumSize: const Size(32, 32),
                       padding: EdgeInsets.zero,
@@ -251,7 +247,7 @@ class _NotificationsSheetBodyState
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: Column(
@@ -262,7 +258,7 @@ class _NotificationsSheetBodyState
                       height: 44,
                       decoration: BoxDecoration(
                         color: AppColors.surfaceElevated,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(color: AppColors.borderSubtle),
                       ),
                       child: const Icon(
@@ -272,22 +268,18 @@ class _NotificationsSheetBodyState
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Belum ada notifikasi',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.2,
-                      ),
+                      style: AppType.title.copyWith(
+                          color: AppColors.textPrimary, letterSpacing: -0.2),
                     ),
                     const SizedBox(height: 5),
                     const Text(
                       'Episode baru anime/komik yang di-bookmark dan info update aplikasi akan muncul di sini.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: Color(0xFF91919B),
-                        fontSize: 12,
+                        color: AppColors.textDim,
+                        fontSize: AppType.bodySize,
                         height: 1.45,
                       ),
                     ),
@@ -304,21 +296,19 @@ class _NotificationsSheetBodyState
                               ),
                             )
                           : const Icon(Icons.refresh_rounded, size: 16),
-                      label: Text(_checking ? 'Memeriksa...' : 'Periksa Sekarang'),
+                      label:
+                          Text(_checking ? 'Memeriksa...' : 'Periksa Sekarang'),
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: AppColors.bgDeep,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 9,
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        textStyle: AppType.bodyStrong,
                       ),
                     ),
                   ],
@@ -337,7 +327,9 @@ class _NotificationsSheetBodyState
                       onTap: () => _onTapItem(item),
                       onDismiss: () {
                         AppHaptics.selection();
-                        ref.read(notificationsProvider.notifier).remove(item.id);
+                        ref
+                            .read(notificationsProvider.notifier)
+                            .remove(item.id);
                       },
                     );
                   },
@@ -367,15 +359,15 @@ class _SheetActionPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(AppRadius.chip),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
         child: Container(
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(AppRadius.chip),
             border: Border.all(color: AppColors.borderSubtle),
           ),
           child: Row(
@@ -395,11 +387,7 @@ class _SheetActionPill extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 label,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                ),
+                style: AppType.caption.copyWith(color: AppColors.textSecondary),
               ),
             ],
           ),
@@ -422,7 +410,8 @@ class _NotificationTile extends StatelessWidget {
 
   String get _categoryLabel {
     if (item.type == 'appUpdate') return 'Update Aplikasi';
-    return item.source?.label ?? (item.type == 'chapter' ? 'Belloreaper' : 'Anime');
+    return item.source?.label ??
+        (item.type == 'chapter' ? 'Belloreaper' : 'Anime');
   }
 
   IconData get _leadingIcon {
@@ -436,14 +425,14 @@ class _NotificationTile extends StatelessWidget {
     final unread = !item.read;
     return Material(
       color: unread ? AppColors.surfaceActive : AppColors.surface,
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           padding: const EdgeInsets.fromLTRB(11, 10, 6, 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color: unread ? AppColors.borderStrong : AppColors.borderSubtle,
             ),
@@ -457,7 +446,7 @@ class _NotificationTile extends StatelessWidget {
                   width: 40,
                   height: 54,
                   memCacheWidth: 160,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
                 )
               else
                 Container(
@@ -465,7 +454,7 @@ class _NotificationTile extends StatelessWidget {
                   height: 40,
                   decoration: BoxDecoration(
                     color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: AppColors.borderSubtle),
                   ),
                   child: Icon(
@@ -483,11 +472,8 @@ class _NotificationTile extends StatelessWidget {
                       children: [
                         Text(
                           _categoryLabel,
-                          style: const TextStyle(
-                            color: Color(0xFF91919B),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: AppType.caption
+                              .copyWith(color: AppColors.textDim),
                         ),
                         if (item.createdAt > 0) ...[
                           const SizedBox(width: 5),
@@ -495,7 +481,7 @@ class _NotificationTile extends StatelessWidget {
                             '· ${formatRelativeTimeId(item.createdAt)}',
                             style: const TextStyle(
                               color: AppColors.textDim,
-                              fontSize: 11,
+                              fontSize: AppType.captionSize,
                               fontFeatures: kTabularFigures,
                             ),
                           ),
@@ -508,16 +494,15 @@ class _NotificationTile extends StatelessWidget {
                               vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(5),
+                              color: Colors.white
+                                  .withValues(alpha: AppAlpha.borderMedium),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.chip),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Baru',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style:
+                                  AppType.micro.copyWith(color: Colors.white),
                             ),
                           ),
                         ],
@@ -532,8 +517,8 @@ class _NotificationTile extends StatelessWidget {
                         color: unread
                             ? AppColors.textPrimary
                             : AppColors.textSecondary,
-                        fontSize: 13.5,
-                        fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+                        fontSize: AppType.bodyLgSize,
+                        fontWeight: unread ? FontWeight.w700 : FontWeight.w400,
                         letterSpacing: -0.15,
                       ),
                     ),
@@ -544,8 +529,8 @@ class _NotificationTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF91919B),
-                          fontSize: 12,
+                          color: AppColors.textDim,
+                          fontSize: AppType.bodySize,
                           height: 1.38,
                         ),
                       ),

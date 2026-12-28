@@ -9,6 +9,7 @@ import '../../core/utils/app_updater.dart';
 import '../../core/utils/desktop_platform.dart';
 import '../../core/utils/formatters.dart';
 import '../../providers/app_providers.dart';
+import '../../core/theme/app_tokens.dart';
 
 Future<void> showUpdateBottomSheet(
   BuildContext context,
@@ -55,7 +56,7 @@ Future<void> showChangelogBottomSheet(BuildContext context) async {
                     height: 40,
                     decoration: BoxDecoration(
                       color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: AppColors.borderSubtle),
                     ),
                     child: const Icon(
@@ -65,29 +66,23 @@ Future<void> showChangelogBottomSheet(BuildContext context) async {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Catatan Perubahan',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.35,
-                            height: 1.2,
-                          ),
+                          style: AppType.titleLg.copyWith(
+                              color: AppColors.textPrimary,
+                              letterSpacing: -0.35,
+                              height: 1.2),
                         ),
-                        SizedBox(height: 3),
+                        const SizedBox(height: 3),
                         Text(
                           'BelloNime v${AppConstants.appVersion} (build ${AppConstants.appBuildNumber})',
-                          style: TextStyle(
-                            color: Color(0xFF91919B),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: kTabularFigures,
-                          ),
+                          style: AppType.body.copyWith(
+                              color: AppColors.textDim,
+                              fontFeatures: kTabularFigures),
                         ),
                       ],
                     ),
@@ -107,7 +102,7 @@ Future<void> showChangelogBottomSheet(BuildContext context) async {
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: AppColors.bgDeep,
-                        borderRadius: BorderRadius.circular(13),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(
                           color: isLatest
                               ? AppColors.borderMedium
@@ -121,13 +116,10 @@ Future<void> showChangelogBottomSheet(BuildContext context) async {
                             children: [
                               Text(
                                 'v${entry.version}',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                  fontFeatures: kTabularFigures,
-                                ),
+                                style: AppType.titleStrong.copyWith(
+                                    color: AppColors.textPrimary,
+                                    letterSpacing: -0.2,
+                                    fontFeatures: kTabularFigures),
                               ),
                               if (isLatest) ...[
                                 const SizedBox(width: 8),
@@ -138,15 +130,13 @@ Future<void> showChangelogBottomSheet(BuildContext context) async {
                                   ),
                                   decoration: BoxDecoration(
                                     color: Colors.white,
-                                    borderRadius: BorderRadius.circular(6),
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.chip),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'Terpasang',
-                                    style: TextStyle(
-                                      color: AppColors.bgDeep,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                    style: AppType.micro
+                                        .copyWith(color: AppColors.bgDeep),
                                   ),
                                 ),
                               ],
@@ -178,7 +168,9 @@ List<String> _parseNoteLines(String rawNotes) {
   }
   return out.isNotEmpty
       ? out
-      : const ['Pembaruan performa, kestabilan, dan perbaikan terbaru untuk BelloNime.'];
+      : const [
+          'Pembaruan performa, kestabilan, dan perbaikan terbaru untuk BelloNime.'
+        ];
 }
 
 class _ChangelogBulletList extends StatelessWidget {
@@ -202,8 +194,9 @@ class _ChangelogBulletList extends StatelessWidget {
                   height: 4,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Color(0xFF91919B),
-                      borderRadius: BorderRadius.all(Radius.circular(2)),
+                      color: AppColors.textDim,
+                      borderRadius:
+                          BorderRadius.all(Radius.circular(AppRadius.chip)),
                     ),
                   ),
                 ),
@@ -211,13 +204,10 @@ class _ChangelogBulletList extends StatelessWidget {
               Expanded(
                 child: Text(
                   lines[i],
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    height: 1.48,
-                    letterSpacing: -0.05,
-                  ),
+                  style: AppType.bodyLg.copyWith(
+                      color: AppColors.textSecondary,
+                      height: 1.48,
+                      letterSpacing: -0.05),
                 ),
               ),
             ],
@@ -333,11 +323,10 @@ class _UpdateBottomSheetContentState
 
   Future<void> _openInBrowser() async {
     AppHaptics.selection();
-    final targetUrl = isMobilePlatform
-        ? widget.info.downloadUrl
-        : widget.info.releasePageUrl;
-    final uri = Uri.tryParse(targetUrl) ??
-        Uri.tryParse(widget.info.releasePageUrl);
+    final targetUrl =
+        isMobilePlatform ? widget.info.downloadUrl : widget.info.releasePageUrl;
+    final uri =
+        Uri.tryParse(targetUrl) ?? Uri.tryParse(widget.info.releasePageUrl);
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -370,7 +359,7 @@ class _UpdateBottomSheetContentState
                   height: 42,
                   decoration: BoxDecoration(
                     color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: AppColors.borderSubtle),
                   ),
                   child: const Icon(
@@ -384,15 +373,12 @@ class _UpdateBottomSheetContentState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Pembaruan Tersedia',
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                          height: 1.2,
-                        ),
+                        style: AppType.titleLg.copyWith(
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.35,
+                            height: 1.2),
                       ),
                       const SizedBox(height: 6),
                       Wrap(
@@ -400,14 +386,11 @@ class _UpdateBottomSheetContentState
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Text(
+                          Text(
                             'v${AppConstants.appVersion}',
-                            style: TextStyle(
-                              color: Color(0xFF91919B),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: kTabularFigures,
-                            ),
+                            style: AppType.body.copyWith(
+                                color: AppColors.textDim,
+                                fontFeatures: kTabularFigures),
                           ),
                           const Icon(
                             Icons.arrow_forward_rounded,
@@ -421,28 +404,23 @@ class _UpdateBottomSheetContentState
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surfaceActive,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.chip),
                               border: Border.all(color: AppColors.borderMedium),
                             ),
                             child: Text(
                               'v${info.version}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: kTabularFigures,
-                              ),
+                              style: AppType.captionStrong.copyWith(
+                                  color: Colors.white,
+                                  fontFeatures: kTabularFigures),
                             ),
                           ),
                           Text(
                             '· ${info.abiLabel}'
                             '${info.sizeBytes != null && info.sizeBytes! > 0 ? ' · ${formatBytes(info.sizeBytes!)}' : ''}',
-                            style: const TextStyle(
-                              color: Color(0xFF91919B),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: kTabularFigures,
-                            ),
+                            style: AppType.caption.copyWith(
+                                color: AppColors.textDim,
+                                fontFeatures: kTabularFigures),
                           ),
                         ],
                       ),
@@ -458,12 +436,10 @@ class _UpdateBottomSheetContentState
               padding: const EdgeInsets.only(left: 2, bottom: 8),
               child: Text(
                 'APA YANG BARU',
-                style: TextStyle(
-                  color: AppColors.textMuted.withValues(alpha: 0.85),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.75,
-                ),
+                style: AppType.captionStrong.copyWith(
+                    color:
+                        AppColors.textMuted.withValues(alpha: AppAlpha.scrim),
+                    letterSpacing: 0.75),
               ),
             ),
 
@@ -474,7 +450,7 @@ class _UpdateBottomSheetContentState
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: AppColors.bgDeep,
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: SingleChildScrollView(
@@ -493,28 +469,21 @@ class _UpdateBottomSheetContentState
                     _totalBytes > 0
                         ? 'Mengunduh · ${formatBytes(_receivedBytes)} / ${formatBytes(_totalBytes)}'
                         : 'Mengunduh · ${formatBytes(_receivedBytes)}',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: kTabularFigures,
-                    ),
+                    style: AppType.body.copyWith(
+                        color: AppColors.textSecondary,
+                        fontFeatures: kTabularFigures),
                   ),
                   if (pct != null)
                     Text(
                       '$pct%',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: kTabularFigures,
-                      ),
+                      style: AppType.bodyStrong.copyWith(
+                          color: Colors.white, fontFeatures: kTabularFigures),
                     ),
                 ],
               ),
               const SizedBox(height: 8),
               ClipRRect(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 5,
@@ -535,12 +504,9 @@ class _UpdateBottomSheetContentState
                     side: BorderSide(color: AppColors.borderMedium),
                     minimumSize: const Size.fromHeight(46),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
-                    textStyle: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    textStyle: AppType.bodyLgStrong,
                   ),
                   child: const Text('Batal Unduh'),
                 ),
@@ -551,14 +517,14 @@ class _UpdateBottomSheetContentState
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: AppColors.borderMedium),
                 ),
                 child: const Text(
                   'Aktifkan izin "Instal aplikasi yang tidak dikenal" untuk BelloNime di pengaturan Android, lalu kembali dan ketuk Pasang Sekarang.',
                   style: TextStyle(
                     color: AppColors.textSecondary,
-                    fontSize: 12.5,
+                    fontSize: AppType.bodySize,
                     height: 1.45,
                   ),
                 ),
@@ -579,12 +545,9 @@ class _UpdateBottomSheetContentState
                         side: BorderSide(color: AppColors.borderMedium),
                         minimumSize: const Size.fromHeight(46),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        textStyle: AppType.bodyLgStrong,
                       ),
                       child: const Text('Buka Izin'),
                     ),
@@ -600,12 +563,9 @@ class _UpdateBottomSheetContentState
                         foregroundColor: AppColors.bgDeep,
                         minimumSize: const Size.fromHeight(46),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        textStyle: AppType.bodyLgStrong,
                       ),
                       child: const Text('Pasang Sekarang'),
                     ),
@@ -616,8 +576,8 @@ class _UpdateBottomSheetContentState
               const Text(
                 'File APK siap. Jika dialog pemasangan belum muncul, ketuk tombol di bawah.',
                 style: TextStyle(
-                  color: Color(0xFF91919B),
-                  fontSize: 12.5,
+                  color: AppColors.textDim,
+                  fontSize: AppType.bodySize,
                   height: 1.4,
                 ),
               ),
@@ -632,12 +592,9 @@ class _UpdateBottomSheetContentState
                         side: BorderSide(color: AppColors.borderMedium),
                         minimumSize: const Size.fromHeight(46),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        textStyle: AppType.bodyLgStrong,
                       ),
                       child: const Text('Browser'),
                     ),
@@ -656,12 +613,9 @@ class _UpdateBottomSheetContentState
                         foregroundColor: AppColors.bgDeep,
                         minimumSize: const Size.fromHeight(46),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
-                        textStyle: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        textStyle: AppType.bodyLgStrong,
                       ),
                     ),
                   ),
@@ -673,7 +627,7 @@ class _UpdateBottomSheetContentState
                   _errorMsg!,
                   style: const TextStyle(
                     color: AppColors.danger,
-                    fontSize: 12.5,
+                    fontSize: AppType.bodySize,
                     height: 1.4,
                   ),
                 ),
@@ -691,12 +645,9 @@ class _UpdateBottomSheetContentState
                       foregroundColor: AppColors.bgDeep,
                       minimumSize: const Size.fromHeight(46),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
-                      textStyle: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      textStyle: AppType.bodyLgStrong,
                     ),
                   ),
                 )
@@ -713,12 +664,9 @@ class _UpdateBottomSheetContentState
                           side: BorderSide(color: AppColors.borderMedium),
                           minimumSize: const Size.fromHeight(46),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          textStyle: AppType.bodyLgStrong,
                         ),
                       ),
                     ),
@@ -738,12 +686,9 @@ class _UpdateBottomSheetContentState
                           foregroundColor: AppColors.bgDeep,
                           minimumSize: const Size.fromHeight(46),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          textStyle: AppType.bodyLgStrong,
                         ),
                       ),
                     ),
@@ -763,12 +708,12 @@ class _UpdateBottomSheetContentState
                         if (context.mounted) Navigator.of(context).pop();
                       },
                       style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF91919B),
+                        foregroundColor: AppColors.textDim,
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                       ),
                       child: const Text(
                         'Lewati versi ini',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                        style: AppType.body,
                       ),
                     ),
                     TextButton(
@@ -779,7 +724,7 @@ class _UpdateBottomSheetContentState
                       ),
                       child: const Text(
                         'Nanti',
-                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                        style: AppType.body,
                       ),
                     ),
                   ],

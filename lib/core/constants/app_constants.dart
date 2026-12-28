@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 
 enum MediaSource {
   samehadaku,
@@ -40,10 +41,10 @@ enum MediaSource {
   bool get isAnime => !isManga;
 
   Color get accentColor => switch (this) {
-        MediaSource.samehadaku => const Color(0xFFFB923C),
-        MediaSource.otakudesu => const Color(0xFF60A5FA),
-        MediaSource.sokuja => const Color(0xFF34D399),
-        MediaSource.belloreaper => const Color(0xFFC084FC),
+        MediaSource.samehadaku => AppColors.sourceOrange,
+        MediaSource.otakudesu => AppColors.sourceBlue,
+        MediaSource.sokuja => AppColors.sourceEmerald,
+        MediaSource.belloreaper => AppColors.sourcePurple,
       };
 
   IconData get icon => switch (this) {
@@ -83,13 +84,13 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.9.11';
+  static const String appVersion = '1.9.12';
   static const int appBuildNumber = 17;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.9.11',
+      version: '1.9.12',
       tag: 'Terbaru',
       changes: [
         'Sumber baru Sokuja (Direct MP4 HD · Tanpa Iklan) tertanam langsung di aplikasi — streaming file MP4 asli per kualitas (480p/720p/1080p) dengan 4 mirror CDN auto-failover, pencarian JSON instan, 90 genre, dan 1-request Home Bundle (Populer Mingguan + Terbaru + Ongoing + Tamat).',
@@ -243,25 +244,25 @@ class AppConstants {
       id: 'recent',
       label: 'Updates',
       endpoint: 'recent',
-      dotColor: Color(0xFFFB923C),
+      dotColor: AppColors.sourceOrange,
     ),
     SourceTabConfig(
       id: 'completed',
       label: 'Completed',
       endpoint: 'completed',
-      dotColor: Color(0xFF34D399),
+      dotColor: AppColors.sourceEmerald,
     ),
     SourceTabConfig(
       id: 'popular',
       label: 'Popular',
       endpoint: 'popular',
-      dotColor: Color(0xFF60A5FA),
+      dotColor: AppColors.sourceBlue,
     ),
     SourceTabConfig(
       id: 'movies',
       label: 'Movies',
       endpoint: 'movies',
-      dotColor: Color(0xFFC084FC),
+      dotColor: AppColors.sourcePurple,
     ),
   ];
 
@@ -270,13 +271,13 @@ class AppConstants {
       id: 'ongoing',
       label: 'On-Going',
       endpoint: 'ongoing',
-      dotColor: Color(0xFF60A5FA),
+      dotColor: AppColors.sourceBlue,
     ),
     SourceTabConfig(
       id: 'completed',
       label: 'Tamat',
       endpoint: 'completed',
-      dotColor: Color(0xFF34D399),
+      dotColor: AppColors.sourceEmerald,
     ),
   ];
 
@@ -285,25 +286,25 @@ class AppConstants {
       id: 'latest',
       label: 'Terbaru',
       endpoint: 'latest',
-      dotColor: Color(0xFF34D399),
+      dotColor: AppColors.sourceEmerald,
     ),
     SourceTabConfig(
       id: 'ongoing',
       label: 'Ongoing',
       endpoint: 'ongoing',
-      dotColor: Color(0xFF60A5FA),
+      dotColor: AppColors.sourceBlue,
     ),
     SourceTabConfig(
       id: 'completed',
       label: 'Tamat',
       endpoint: 'completed',
-      dotColor: Color(0xFFFB923C),
+      dotColor: AppColors.sourceOrange,
     ),
     SourceTabConfig(
       id: 'popular',
       label: 'Populer',
       endpoint: 'popular',
-      dotColor: Color(0xFFC084FC),
+      dotColor: AppColors.sourcePurple,
     ),
   ];
 
@@ -312,25 +313,25 @@ class AppConstants {
       id: 'project',
       label: 'Project',
       typeFilter: 'project',
-      dotColor: Color(0xFFC084FC),
+      dotColor: AppColors.sourcePurple,
     ),
     SourceTabConfig(
       id: 'mirror',
       label: 'Mirror',
       typeFilter: 'mirror',
-      dotColor: Color(0xFF60A5FA),
+      dotColor: AppColors.sourceBlue,
     ),
     SourceTabConfig(
       id: 'manhua',
       label: 'Manhua',
       formatFilter: 'manhua',
-      dotColor: Color(0xFF34D399),
+      dotColor: AppColors.sourceEmerald,
     ),
     SourceTabConfig(
       id: 'manga',
       label: 'Manga',
       formatFilter: 'manga',
-      dotColor: Color(0xFFFBBF24),
+      dotColor: AppColors.amber,
     ),
   ];
 
@@ -340,4 +341,15 @@ class AppConstants {
         MediaSource.sokuja => sokujaTabs,
         MediaSource.belloreaper => belloreaperTabs,
       };
+}
+
+/// Atribusi wajib ikon Solar (CC BY 4.0), tampil di Setelan.
+class SolarAttribution {
+  SolarAttribution._();
+  static const String text = 'Icons: based on Solar by 480 Design '
+      '(https://www.figma.com/community/file/1166831539721848736), '
+      'licensed under CC BY 4.0 '
+      '(https://creativecommons.org/licenses/by/4.0/); '
+      'modified by icons-d2 (rescaled line styles, round joins, '
+      'a derived dual-colour style).';
 }

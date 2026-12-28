@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tokens.dart';
 
 /// Skeleton ringan berbasis opacity pulse (tanpa shimmer shader berat).
 class PulseSkeleton extends StatefulWidget {
@@ -7,7 +8,7 @@ class PulseSkeleton extends StatefulWidget {
     super.key,
     this.width,
     this.height,
-    this.borderRadius = const BorderRadius.all(Radius.circular(12)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.card)),
     this.color = AppColors.surfaceElevated,
     this.child,
   });
@@ -32,7 +33,7 @@ class _PulseSkeletonState extends State<PulseSkeleton>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: AppMotion.pulse,
     )..repeat(reverse: true);
     _opacity = Tween<double>(begin: 0.42, end: 0.88).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
@@ -47,6 +48,21 @@ class _PulseSkeletonState extends State<PulseSkeleton>
 
   @override
   Widget build(BuildContext context) {
+    // Reduced motion: skeleton statis, tanpa pulse berulang.
+    if (AppMotion.reduced(context)) {
+      return Opacity(
+        opacity: 0.65,
+        child: widget.child ??
+            Container(
+              width: widget.width,
+              height: widget.height,
+              decoration: BoxDecoration(
+                color: widget.color,
+                borderRadius: widget.borderRadius,
+              ),
+            ),
+      );
+    }
     return FadeTransition(
       opacity: _opacity,
       child: widget.child ??
@@ -81,7 +97,8 @@ class MediaCardSkeleton extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.all(Radius.circular(12)),
+                  borderRadius:
+                      BorderRadius.all(Radius.circular(AppRadius.card)),
                 ),
               ),
             ),
@@ -92,7 +109,8 @@ class MediaCardSkeleton extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.all(Radius.circular(6)),
+                  borderRadius:
+                      BorderRadius.all(Radius.circular(AppRadius.chip)),
                 ),
               ),
             ),
@@ -105,7 +123,8 @@ class MediaCardSkeleton extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.all(Radius.circular(6)),
+                    borderRadius:
+                        BorderRadius.all(Radius.circular(AppRadius.chip)),
                   ),
                 ),
               ),

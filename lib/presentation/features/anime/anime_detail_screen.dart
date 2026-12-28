@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../widgets/app_hero.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
@@ -17,6 +18,7 @@ import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
 import '../../widgets/top_banner.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class AnimeDetailScreen extends ConsumerStatefulWidget {
   const AnimeDetailScreen({
@@ -96,7 +98,9 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
   String _compactEpisodeLabel(String rawTitle) {
     final num = parseEpisodeNumber(rawTitle);
     if (num != null) {
-      final s = num == num.truncateToDouble() ? num.toInt().toString() : num.toString();
+      final s = num == num.truncateToDouble()
+          ? num.toInt().toString()
+          : num.toString();
       return 'Episode $s';
     }
     return rawTitle.trim().isNotEmpty ? rawTitle.trim() : 'Episode';
@@ -111,8 +115,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
     final title = detail?.displayTitle ?? widget.initialTitle ?? '';
     final rating = formatDetailRating(detail?.score);
     final bookmarks = ref.watch(bookmarksProvider);
-    final isBookmarked =
-        bookmarks.any((b) => b.mediaId == widget.animeId && b.source == widget.source);
+    final isBookmarked = bookmarks
+        .any((b) => b.mediaId == widget.animeId && b.source == widget.source);
     final history = ref.watch(historyProvider);
     final entryProgressMap = ref.watch(entryProgressProvider);
     HistoryItem? resumeItem;
@@ -128,9 +132,11 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
 
     final synopsisText = detail?.synopsisParagraphs.join('\n') ?? '';
     final firstEp = detail?.firstEpisode;
-    final filteredEps = detail != null ? _filteredEpisodes(detail) : const <EpisodeSummary>[];
+    final filteredEps =
+        detail != null ? _filteredEpisodes(detail) : const <EpisodeSummary>[];
     final displayedEps = filteredEps.take(_visibleCount).toList();
-    final remaining = (filteredEps.length - displayedEps.length).clamp(0, 99999);
+    final remaining =
+        (filteredEps.length - displayedEps.length).clamp(0, 99999);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -172,15 +178,14 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                         end: Alignment.bottomCenter,
                         stops: const [0.0, 0.45, 1.0],
                         colors: [
-                          AppColors.bg.withValues(alpha: 0.48),
-                          AppColors.bg.withValues(alpha: 0.78),
+                          AppColors.bg.withValues(alpha: AppAlpha.overlay),
+                          AppColors.bg.withValues(alpha: AppAlpha.veil),
                           AppColors.bg,
                         ],
                       ),
                     ),
                   ),
                 ),
-
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 0),
                   child: Column(
@@ -196,20 +201,20 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                           ),
                           const SizedBox(width: 10),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: AppColors.bgDeep.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(10),
+                              color: AppColors.bgDeep
+                                  .withValues(alpha: AppAlpha.strong),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
                               border: Border.all(color: AppColors.borderSubtle),
                             ),
                             child: Text(
                               widget.source.label,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.1,
-                              ),
+                              style: AppType.captionStrong.copyWith(
+                                  color: AppColors.textSecondary,
+                                  letterSpacing: -0.1),
                             ),
                           ),
                           const Spacer(),
@@ -237,21 +242,24 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             width: 116,
                             height: 156,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(13),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
                               border: Border.all(color: AppColors.borderMedium),
                               boxShadow: isWindowsPlatform
                                   ? null
                                   : [
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.45),
+                                        color: Colors.black.withValues(
+                                            alpha: AppAlpha.overlay),
                                         blurRadius: 18,
                                         offset: const Offset(0, 8),
                                       ),
                                     ],
                             ),
                             clipBehavior: Clip.antiAlias,
-                            child: widget.heroTag != null && widget.heroTag!.isNotEmpty
-                                ? Hero(
+                            child: widget.heroTag != null &&
+                                    widget.heroTag!.isNotEmpty
+                                ? AppHero(
                                     tag: widget.heroTag!,
                                     child: PosterImage(
                                       url: poster,
@@ -274,7 +282,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   Wrap(
                                     spacing: 8,
                                     runSpacing: 6,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       if (rating != null)
                                         Container(
@@ -284,8 +293,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(8),
-                                            border: Border.all(color: AppColors.borderMedium),
+                                            borderRadius: BorderRadius.circular(
+                                                AppRadius.chip),
+                                            border: Border.all(
+                                                color: AppColors.borderMedium),
                                           ),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
@@ -298,64 +309,66 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                               const SizedBox(width: 3),
                                               Text(
                                                 rating.value,
-                                                style: const TextStyle(
-                                                  color: AppColors.textPrimary,
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontFeatures: kTabularFigures,
-                                                ),
+                                                style: AppType.captionStrong
+                                                    .copyWith(
+                                                        color: AppColors
+                                                            .textPrimary,
+                                                        fontFeatures:
+                                                            kTabularFigures),
                                               ),
                                               if (!rating.isPercent)
                                                 const Text(
                                                   ' /10',
                                                   style: TextStyle(
                                                     color: AppColors.textDim,
-                                                    fontSize: 10.5,
-                                                    fontFeatures: kTabularFigures,
+                                                    fontSize: AppType.microSize,
+                                                    fontFeatures:
+                                                        kTabularFigures,
                                                   ),
                                                 ),
                                             ],
                                           ),
                                         ),
-                                      if (detail != null) _buildStatusRow(detail),
+                                      if (detail != null)
+                                        _buildStatusRow(detail),
                                     ],
                                   ),
                                 const SizedBox(height: 9),
                                 if (title.isNotEmpty)
                                   Text(
                                     title,
-                                    style: const TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontSize: 19.5,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.2,
-                                      letterSpacing: -0.45,
-                                    ),
+                                    style: AppType.display.copyWith(
+                                        color: AppColors.textPrimary,
+                                        height: 1.2,
+                                        letterSpacing: -0.45),
                                   )
                                 else
                                   const Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       PulseSkeleton(height: 18, width: 180),
                                       SizedBox(height: 8),
                                       PulseSkeleton(height: 14, width: 120),
                                     ],
                                   ),
-                                if (detail != null && detail.subtitle.isNotEmpty) ...[
+                                if (detail != null &&
+                                    detail.subtitle.isNotEmpty) ...[
                                   const SizedBox(height: 5),
                                   Text(
                                     detail.subtitle,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: Color(0xFF91919B),
-                                      fontSize: 12,
+                                      color: AppColors.textDim,
+                                      fontSize: AppType.bodySize,
                                       height: 1.38,
                                       letterSpacing: -0.05,
                                     ),
                                   ),
                                 ],
-                                if (detail != null && detail.genreList.isNotEmpty) ...[
+                                if (detail != null &&
+                                    detail.genreList.isNotEmpty) ...[
                                   const SizedBox(height: 11),
                                   Wrap(
                                     spacing: 6,
@@ -370,7 +383,11 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                             onTap: () {
                                               if (g.genreId.isEmpty) return;
                                               AppHaptics.selection();
-                                              ref.read(pendingGenreFilterProvider.notifier).state = (
+                                              ref
+                                                  .read(
+                                                      pendingGenreFilterProvider
+                                                          .notifier)
+                                                  .state = (
                                                 source: widget.source,
                                                 genreId: g.genreId,
                                               );
@@ -388,22 +405,26 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                                 heightFactor: 1,
                                                 child: ExcludeSemantics(
                                                   child: Container(
-                                                    padding: const EdgeInsets.symmetric(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
                                                       horizontal: 9,
                                                       vertical: 3.5,
                                                     ),
                                                     decoration: BoxDecoration(
                                                       color: AppColors.surface,
-                                                      borderRadius: BorderRadius.circular(8),
-                                                      border: Border.all(color: AppColors.borderSubtle),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              AppRadius.chip),
+                                                      border: Border.all(
+                                                          color: AppColors
+                                                              .borderSubtle),
                                                     ),
                                                     child: Text(
                                                       g.title,
-                                                      style: const TextStyle(
-                                                        color: AppColors.textSecondary,
-                                                        fontSize: 11,
-                                                        fontWeight: FontWeight.w500,
-                                                      ),
+                                                      style: AppType.caption
+                                                          .copyWith(
+                                                              color: AppColors
+                                                                  .textSecondary),
                                                     ),
                                                   ),
                                                 ),
@@ -433,7 +454,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    PulseSkeleton(height: 46, borderRadius: BorderRadius.all(Radius.circular(13))),
+                    PulseSkeleton(
+                        height: 46,
+                        borderRadius:
+                            BorderRadius.all(Radius.circular(AppRadius.card))),
                     SizedBox(height: 12),
                     Row(
                       children: [
@@ -479,7 +503,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                       FilledButton.icon(
                         onPressed: () {
                           AppHaptics.light();
-                          final targetId = resumeItem?.entryId ?? firstEp!.episodeId;
+                          final targetId =
+                              resumeItem?.entryId ?? firstEp!.episodeId;
                           context.push(
                             AppRoutes.animeWatch(
                               widget.source,
@@ -503,13 +528,10 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                           foregroundColor: AppColors.bgDeep,
                           minimumSize: const Size.fromHeight(46),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
-                          textStyle: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: kTabularFigures,
-                          ),
+                          textStyle: AppType.bodyLgStrong
+                              .copyWith(fontFeatures: kTabularFigures),
                         ),
                       ),
 
@@ -527,13 +549,16 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             active: isBookmarked,
                             onTap: () async {
                               AppHaptics.selection();
-                              final added = await ref.read(bookmarksProvider.notifier).toggle(
+                              final added = await ref
+                                  .read(bookmarksProvider.notifier)
+                                  .toggle(
                                     BookmarkItem(
                                       mediaId: widget.animeId,
                                       title: detail.displayTitle,
                                       poster: detail.poster,
                                       source: widget.source,
-                                      addedAt: DateTime.now().millisecondsSinceEpoch,
+                                      addedAt:
+                                          DateTime.now().millisecondsSinceEpoch,
                                       status: detail.status,
                                       type: detail.type,
                                       score: formatScore(detail.score),
@@ -552,7 +577,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             },
                           ),
                         ),
-                        if (detail.batchId != null && detail.batchId!.isNotEmpty) ...[
+                        if (detail.batchId != null &&
+                            detail.batchId!.isNotEmpty) ...[
                           const SizedBox(width: 8),
                           Expanded(
                             child: _SecondaryActionButton(
@@ -561,7 +587,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               onTap: () {
                                 AppHaptics.selection();
                                 context.push(
-                                  AppRoutes.animeBatch(widget.source, detail.batchId!),
+                                  AppRoutes.animeBatch(
+                                      widget.source, detail.batchId!),
                                 );
                               },
                             ),
@@ -573,7 +600,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                     if (synopsisText.isNotEmpty) ...[
                       const SizedBox(height: 18),
                       GestureDetector(
-                        onTap: () => setState(() => _synopsisExpanded = !_synopsisExpanded),
+                        onTap: () => setState(
+                            () => _synopsisExpanded = !_synopsisExpanded),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -584,8 +612,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   ? TextOverflow.visible
                                   : TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Color(0xFFB4B4BE),
-                                fontSize: 13,
+                                color: AppColors.textFaint,
+                                fontSize: AppType.bodyLgSize,
                                 height: 1.56,
                                 letterSpacing: -0.05,
                               ),
@@ -594,11 +622,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               const SizedBox(height: 5),
                               Text(
                                 _synopsisExpanded ? 'Ringkas' : 'Selengkapnya',
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                style: AppType.bodyStrong
+                                    .copyWith(color: AppColors.textPrimary),
                               ),
                             ],
                           ],
@@ -653,15 +678,17 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               height: 38,
                               decoration: BoxDecoration(
                                 color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: AppColors.borderSubtle),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.card),
+                                border:
+                                    Border.all(color: AppColors.borderSubtle),
                               ),
                               child: TextField(
                                 controller: _epSearchController,
                                 textAlignVertical: TextAlignVertical.center,
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
-                                  fontSize: 13,
+                                  fontSize: AppType.bodyLgSize,
                                   height: 1.2,
                                 ),
                                 cursorColor: Colors.white,
@@ -670,7 +697,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   hintText: 'Cari episode...',
                                   hintStyle: const TextStyle(
                                     color: AppColors.textDim,
-                                    fontSize: 12.5,
+                                    fontSize: AppType.bodySize,
                                   ),
                                   prefixIcon: const Icon(
                                     Icons.search_rounded,
@@ -687,7 +714,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                             _epSearchController.clear();
                                             setState(() => _epQuery = '');
                                           },
-                                          icon: const Icon(Icons.close_rounded, size: 15),
+                                          icon: const Icon(Icons.close_rounded,
+                                              size: 15),
                                           color: AppColors.textDim,
                                           padding: EdgeInsets.zero,
                                         )
@@ -697,11 +725,13 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                     minHeight: 38,
                                   ),
                                   border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.only(right: 10),
+                                  contentPadding:
+                                      const EdgeInsets.only(right: 10),
                                 ),
                                 onChanged: (v) => setState(() {
                                   _epQuery = v;
-                                  _visibleCount = AppConstants.initialVisibleEntries;
+                                  _visibleCount =
+                                      AppConstants.initialVisibleEntries;
                                 }),
                               ),
                             ),
@@ -710,16 +740,14 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                         ] else ...[
                           Text(
                             formatEntryRangeLabel(
-                                  filteredEps.map((e) => parseEpisodeNumber(e.title)),
+                                  filteredEps
+                                      .map((e) => parseEpisodeNumber(e.title)),
                                   prefix: 'Ep',
                                 ) ??
                                 'Urutan',
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: kTabularFigures,
-                            ),
+                            style: AppType.body.copyWith(
+                                color: AppColors.textMuted,
+                                fontFeatures: kTabularFigures),
                           ),
                           const Spacer(),
                         ],
@@ -733,7 +761,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 11),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
                               border: Border.all(color: AppColors.borderSubtle),
                             ),
                             child: Row(
@@ -749,11 +778,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                 const SizedBox(width: 5),
                                 Text(
                                   _newestFirst ? 'Terbaru' : 'Terlama',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                  style: AppType.body
+                                      .copyWith(color: AppColors.textSecondary),
                                 ),
                               ],
                             ),
@@ -796,15 +822,18 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final ep = displayedEps[index];
-                          final isLastWatched = resumeItem?.entryId == ep.episodeId;
+                          final isLastWatched =
+                              resumeItem?.entryId == ep.episodeId;
                           final savedProg = entryProgressMap[
                               EntryProgress.keyOf(widget.source, ep.episodeId)];
                           final prog = savedProg ??
                               (isLastWatched &&
                                       (resumeItem?.lastPositionSeconds ?? 0) > 0
                                   ? EntryProgress(
-                                      position: resumeItem!.lastPositionSeconds!,
-                                      total: resumeItem.totalDurationSeconds ?? 0,
+                                      position:
+                                          resumeItem!.lastPositionSeconds!,
+                                      total:
+                                          resumeItem.totalDurationSeconds ?? 0,
                                       updatedAt: resumeItem.watchedAt,
                                     )
                                   : null);
@@ -825,7 +854,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             color: isLastWatched
                                 ? AppColors.surfaceActive
                                 : AppColors.surface,
-                            borderRadius: BorderRadius.circular(11),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () {
@@ -838,10 +867,12 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                   ),
                                 );
                               },
-                              borderRadius: BorderRadius.circular(11),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
                               child: Container(
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(11),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.card),
                                   border: Border.all(
                                     color: isLastWatched
                                         ? AppColors.borderStrong
@@ -866,21 +897,22 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                                     CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
-                                                    _compactEpisodeLabel(ep.title),
+                                                    _compactEpisodeLabel(
+                                                        ep.title),
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: isLastWatched ||
-                                                              hasProg
-                                                          ? AppColors.textPrimary
-                                                          : AppColors.textSecondary,
-                                                      fontSize: 13,
-                                                      fontWeight: FontWeight.w600,
-                                                      letterSpacing: -0.1,
-                                                      fontFeatures:
-                                                          kTabularFigures,
-                                                    ),
+                                                    style: AppType.bodyLgStrong
+                                                        .copyWith(
+                                                            color: isLastWatched ||
+                                                                    hasProg
+                                                                ? AppColors
+                                                                    .textPrimary
+                                                                : AppColors
+                                                                    .textSecondary,
+                                                            letterSpacing: -0.1,
+                                                            fontFeatures:
+                                                                kTabularFigures),
                                                   ),
                                                   if (progLabel != null) ...[
                                                     const SizedBox(height: 2),
@@ -892,11 +924,13 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                                       style: TextStyle(
                                                         color: hasProg
                                                             ? progColor
-                                                            : AppColors.textMuted,
-                                                        fontSize: 10.5,
+                                                            : AppColors
+                                                                .textMuted,
+                                                        fontSize:
+                                                            AppType.microSize,
                                                         fontWeight: hasProg
                                                             ? FontWeight.w600
-                                                            : FontWeight.w500,
+                                                            : FontWeight.w400,
                                                         fontFeatures:
                                                             kTabularFigures,
                                                       ),
@@ -932,10 +966,12 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                         child: LinearProgressIndicator(
                                           value: isDone ? 1.0 : prog.fraction,
                                           backgroundColor: Colors.white
-                                              .withValues(alpha: 0.06),
+                                              .withValues(
+                                                  alpha: AppAlpha.faint),
                                           valueColor:
                                               AlwaysStoppedAnimation<Color>(
-                                            progColor.withValues(alpha: 0.85),
+                                            progColor.withValues(
+                                                alpha: AppAlpha.scrim),
                                           ),
                                         ),
                                       ),
@@ -964,17 +1000,14 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                           foregroundColor: Colors.white,
                           side: BorderSide(color: AppColors.borderMedium),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.card),
                           ),
                           minimumSize: const Size.fromHeight(42),
                         ),
                         child: Text(
                           'Muat lebih banyak (+${remaining > AppConstants.entriesLoadStep ? AppConstants.entriesLoadStep : remaining} dari $remaining tersisa)',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: kTabularFigures,
-                          ),
+                          style: AppType.body
+                              .copyWith(fontFeatures: kTabularFigures),
                         ),
                       ),
                     ),
@@ -988,7 +1021,7 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: AppColors.borderSubtle),
                     ),
                     child: Column(
@@ -1002,7 +1035,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                               ? detail.episodes
                               : '${detail.episodeList.length}',
                         ),
-                        _InfoRow(label: 'Skor', value: formatScore(detail.score)),
+                        _InfoRow(
+                            label: 'Skor', value: formatScore(detail.score)),
                         _InfoRow(label: 'Studio', value: detail.studios),
                         _InfoRow(label: 'Tayang', value: detail.aired),
                         _InfoRow(label: 'Judul Inggris', value: detail.english),
@@ -1035,12 +1069,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
 
     return Text(
       parts.join(' · '),
-      style: const TextStyle(
-        color: Color(0xFF91919B),
-        fontSize: 11.5,
-        fontWeight: FontWeight.w500,
-        fontFeatures: kTabularFigures,
-      ),
+      style: AppType.caption
+          .copyWith(color: AppColors.textDim, fontFeatures: kTabularFigures),
     );
   }
 }
@@ -1063,7 +1093,7 @@ class _CircleIconButton extends StatelessWidget {
       tooltip: tooltip,
       icon: Icon(icon, size: 19, color: Colors.white),
       style: IconButton.styleFrom(
-        backgroundColor: AppColors.bgDeep.withValues(alpha: 0.65),
+        backgroundColor: AppColors.bgDeep.withValues(alpha: AppAlpha.strong),
         side: BorderSide(color: AppColors.borderSubtle),
         minimumSize: const Size(38, 38),
         padding: EdgeInsets.zero,
@@ -1089,14 +1119,14 @@ class _SecondaryActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: active ? AppColors.surfaceActive : AppColors.surface,
-      borderRadius: BorderRadius.circular(11),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           height: 40,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color: active ? AppColors.borderStrong : AppColors.borderSubtle,
             ),
@@ -1112,11 +1142,8 @@ class _SecondaryActionButton extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 label,
-                style: TextStyle(
-                  color: active ? Colors.white : AppColors.textSecondary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                ),
+                style: AppType.body.copyWith(
+                    color: active ? Colors.white : AppColors.textSecondary),
               ),
             ],
           ),
@@ -1146,7 +1173,8 @@ class _InfoRow extends StatelessWidget {
         border: isLast
             ? null
             : Border(
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+                bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: AppAlpha.faint)),
               ),
       ),
       child: Row(
@@ -1157,8 +1185,8 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               label,
               style: const TextStyle(
-                color: Color(0xFF91919B),
-                fontSize: 12.5,
+                color: AppColors.textDim,
+                fontSize: AppType.bodySize,
                 height: 1.35,
               ),
             ),
@@ -1168,13 +1196,10 @@ class _InfoRow extends StatelessWidget {
             child: Text(
               text.isEmpty ? '-' : text,
               textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-                fontFeatures: kTabularFigures,
-              ),
+              style: AppType.body.copyWith(
+                  color: AppColors.textPrimary,
+                  height: 1.35,
+                  fontFeatures: kTabularFigures),
             ),
           ),
         ],

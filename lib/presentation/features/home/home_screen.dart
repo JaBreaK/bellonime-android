@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:icons_d2/icons_d2.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
@@ -23,6 +24,7 @@ import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/quick_media_sheet.dart';
 import '../../widgets/segmented_tab_bar.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class _FeedState {
   List<AnimeItem> animeItems = const [];
@@ -108,7 +110,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       st.mangaGenres = ref.read(mangaRepositoryProvider).getInstantGenres();
       st.genresLoaded = st.mangaGenres.isNotEmpty;
     } else {
-      st.animeGenres = ref.read(animeRepositoryProvider).getInstantGenres(source);
+      st.animeGenres =
+          ref.read(animeRepositoryProvider).getInstantGenres(source);
       st.genresLoaded = st.animeGenres.isNotEmpty;
     }
 
@@ -154,7 +157,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       savedAt: DateTime.now().millisecondsSinceEpoch,
     );
     if (snap.hasAnyContent) {
-      unawaited(ref.read(libraryRepositoryProvider).saveHomeSnapshot(source, snap));
+      unawaited(
+          ref.read(libraryRepositoryProvider).saveHomeSnapshot(source, snap));
     }
   }
 
@@ -175,7 +179,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final src = ref.read(activeSourceProvider);
       final st = _cache[src]!;
       final feed = st.feedFor(st.currentFeedKey);
-      if (feed.loaded && feed.hasNext && !feed.loading && !feed.loadingMore && !feed.loadMoreError) {
+      if (feed.loaded &&
+          feed.hasNext &&
+          !feed.loading &&
+          !feed.loadingMore &&
+          !feed.loadMoreError) {
         _loadFeed(src, st.currentFeedKey, refresh: false);
       }
     }
@@ -195,7 +203,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (_scrollController.hasClients) {
       _scrollController.animateTo(
         0,
-        duration: const Duration(milliseconds: 220),
+        duration: AppMotion.of(context, AppMotion.standard),
         curve: Curves.easeOutCubic,
       );
     }
@@ -609,7 +617,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (_scrollController.hasClients && _scrollController.offset > 0) {
         _scrollController.animateTo(
           0,
-          duration: const Duration(milliseconds: 280),
+          duration: AppMotion.of(context, AppMotion.slow),
           curve: Curves.easeOutCubic,
         );
       }
@@ -646,7 +654,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       132,
       MediaQuery.textScalerOf(context),
     );
-    final effectiveCarouselHeight = carouselHeight > 234 ? carouselHeight : 234.0;
+    final effectiveCarouselHeight =
+        carouselHeight > 234 ? carouselHeight : 234.0;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     HistoryItem? sourceResume;
@@ -661,14 +670,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     final genrePills = source.isManga
-        ? st.mangaGenres.map((g) => GenrePillItem(id: g.slug, label: g.name)).toList()
-        : st.animeGenres.map((g) => GenrePillItem(id: g.genreId, label: g.title)).toList();
+        ? st.mangaGenres
+            .map((g) => GenrePillItem(id: g.slug, label: g.name))
+            .toList()
+        : st.animeGenres
+            .map((g) => GenrePillItem(id: g.genreId, label: g.title))
+            .toList();
 
     final hasCarousel = source.isManga
         ? st.mangaCarousel.isNotEmpty
         : st.animeCarousel.isNotEmpty;
     final showCarouselSkeleton = st.carouselLoading && !st.carouselLoaded;
-    final itemCount = source.isManga ? feed.mangaItems.length : feed.animeItems.length;
+    final itemCount =
+        source.isManga ? feed.mangaItems.length : feed.animeItems.length;
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -700,7 +714,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   snap: true,
                   pinned: false,
                   automaticallyImplyLeading: false,
-                  backgroundColor: AppColors.bg.withValues(alpha: 0.88),
+                  backgroundColor:
+                      AppColors.bg.withValues(alpha: AppAlpha.scrim),
                   surfaceTintColor: Colors.transparent,
                   toolbarHeight: 58,
                   titleSpacing: 16,
@@ -716,7 +731,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           height: 32,
                           decoration: BoxDecoration(
                             color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(9),
+                            borderRadius: BorderRadius.circular(AppRadius.chip),
                             border: Border.all(color: AppColors.borderSubtle),
                           ),
                           clipBehavior: Clip.antiAlias,
@@ -729,24 +744,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(width: 10),
                       Text(
                         source.label,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                        ),
+                        style: AppType.titleLg.copyWith(
+                            color: AppColors.textPrimary, letterSpacing: -0.35),
                       ),
                       const Spacer(),
                       Text(
                         source.subtitle,
-                        style: const TextStyle(
-                          color: AppColors.textDim,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style:
+                            AppType.caption.copyWith(color: AppColors.textDim),
                       ),
                       const SizedBox(width: 10),
-                      _HomeNotificationButton(
+                      HomeNotificationButton(
                         unreadCount: unreadNotifCount,
                         onTap: () => showNotificationsSheet(context, ref),
                       ),
@@ -765,425 +773,463 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       child: SizedBox(
                         height: effectiveCarouselHeight,
                         child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
+                          duration: AppMotion.of(context, AppMotion.standard),
                           child: showCarouselSkeleton
                               ? ListView.separated(
                                   key: ValueKey('skel-${source.id}'),
                                   scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: 5,
-                            separatorBuilder: (_, __) => const SizedBox(width: 11),
-                            itemBuilder: (_, __) => const MediaCardSkeleton(width: 132),
-                          )
-                        : ListView.separated(
-                            key: ValueKey('car-${source.id}'),
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: source.isManga
-                                ? st.mangaCarousel.length
-                                : st.animeCarousel.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 11),
-                            itemBuilder: (context, index) {
-                              if (source.isManga) {
-                                final m = st.mangaCarousel[index];
-                                final hero = 'hero-manga-${m.mangaId}-$index';
-                                return MediaCard(
-                                  width: 132,
-                                  memCacheWidth: 340,
-                                  title: m.title,
-                                  posterUrl: m.coverUrl,
-                                  heroTag: hero,
-                                  topLeftBadge:
-                                      m.hasExplicitFormat ? m.format : '#${index + 1}',
-                                  topRightScore: m.formattedRate,
-                                  metaLine: m.latestChapterNumber != null
-                                      ? 'Ch. ${m.latestChapterNumber}'
-                                      : m.releaseYear,
-                                  onTap: () => context.push(
-                                    AppRoutes.mangaDetail(
-                                      m.mangaId,
-                                      poster: m.coverUrl,
-                                      title: m.title,
-                                      heroTag: hero,
-                                    ),
-                                  ),
-                                  onLongPress: () => showQuickMediaSheet(
-                                    context,
-                                    ref,
-                                    mediaId: m.mangaId,
-                                    title: m.title,
-                                    poster: m.coverUrl,
-                                    source: MediaSource.belloreaper,
-                                    score: m.formattedRate,
-                                    subtitle: m.latestChapterNumber != null
-                                        ? 'Ch. ${m.latestChapterNumber}'
-                                        : m.releaseYear,
-                                    onOpenDetail: () => context.push(
-                                      AppRoutes.mangaDetail(
-                                        m.mangaId,
-                                        poster: m.coverUrl,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  itemCount: 5,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(width: 11),
+                                  itemBuilder: (_, __) =>
+                                      const MediaCardSkeleton(width: 132),
+                                )
+                              : ListView.separated(
+                                  key: ValueKey('car-${source.id}'),
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16),
+                                  itemCount: source.isManga
+                                      ? st.mangaCarousel.length
+                                      : st.animeCarousel.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(width: 11),
+                                  itemBuilder: (context, index) {
+                                    if (source.isManga) {
+                                      final m = st.mangaCarousel[index];
+                                      final hero =
+                                          'hero-manga-${m.mangaId}-$index';
+                                      return MediaCard(
+                                        width: 132,
+                                        memCacheWidth: 340,
                                         title: m.title,
+                                        posterUrl: m.coverUrl,
                                         heroTag: hero,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }
-                              final a = st.animeCarousel[index];
-                              final hero = 'hero-${source.id}-${a.animeId}-$index';
-                              final ep = cleanEpisodeBadge(a.episodes);
-                              final badge = (source == MediaSource.samehadaku ||
-                                      source == MediaSource.sokuja)
-                                  ? '#${a.rank ?? (index + 1)}'
-                                  : (ep.isNotEmpty ? 'EP $ep' : null);
-                              return MediaCard(
-                                width: 132,
-                                memCacheWidth: 340,
-                                title: a.title,
-                                posterUrl: a.poster,
-                                heroTag: a.isEpisodeLink ? null : hero,
-                                topLeftBadge: badge,
-                                topRightScore: a.score,
-                                metaLine: a.releasedOn?.isNotEmpty == true
-                                    ? a.releasedOn
-                                    : a.type,
-                                onTap: () => _openAnimeItem(source, a, hero),
-                                onLongPress: a.isEpisodeLink || a.isBatchLink
-                                    ? null
-                                    : () => showQuickMediaSheet(
+                                        topLeftBadge: m.hasExplicitFormat
+                                            ? m.format
+                                            : '#${index + 1}',
+                                        topRightScore: m.formattedRate,
+                                        metaLine: m.latestChapterNumber != null
+                                            ? 'Ch. ${m.latestChapterNumber}'
+                                            : m.releaseYear,
+                                        onTap: () => context.push(
+                                          AppRoutes.mangaDetail(
+                                            m.mangaId,
+                                            poster: m.coverUrl,
+                                            title: m.title,
+                                            heroTag: hero,
+                                          ),
+                                        ),
+                                        onLongPress: () => showQuickMediaSheet(
                                           context,
                                           ref,
-                                          mediaId: a.animeId,
-                                          title: a.title,
-                                          poster: a.poster,
-                                          source: source,
-                                          score: a.score,
-                                          subtitle: a.releasedOn?.isNotEmpty == true
-                                              ? a.releasedOn
-                                              : a.type,
-                                          onOpenDetail: () =>
-                                              _openAnimeItem(source, a, hero),
+                                          mediaId: m.mangaId,
+                                          title: m.title,
+                                          poster: m.coverUrl,
+                                          source: MediaSource.belloreaper,
+                                          score: m.formattedRate,
+                                          subtitle: m.latestChapterNumber !=
+                                                  null
+                                              ? 'Ch. ${m.latestChapterNumber}'
+                                              : m.releaseYear,
+                                          onOpenDetail: () => context.push(
+                                            AppRoutes.mangaDetail(
+                                              m.mangaId,
+                                              poster: m.coverUrl,
+                                              title: m.title,
+                                              heroTag: hero,
+                                            ),
+                                          ),
                                         ),
-                              );
-                            },
-                          ),
+                                      );
+                                    }
+                                    final a = st.animeCarousel[index];
+                                    final hero =
+                                        'hero-${source.id}-${a.animeId}-$index';
+                                    final ep = cleanEpisodeBadge(a.episodes);
+                                    final badge =
+                                        (source == MediaSource.samehadaku ||
+                                                source == MediaSource.sokuja)
+                                            ? '#${a.rank ?? (index + 1)}'
+                                            : (ep.isNotEmpty ? 'EP $ep' : null);
+                                    return MediaCard(
+                                      width: 132,
+                                      memCacheWidth: 340,
+                                      title: a.title,
+                                      posterUrl: a.poster,
+                                      heroTag: a.isEpisodeLink ? null : hero,
+                                      topLeftBadge: badge,
+                                      topRightScore: a.score,
+                                      metaLine: a.releasedOn?.isNotEmpty == true
+                                          ? a.releasedOn
+                                          : a.type,
+                                      onTap: () =>
+                                          _openAnimeItem(source, a, hero),
+                                      onLongPress: a.isEpisodeLink ||
+                                              a.isBatchLink
+                                          ? null
+                                          : () => showQuickMediaSheet(
+                                                context,
+                                                ref,
+                                                mediaId: a.animeId,
+                                                title: a.title,
+                                                poster: a.poster,
+                                                source: source,
+                                                score: a.score,
+                                                subtitle:
+                                                    a.releasedOn?.isNotEmpty ==
+                                                            true
+                                                        ? a.releasedOn
+                                                        : a.type,
+                                                onOpenDetail: () =>
+                                                    _openAnimeItem(
+                                                        source, a, hero),
+                                              ),
+                                    );
+                                  },
+                                ),
                         ),
                       ),
                     ),
                   ),
 
-            // Mini strip "Lanjut" khusus riwayat terakhir dari sumber aktif
-            if (sourceResume != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Builder(
-                    builder: (_) {
-                      final r = sourceResume!;
-                      return _MiniResumeBanner(
-                        item: r,
-                        onTap: () {
-                          AppHaptics.light();
-                          if (r.source.isManga) {
-                            context.push(
-                              AppRoutes.mangaRead(
-                                r.entryId,
-                                mangaId: r.seriesId,
-                                title: r.seriesTitle,
-                                poster: r.poster,
-                              ),
-                            );
-                          } else {
-                            context.push(
-                              AppRoutes.animeWatch(r.source, r.entryId, poster: r.poster),
-                            );
-                          }
+                // Mini strip "Lanjut" khusus riwayat terakhir dari sumber aktif
+                if (sourceResume != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: Builder(
+                        builder: (_) {
+                          final r = sourceResume!;
+                          return _MiniResumeBanner(
+                            item: r,
+                            onTap: () {
+                              AppHaptics.light();
+                              if (r.source.isManga) {
+                                context.push(
+                                  AppRoutes.mangaRead(
+                                    r.entryId,
+                                    mangaId: r.seriesId,
+                                    title: r.seriesTitle,
+                                    poster: r.poster,
+                                  ),
+                                );
+                              } else {
+                                context.push(
+                                  AppRoutes.animeWatch(r.source, r.entryId,
+                                      poster: r.poster),
+                                );
+                              }
+                            },
+                            onDismiss: () {
+                              AppHaptics.selection();
+                              ref
+                                  .read(dismissedResumeKeyProvider.notifier)
+                                  .state = '${r.source.id}::${r.entryId}';
+                            },
+                          );
                         },
-                        onDismiss: () {
-                          AppHaptics.selection();
-                          ref.read(dismissedResumeKeyProvider.notifier).state =
-                              '${r.source.id}::${r.entryId}';
-                        },
-                      );
-                    },
+                      ),
+                    ),
                   ),
-                ),
-              ),
 
-            // Segmented 1-line tab bar
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: SegmentedTabBar(
-                  activeId: st.activeGenreId != null ? '' : st.activeTabId,
-                  items: tabs
-                      .map(
-                        (t) => SegmentedTabItem(
-                          id: t.id,
-                          label: t.label,
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (tabId) {
-                    final target = st.feedFor('tab:$tabId');
-                    if (!target.loaded && source.isAnime) {
-                      final endpoint = AppConstants.tabsFor(source)
-                              .firstWhere(
-                                (t) => t.id == tabId,
-                                orElse: () => AppConstants.tabsFor(source).first,
-                              )
-                              .endpoint ??
-                          tabId;
-                      final instant = ref
-                          .read(animeRepositoryProvider)
-                          .peekPaginated(source, endpoint, page: 1);
-                      if (instant != null && instant.items.isNotEmpty) {
-                        target.animeItems = instant.items;
-                        target.page = 1;
-                        target.hasNext = instant.hasNext;
-                        target.loaded = true;
-                        target.hasError = false;
-                      }
-                    }
-                    setState(() {
-                      st.activeTabId = tabId;
-                      st.activeGenreId = null;
-                    });
-                    if (!target.loaded && !target.loading) {
-                      _loadFeed(source, 'tab:$tabId', refresh: true);
-                    }
-                  },
-                ),
-              ),
-            ),
-
-            // Genre Pill Strip (populer di depan)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: GenrePillStrip(
-                  items: genrePills,
-                  activeId: st.activeGenreId,
-                  loading: st.genresLoading && !st.genresLoaded,
-                  onSelected: (genreId) {
-                    setState(() {
-                      st.activeGenreId = genreId;
-                    });
-                    final nextKey = st.currentFeedKey;
-                    final target = st.feedFor(nextKey);
-                    if (!target.loaded && !target.loading) {
-                      _loadFeed(source, nextKey, refresh: true);
-                    }
-                  },
-                ),
-              ),
-            ),
-
-            // Feed Grid / States
-            if (feed.loading && itemCount == 0)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + kDockClearance),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: cols,
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: gridAspectRatio,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (_, __) => const MediaCardSkeleton(),
-                    childCount: cols * 4,
-                  ),
-                ),
-              )
-            else if (feed.hasError && itemCount == 0)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: bottomInset + kDockClearance),
-                  child: ErrorStateView(
-                    title: 'Gagal memuat ${source.label}',
-                    message: 'Server sedang sibuk atau koneksi internet terputus.',
-                    onAction: () {
-                      if (source.isAnime && feedKey == st.defaultFeedKey) {
-                        _loadAnimeHomeBundle(source, forceRefresh: true);
-                      } else {
-                        _loadFeed(source, feedKey, refresh: true, forceRefresh: true);
-                      }
-                    },
-                  ),
-                ),
-              )
-            else if (feed.loaded && itemCount == 0)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: bottomInset + kDockClearance),
-                  child: ErrorStateView(
-                    icon: Icons.inbox_outlined,
-                    title: 'Belum ada konten',
-                    message: st.activeGenreId != null
-                        ? 'Tidak ada judul ditemukan untuk genre ini.'
-                        : 'Daftar masih kosong saat ini.',
-                    actionLabel: st.activeGenreId != null ? 'Reset genre' : 'Muat ulang',
-                    onAction: () {
-                      if (st.activeGenreId != null) {
-                        setState(() => st.activeGenreId = null);
-                        final k = st.currentFeedKey;
-                        if (!st.feedFor(k).loaded) {
-                          _loadFeed(source, k, refresh: true);
-                        }
-                      } else {
-                        _loadFeed(source, feedKey, refresh: true);
-                      }
-                    },
-                  ),
-                ),
-              )
-            else ...[
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: cols,
-                    mainAxisSpacing: 16,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: gridAspectRatio,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      if (source.isManga) {
-                        final m = feed.mangaItems[index];
-                        final hero = 'grid-manga-$feedKey-${m.mangaId}';
-                        return MediaCard(
-                          title: m.title,
-                          posterUrl: m.coverUrl,
-                          heroTag: hero,
-                          topLeftBadge: m.format,
-                          topRightScore: m.formattedRate,
-                          metaLine: m.latestChapterNumber != null
-                              ? 'Ch. ${m.latestChapterNumber}'
-                              : m.releaseYear,
-                          onTap: () => context.push(
-                            AppRoutes.mangaDetail(
-                              m.mangaId,
-                              poster: m.coverUrl,
-                              title: m.title,
-                              heroTag: hero,
-                            ),
-                          ),
-                          onLongPress: () => showQuickMediaSheet(
-                            context,
-                            ref,
-                            mediaId: m.mangaId,
-                            title: m.title,
-                            poster: m.coverUrl,
-                            source: MediaSource.belloreaper,
-                            score: m.formattedRate,
-                            subtitle: m.latestChapterNumber != null
-                                ? 'Ch. ${m.latestChapterNumber}'
-                                : m.releaseYear,
-                            onOpenDetail: () => context.push(
-                              AppRoutes.mangaDetail(
-                                m.mangaId,
-                                poster: m.coverUrl,
-                                title: m.title,
-                                heroTag: hero,
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      final a = feed.animeItems[index];
-                      final hero = 'grid-${source.id}-$feedKey-${a.animeId}';
-                      return MediaCard(
-                        title: a.title,
-                        posterUrl: a.poster,
-                        heroTag: (a.isEpisodeLink || a.isBatchLink) ? null : hero,
-                        topLeftBadge: a.topLeftBadgeLabel,
-                        topRightScore: a.score,
-                        metaLine: a.releasedOn?.isNotEmpty == true
-                            ? a.releasedOn
-                            : a.status,
-                        onTap: () => _openAnimeItem(source, a, hero),
-                        onLongPress: (a.isEpisodeLink || a.isBatchLink)
-                            ? null
-                            : () => showQuickMediaSheet(
-                                  context,
-                                  ref,
-                                  mediaId: a.animeId,
-                                  title: a.title,
-                                  poster: a.poster,
-                                  source: source,
-                                  score: a.score,
-                                  subtitle: a.releasedOn?.isNotEmpty == true
-                                      ? a.releasedOn
-                                      : a.status,
-                                  onOpenDetail: () =>
-                                      _openAnimeItem(source, a, hero),
-                                ),
-                      );
-                    },
-                    childCount: itemCount,
-                  ),
-                ),
-              ),
-
-              // Infinite scroll footer / retry
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 20, 16, bottomInset + kDockClearance),
-                  child: Center(
-                    child: feed.loadingMore
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+                // Segmented 1-line tab bar
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: SegmentedTabBar(
+                      activeId: st.activeGenreId != null ? '' : st.activeTabId,
+                      items: tabs
+                          .map(
+                            (t) => SegmentedTabItem(
+                              id: t.id,
+                              label: t.label,
                             ),
                           )
-                        : feed.loadMoreError
-                            ? OutlinedButton.icon(
-                                onPressed: () => _loadFeed(source, feedKey, refresh: false),
-                                icon: const Icon(Icons.refresh_rounded, size: 16),
-                                label: const Text('Gagal memuat · Coba lagi'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: BorderSide(color: AppColors.borderMedium),
-                                  shape: const StadiumBorder(),
-                                ),
-                              )
-                            : feed.hasNext
-                                ? OutlinedButton(
-                                    onPressed: () =>
-                                        _loadFeed(source, feedKey, refresh: false),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.textSecondary,
-                                      side: BorderSide(color: AppColors.borderSubtle),
-                                      shape: const StadiumBorder(),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 20,
-                                        vertical: 10,
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Muat lebih banyak',
-                                      style: TextStyle(fontSize: 12.5),
-                                    ),
+                          .toList(),
+                      onChanged: (tabId) {
+                        final target = st.feedFor('tab:$tabId');
+                        if (!target.loaded && source.isAnime) {
+                          final endpoint = AppConstants.tabsFor(source)
+                                  .firstWhere(
+                                    (t) => t.id == tabId,
+                                    orElse: () =>
+                                        AppConstants.tabsFor(source).first,
                                   )
-                                : const Text(
-                                    'Sudah di akhir daftar',
-                                    style: TextStyle(
-                                      color: AppColors.textDim,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
+                                  .endpoint ??
+                              tabId;
+                          final instant = ref
+                              .read(animeRepositoryProvider)
+                              .peekPaginated(source, endpoint, page: 1);
+                          if (instant != null && instant.items.isNotEmpty) {
+                            target.animeItems = instant.items;
+                            target.page = 1;
+                            target.hasNext = instant.hasNext;
+                            target.loaded = true;
+                            target.hasError = false;
+                          }
+                        }
+                        setState(() {
+                          st.activeTabId = tabId;
+                          st.activeGenreId = null;
+                        });
+                        if (!target.loaded && !target.loading) {
+                          _loadFeed(source, 'tab:$tabId', refresh: true);
+                        }
+                      },
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
-      ),
+
+                // Genre Pill Strip (populer di depan)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: GenrePillStrip(
+                      items: genrePills,
+                      activeId: st.activeGenreId,
+                      loading: st.genresLoading && !st.genresLoaded,
+                      onSelected: (genreId) {
+                        setState(() {
+                          st.activeGenreId = genreId;
+                        });
+                        final nextKey = st.currentFeedKey;
+                        final target = st.feedFor(nextKey);
+                        if (!target.loaded && !target.loading) {
+                          _loadFeed(source, nextKey, refresh: true);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+
+                // Feed Grid / States
+                if (feed.loading && itemCount == 0)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                        16, 0, 16, bottomInset + kDockClearance),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisSpacing: 16,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: gridAspectRatio,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (_, __) => const MediaCardSkeleton(),
+                        childCount: cols * 4,
+                      ),
+                    ),
+                  )
+                else if (feed.hasError && itemCount == 0)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding:
+                          EdgeInsets.only(bottom: bottomInset + kDockClearance),
+                      child: ErrorStateView(
+                        title: 'Gagal memuat ${source.label}',
+                        message:
+                            'Server sedang sibuk atau koneksi internet terputus.',
+                        onAction: () {
+                          if (source.isAnime && feedKey == st.defaultFeedKey) {
+                            _loadAnimeHomeBundle(source, forceRefresh: true);
+                          } else {
+                            _loadFeed(source, feedKey,
+                                refresh: true, forceRefresh: true);
+                          }
+                        },
+                      ),
+                    ),
+                  )
+                else if (feed.loaded && itemCount == 0)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding:
+                          EdgeInsets.only(bottom: bottomInset + kDockClearance),
+                      child: ErrorStateView(
+                        solarIcon: SolarIcons.inboxLinear,
+                        title: 'Belum ada konten',
+                        message: st.activeGenreId != null
+                            ? 'Tidak ada judul ditemukan untuk genre ini.'
+                            : 'Daftar masih kosong saat ini.',
+                        actionLabel: st.activeGenreId != null
+                            ? 'Reset genre'
+                            : 'Muat ulang',
+                        onAction: () {
+                          if (st.activeGenreId != null) {
+                            setState(() => st.activeGenreId = null);
+                            final k = st.currentFeedKey;
+                            if (!st.feedFor(k).loaded) {
+                              _loadFeed(source, k, refresh: true);
+                            }
+                          } else {
+                            _loadFeed(source, feedKey, refresh: true);
+                          }
+                        },
+                      ),
+                    ),
+                  )
+                else ...[
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisSpacing: 16,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: gridAspectRatio,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          if (source.isManga) {
+                            final m = feed.mangaItems[index];
+                            final hero = 'grid-manga-$feedKey-${m.mangaId}';
+                            return MediaCard(
+                              title: m.title,
+                              posterUrl: m.coverUrl,
+                              heroTag: hero,
+                              topLeftBadge: m.format,
+                              topRightScore: m.formattedRate,
+                              metaLine: m.latestChapterNumber != null
+                                  ? 'Ch. ${m.latestChapterNumber}'
+                                  : m.releaseYear,
+                              onTap: () => context.push(
+                                AppRoutes.mangaDetail(
+                                  m.mangaId,
+                                  poster: m.coverUrl,
+                                  title: m.title,
+                                  heroTag: hero,
+                                ),
+                              ),
+                              onLongPress: () => showQuickMediaSheet(
+                                context,
+                                ref,
+                                mediaId: m.mangaId,
+                                title: m.title,
+                                poster: m.coverUrl,
+                                source: MediaSource.belloreaper,
+                                score: m.formattedRate,
+                                subtitle: m.latestChapterNumber != null
+                                    ? 'Ch. ${m.latestChapterNumber}'
+                                    : m.releaseYear,
+                                onOpenDetail: () => context.push(
+                                  AppRoutes.mangaDetail(
+                                    m.mangaId,
+                                    poster: m.coverUrl,
+                                    title: m.title,
+                                    heroTag: hero,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                          final a = feed.animeItems[index];
+                          final hero =
+                              'grid-${source.id}-$feedKey-${a.animeId}';
+                          return MediaCard(
+                            title: a.title,
+                            posterUrl: a.poster,
+                            heroTag: (a.isEpisodeLink || a.isBatchLink)
+                                ? null
+                                : hero,
+                            topLeftBadge: a.topLeftBadgeLabel,
+                            topRightScore: a.score,
+                            metaLine: a.releasedOn?.isNotEmpty == true
+                                ? a.releasedOn
+                                : a.status,
+                            onTap: () => _openAnimeItem(source, a, hero),
+                            onLongPress: (a.isEpisodeLink || a.isBatchLink)
+                                ? null
+                                : () => showQuickMediaSheet(
+                                      context,
+                                      ref,
+                                      mediaId: a.animeId,
+                                      title: a.title,
+                                      poster: a.poster,
+                                      source: source,
+                                      score: a.score,
+                                      subtitle: a.releasedOn?.isNotEmpty == true
+                                          ? a.releasedOn
+                                          : a.status,
+                                      onOpenDetail: () =>
+                                          _openAnimeItem(source, a, hero),
+                                    ),
+                          );
+                        },
+                        childCount: itemCount,
+                      ),
+                    ),
+                  ),
+
+                  // Infinite scroll footer / retry
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                          16, 20, 16, bottomInset + kDockClearance),
+                      child: Center(
+                        child: feed.loadingMore
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : feed.loadMoreError
+                                ? OutlinedButton.icon(
+                                    onPressed: () => _loadFeed(source, feedKey,
+                                        refresh: false),
+                                    icon: const SolarIcon(
+                                        SolarIcons.refreshLinear,
+                                        size: 16),
+                                    label:
+                                        const Text('Gagal memuat · Coba lagi'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      side: BorderSide(
+                                          color: AppColors.borderMedium),
+                                      shape: const StadiumBorder(),
+                                    ),
+                                  )
+                                : feed.hasNext
+                                    ? OutlinedButton(
+                                        onPressed: () => _loadFeed(
+                                            source, feedKey,
+                                            refresh: false),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              AppColors.textSecondary,
+                                          side: BorderSide(
+                                              color: AppColors.borderSubtle),
+                                          shape: const StadiumBorder(),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 20,
+                                            vertical: 10,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Muat lebih banyak',
+                                          style: TextStyle(
+                                              fontSize: AppType.bodySize),
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Sudah di akhir daftar',
+                                        style: TextStyle(
+                                          color: AppColors.textDim,
+                                          fontSize: AppType.captionSize,
+                                        ),
+                                      ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1227,7 +1273,8 @@ class _MiniResumeBanner extends StatelessWidget {
         item.lastPageIndex != null &&
         item.totalPages != null &&
         item.totalPages! > 0;
-    final curPage = hasPage ? (item.lastPageIndex! + 1).clamp(1, item.totalPages!) : 0;
+    final curPage =
+        hasPage ? (item.lastPageIndex! + 1).clamp(1, item.totalPages!) : 0;
     final hasVideoPos = item.hasResumableVideoProgress;
     final videoRatio = item.videoProgressRatio;
     final showProgressBar = hasPage || (videoRatio != null && videoRatio > 0);
@@ -1242,14 +1289,14 @@ class _MiniResumeBanner extends StatelessWidget {
 
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(color: AppColors.borderSubtle),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1265,7 +1312,7 @@ class _MiniResumeBanner extends StatelessWidget {
                       width: 34,
                       height: 46,
                       memCacheWidth: 120,
-                      borderRadius: BorderRadius.circular(7),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1275,12 +1322,11 @@ class _MiniResumeBanner extends StatelessWidget {
                           Row(
                             children: [
                               Text(
-                                item.source.isManga ? 'Lanjut baca' : 'Lanjut nonton',
-                                style: const TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                                item.source.isManga
+                                    ? 'Lanjut baca'
+                                    : 'Lanjut nonton',
+                                style: AppType.micro
+                                    .copyWith(color: AppColors.textMuted),
                               ),
                               if (meta.isNotEmpty) ...[
                                 const SizedBox(width: 5),
@@ -1291,7 +1337,7 @@ class _MiniResumeBanner extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: AppColors.textDim,
-                                      fontSize: 10.5,
+                                      fontSize: AppType.microSize,
                                       fontFeatures: kTabularFigures,
                                     ),
                                   ),
@@ -1306,26 +1352,24 @@ class _MiniResumeBanner extends StatelessWidget {
                                 : item.entryTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: AppType.bodyStrong
+                                .copyWith(color: AppColors.textPrimary),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.play_arrow_rounded,
+                    const SolarIcon(
+                      SolarIcons.playLinear,
                       size: 19,
                       color: AppColors.textSecondary,
                     ),
                     IconButton(
                       onPressed: onDismiss,
-                      icon: const Icon(Icons.close_rounded, size: 15),
+                      icon: const SolarIcon(SolarIcons.closeLinear, size: 15),
                       color: AppColors.textDim,
                       tooltip: 'Sembunyikan',
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
                       padding: EdgeInsets.zero,
                     ),
                   ],
@@ -1337,9 +1381,10 @@ class _MiniResumeBanner extends StatelessWidget {
                   width: double.infinity,
                   child: LinearProgressIndicator(
                     value: barValue,
-                    backgroundColor: Colors.white.withValues(alpha: 0.06),
+                    backgroundColor:
+                        Colors.white.withValues(alpha: AppAlpha.faint),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      item.source.accentColor.withValues(alpha: 0.85),
+                      item.source.accentColor.withValues(alpha: AppAlpha.scrim),
                     ),
                   ),
                 ),
@@ -1351,8 +1396,9 @@ class _MiniResumeBanner extends StatelessWidget {
   }
 }
 
-class _HomeNotificationButton extends StatelessWidget {
-  const _HomeNotificationButton({
+class HomeNotificationButton extends StatelessWidget {
+  const HomeNotificationButton({
+    super.key,
     required this.unreadCount,
     required this.onTap,
   });
@@ -1363,64 +1409,72 @@ class _HomeNotificationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badgeText = unreadCount > 9 ? '9+' : '$unreadCount';
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Material(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: unreadCount > 0
-                      ? AppColors.borderStrong
-                      : AppColors.borderSubtle,
-                ),
-              ),
-              child: Icon(
-                unreadCount > 0
-                    ? Icons.notifications_rounded
-                    : Icons.notifications_none_rounded,
-                size: 18,
-                color: unreadCount > 0 ? Colors.white : AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ),
-        if (unreadCount > 0)
-          Positioned(
-            top: -4,
-            right: -4,
-            child: IgnorePointer(
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: AppColors.bg, width: 1.5),
-                ),
-                child: Text(
-                  badgeText,
-                  style: const TextStyle(
-                    color: AppColors.bgDeep,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                    fontFeatures: kTabularFigures,
+    return Semantics(
+      button: true,
+      label: unreadCount > 0
+          ? 'Notifikasi, $unreadCount belum dibaca'
+          : 'Notifikasi',
+      child: ExcludeSemantics(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Material(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(
+                      color: unreadCount > 0
+                          ? AppColors.borderStrong
+                          : AppColors.borderSubtle,
+                    ),
+                  ),
+                  child: SolarIcon(
+                    unreadCount > 0
+                        ? SolarIcons.bellBold
+                        : SolarIcons.bellLinear,
+                    size: 18,
+                    color: unreadCount > 0
+                        ? Colors.white
+                        : AppColors.textSecondary,
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+            if (unreadCount > 0)
+              Positioned(
+                top: -4,
+                right: -4,
+                child: IgnorePointer(
+                  child: Container(
+                    constraints:
+                        const BoxConstraints(minWidth: 16, minHeight: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(color: AppColors.bg, width: 1.5),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: AppType.micro.copyWith(
+                          color: AppColors.bgDeep,
+                          height: 1.1,
+                          fontFeatures: kTabularFigures),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

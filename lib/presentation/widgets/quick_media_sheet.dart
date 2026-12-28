@@ -7,6 +7,7 @@ import '../../data/models/library_models.dart';
 import '../../providers/app_providers.dart';
 import 'poster_image.dart';
 import 'top_banner.dart';
+import '../../core/theme/app_tokens.dart';
 
 /// Kartu aksi cepat saat user menekan lama poster di Beranda atau Cari
 /// (Bookmark instan tanpa keluar-masuk halaman detail).
@@ -48,7 +49,7 @@ Future<void> showQuickMediaSheet(
                     width: 58,
                     height: 78,
                     memCacheWidth: 200,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                   ),
                   const SizedBox(width: 13),
                   Expanded(
@@ -57,24 +58,18 @@ Future<void> showQuickMediaSheet(
                       children: [
                         Text(
                           source.label,
-                          style: const TextStyle(
-                            color: Color(0xFF91919B),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                          ),
+                          style: AppType.caption
+                              .copyWith(color: AppColors.textDim),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            height: 1.25,
-                            letterSpacing: -0.2,
-                          ),
+                          style: AppType.titleStrong.copyWith(
+                              color: AppColors.textPrimary,
+                              height: 1.25,
+                              letterSpacing: -0.2),
                         ),
                         if (subtitle != null && subtitle.trim().isNotEmpty) ...[
                           const SizedBox(height: 4),
@@ -84,7 +79,7 @@ Future<void> showQuickMediaSheet(
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: AppColors.textDim,
-                              fontSize: 12,
+                              fontSize: AppType.bodySize,
                             ),
                           ),
                         ],
@@ -110,7 +105,7 @@ Future<void> showQuickMediaSheet(
                         side: BorderSide(color: AppColors.borderMedium),
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                       ),
                     ),
@@ -159,7 +154,7 @@ Future<void> showQuickMediaSheet(
                             bookmarked ? Colors.white : AppColors.bgDeep,
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                         textStyle: const TextStyle(fontWeight: FontWeight.w600),
                       ),

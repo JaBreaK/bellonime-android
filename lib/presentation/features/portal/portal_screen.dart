@@ -14,6 +14,7 @@ import '../../../data/repositories/library_repository.dart';
 import '../../../providers/app_providers.dart';
 import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/top_banner.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class PortalScreen extends ConsumerStatefulWidget {
   const PortalScreen({super.key});
@@ -45,7 +46,8 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
           try {
             final bundle = await repo.fetchHomeBundle(target);
             if (bundle != null &&
-                (bundle.carousel.isNotEmpty || bundle.defaultFeed.items.isNotEmpty)) {
+                (bundle.carousel.isNotEmpty ||
+                    bundle.defaultFeed.items.isNotEmpty)) {
               await libRepo.saveHomeSnapshot(
                 target,
                 HomeDiskSnapshot(
@@ -113,11 +115,12 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 14),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        minHeight:
-                            (constraints.maxHeight - 28).clamp(0.0, double.infinity),
+                        minHeight: (constraints.maxHeight - 28)
+                            .clamp(0.0, double.infinity),
                       ),
                       child: IntrinsicHeight(
                         child: Column(
@@ -132,11 +135,13 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                     context.go('/settings');
                                   },
                                   tooltip: 'Setelan',
-                                  icon: const Icon(Icons.settings_outlined, size: 19),
+                                  icon: const Icon(Icons.settings_outlined,
+                                      size: 19),
                                   color: AppColors.textMuted,
                                   style: IconButton.styleFrom(
                                     backgroundColor: AppColors.surface,
-                                    side: BorderSide(color: AppColors.borderSubtle),
+                                    side: BorderSide(
+                                        color: AppColors.borderSubtle),
                                     minimumSize: const Size(36, 36),
                                     padding: EdgeInsets.zero,
                                   ),
@@ -164,14 +169,17 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                     height: 76,
                                     decoration: BoxDecoration(
                                       color: AppColors.surface,
-                                      borderRadius: BorderRadius.circular(22),
-                                      border: Border.all(color: AppColors.borderMedium),
+                                      borderRadius: BorderRadius.circular(
+                                          AppRadius.large),
+                                      border: Border.all(
+                                          color: AppColors.borderMedium),
                                       boxShadow: isWindowsPlatform
                                           ? null
                                           : [
                                               BoxShadow(
                                                 color: glowColor.withValues(
-                                                  alpha: settings.ambientGlowEnabled
+                                                  alpha: settings
+                                                          .ambientGlowEnabled
                                                       ? 0.16
                                                       : 0.0,
                                                 ),
@@ -187,16 +195,13 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 18),
-                                  const Text(
+                                  Text(
                                     'BelloNime.',
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: AppColors.textPrimary,
-                                      fontSize: 38,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -1.4,
-                                      height: 1.05,
-                                    ),
+                                    style: AppType.display.copyWith(
+                                        color: AppColors.textPrimary,
+                                        letterSpacing: -1.4,
+                                        height: 1.05),
                                   ),
                                   const SizedBox(height: 8),
                                   const Text(
@@ -204,7 +209,7 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: AppColors.textMuted,
-                                      fontSize: 13.5,
+                                      fontSize: AppType.bodyLgSize,
                                       height: 1.48,
                                     ),
                                   ),
@@ -225,7 +230,8 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                             // 3 non-overlapping monochrome source cards dengan press-scale halus
                             Center(
                               child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 460),
+                                constraints:
+                                    const BoxConstraints(maxWidth: 460),
                                 child: Column(
                                   children: [
                                     for (final src in MediaSource.values) ...[
@@ -234,9 +240,12 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                         onTap: () async {
                                           AppHaptics.light();
                                           await ref
-                                              .read(activeSourceProvider.notifier)
+                                              .read(
+                                                  activeSourceProvider.notifier)
                                               .setSource(src);
-                                          if (context.mounted) context.go('/home');
+                                          if (context.mounted) {
+                                            context.go('/home');
+                                          }
                                         },
                                       ),
                                       if (src != MediaSource.values.last)
@@ -257,7 +266,7 @@ class _PortalScreenState extends ConsumerState<PortalScreen> {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: AppColors.textDim,
-                                  fontSize: 11.5,
+                                  fontSize: AppType.captionSize,
                                   letterSpacing: 0.1,
                                 ),
                               ),
@@ -310,14 +319,14 @@ class _LibraryPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(AppRadius.pill),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(color: AppColors.borderSubtle),
           ),
           child: Row(
@@ -331,12 +340,9 @@ class _LibraryPillButton extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 count > 0 ? 'Koleksi ($count)' : 'Koleksi',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: kTabularFigures,
-                ),
+                style: AppType.body.copyWith(
+                    color: AppColors.textSecondary,
+                    fontFeatures: kTabularFigures),
               ),
             ],
           ),
@@ -354,24 +360,26 @@ class _ResumePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title =
-        item.seriesTitle.trim().isNotEmpty ? item.seriesTitle.trim() : item.entryTitle;
-    final sub = item.entryTitle.trim().isNotEmpty && item.entryTitle.trim() != title
-        ? ' · ${item.entryTitle.trim()}'
-        : '';
+    final title = item.seriesTitle.trim().isNotEmpty
+        ? item.seriesTitle.trim()
+        : item.entryTitle;
+    final sub =
+        item.entryTitle.trim().isNotEmpty && item.entryTitle.trim() != title
+            ? ' · ${item.entryTitle.trim()}'
+            : '';
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 340),
       child: Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
               border: Border.all(color: AppColors.borderMedium),
             ),
             child: Row(
@@ -388,11 +396,8 @@ class _ResumePill extends StatelessWidget {
                     'Lanjut: $title$sub',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style:
+                        AppType.body.copyWith(color: AppColors.textSecondary),
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -431,24 +436,25 @@ class _PortalSourceCardState extends State<_PortalSourceCard> {
     final source = widget.source;
     return AnimatedScale(
       scale: _pressed ? 0.975 : 1.0,
-      duration: const Duration(milliseconds: 110),
+      duration: AppMotion.of(context, AppMotion.fast),
       curve: Curves.easeOutCubic,
       child: Material(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.large),
         child: InkWell(
           onTap: widget.onTap,
           onHighlightChanged: (v) {
             if (v != _pressed) setState(() => _pressed = v);
           },
-          borderRadius: BorderRadius.circular(16),
-          splashColor: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(AppRadius.large),
+          splashColor: Colors.white.withValues(alpha: AppAlpha.faint),
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.large),
               border: Border.all(
-                color: _pressed ? AppColors.borderMedium : AppColors.borderSubtle,
+                color:
+                    _pressed ? AppColors.borderMedium : AppColors.borderSubtle,
               ),
             ),
             child: Row(
@@ -458,7 +464,7 @@ class _PortalSourceCardState extends State<_PortalSourceCard> {
                   height: 44,
                   decoration: BoxDecoration(
                     color: AppColors.bgDeep,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: AppColors.borderSubtle),
                   ),
                   child: Icon(
@@ -476,28 +482,24 @@ class _PortalSourceCardState extends State<_PortalSourceCard> {
                         children: [
                           Text(
                             source.label,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.2,
-                            ),
+                            style: AppType.title.copyWith(
+                                color: AppColors.textPrimary,
+                                letterSpacing: -0.2),
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.06),
-                              borderRadius: BorderRadius.circular(999),
+                              color: Colors.white
+                                  .withValues(alpha: AppAlpha.faint),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
                             ),
                             child: Text(
                               source.badge,
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: AppType.micro
+                                  .copyWith(color: AppColors.textMuted),
                             ),
                           ),
                         ],
@@ -509,7 +511,7 @@ class _PortalSourceCardState extends State<_PortalSourceCard> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.textMuted,
-                          fontSize: 12.5,
+                          fontSize: AppType.bodySize,
                         ),
                       ),
                     ],
@@ -520,7 +522,7 @@ class _PortalSourceCardState extends State<_PortalSourceCard> {
                   width: 30,
                   height: 30,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.05),
+                    color: Colors.white.withValues(alpha: AppAlpha.faint),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(

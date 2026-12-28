@@ -15,6 +15,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/quick_media_sheet.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key, this.initialSource});
@@ -67,7 +68,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _onScroll() {
-    final compact = _scrollController.hasClients && _scrollController.offset > 36;
+    final compact =
+        _scrollController.hasClients && _scrollController.offset > 36;
     if (compact != _isCompact) {
       setState(() => _isCompact = compact);
     }
@@ -244,7 +246,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       cellWidth: mediaCardGridCellWidth(width, cols),
       textScaler: MediaQuery.textScalerOf(context),
     );
-    final resultCount = _source.isManga ? _mangaResults.length : _animeResults.length;
+    final resultCount =
+        _source.isManga ? _mangaResults.length : _animeResults.length;
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -257,19 +260,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             pinned: true,
             floating: false,
             automaticallyImplyLeading: false,
-            backgroundColor: AppColors.bg.withValues(alpha: 0.96),
+            backgroundColor:
+                AppColors.bg.withValues(alpha: AppAlpha.surfaceScrim),
             surfaceTintColor: Colors.transparent,
             toolbarHeight: _isCompact ? 62 : 74,
             titleSpacing: 14,
             title: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: AppMotion.of(context, AppMotion.standard),
               curve: Curves.easeOutCubic,
               height: _isCompact ? 42 : 48,
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(_isCompact ? 12 : 14),
                 border: Border.all(
-                  color: _focusNode.hasFocus ? AppColors.borderStrong : AppColors.borderMedium,
+                  color: _focusNode.hasFocus
+                      ? AppColors.borderStrong
+                      : AppColors.borderMedium,
                 ),
               ),
               child: Row(
@@ -283,7 +289,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     color: AppColors.textSecondary,
                     tooltip: 'Kembali',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                    constraints:
+                        const BoxConstraints(minWidth: 40, minHeight: 40),
                   ),
                   Expanded(
                     child: TextField(
@@ -307,7 +314,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         ),
                         border: InputBorder.none,
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                        contentPadding:
+                            const EdgeInsets.symmetric(vertical: 10),
                       ),
                       onChanged: _onQueryChanged,
                       onSubmitted: _onSubmit,
@@ -323,12 +331,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       icon: const Icon(Icons.close_rounded, size: 18),
                       color: AppColors.textMuted,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
                     )
                   else
                     const Padding(
                       padding: EdgeInsets.only(right: 12),
-                      child: Icon(Icons.search_rounded, size: 19, color: AppColors.textDim),
+                      child: Icon(Icons.search_rounded,
+                          size: 19, color: AppColors.textDim),
                     ),
                 ],
               ),
@@ -341,7 +351,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: _isCompact ? AppColors.borderSubtle : Colors.transparent,
+                      color: _isCompact
+                          ? AppColors.borderSubtle
+                          : Colors.transparent,
                     ),
                   ),
                 ),
@@ -355,7 +367,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           active: src == _source,
                           onTap: () => _switchSource(src),
                         ),
-                        if (src != MediaSource.values.last) const SizedBox(width: 7),
+                        if (src != MediaSource.values.last)
+                          const SizedBox(width: 7),
                       ],
                     ],
                   ),
@@ -383,25 +396,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         children: [
                           Row(
                             children: [
-                              const Text(
+                              Text(
                                 'Pencarian terakhir',
-                                style: TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                                style: AppType.body
+                                    .copyWith(color: AppColors.textMuted),
                               ),
                               const Spacer(),
                               TextButton(
-                                onPressed: () =>
-                                    ref.read(recentSearchesProvider.notifier).clear(),
+                                onPressed: () => ref
+                                    .read(recentSearchesProvider.notifier)
+                                    .clear(),
                                 style: TextButton.styleFrom(
                                   foregroundColor: AppColors.textDim,
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
                                   minimumSize: Size.zero,
-                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                child: const Text('Hapus', style: TextStyle(fontSize: 12)),
+                                child: const Text('Hapus',
+                                    style:
+                                        TextStyle(fontSize: AppType.bodySize)),
                               ),
                             ],
                           ),
@@ -415,13 +430,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   label: term,
                                   onTap: () {
                                     _controller.text = term;
-                                    _controller.selection = TextSelection.collapsed(
+                                    _controller.selection =
+                                        TextSelection.collapsed(
                                       offset: term.length,
                                     );
                                     _onSubmit(term);
                                   },
-                                  onRemove: () =>
-                                      ref.read(recentSearchesProvider.notifier).remove(term),
+                                  onRemove: () => ref
+                                      .read(recentSearchesProvider.notifier)
+                                      .remove(term),
                                 ),
                             ],
                           ),
@@ -458,7 +475,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               child: ErrorStateView(
                 icon: Icons.search_off_rounded,
                 title: 'Tidak ditemukan',
-                message: 'Tidak ada hasil untuk "$_activeQuery" di ${_source.label}.',
+                message:
+                    'Tidak ada hasil untuk "$_activeQuery" di ${_source.label}.',
               ),
             ),
           ] else ...[
@@ -469,14 +487,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   '$resultCount hasil untuk "$_activeQuery"',
                   style: const TextStyle(
                     color: AppColors.textMuted,
-                    fontSize: 12,
+                    fontSize: AppType.bodySize,
                     fontFeatures: kTabularFigures,
                   ),
                 ),
               ),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, _hasNextManga ? 12 : bottomInset + 28),
+              padding: EdgeInsets.fromLTRB(
+                  16, 0, 16, _hasNextManga ? 12 : bottomInset + 28),
               sliver: SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: cols,
@@ -499,7 +518,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             ? 'Ch. ${m.latestChapterNumber}'
                             : m.releaseYear,
                         onTap: () {
-                          ref.read(recentSearchesProvider.notifier).add(_activeQuery);
+                          ref
+                              .read(recentSearchesProvider.notifier)
+                              .add(_activeQuery);
                           context.push(
                             AppRoutes.mangaDetail(
                               m.mangaId,
@@ -539,14 +560,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       heroTag: (a.isEpisodeLink || a.isBatchLink) ? null : hero,
                       topLeftBadge: a.topLeftBadgeLabel,
                       topRightScore: a.score,
-                      metaLine: a.status?.isNotEmpty == true ? a.status : a.releasedOn,
+                      metaLine: a.status?.isNotEmpty == true
+                          ? a.status
+                          : a.releasedOn,
                       onTap: () {
-                        ref.read(recentSearchesProvider.notifier).add(_activeQuery);
+                        ref
+                            .read(recentSearchesProvider.notifier)
+                            .add(_activeQuery);
                         if (a.isBatchLink) {
-                          context.push(AppRoutes.animeBatch(_source, a.animeId));
+                          context
+                              .push(AppRoutes.animeBatch(_source, a.animeId));
                         } else if (a.isEpisodeLink) {
                           context.push(
-                            AppRoutes.animeWatch(_source, a.targetId, poster: a.poster),
+                            AppRoutes.animeWatch(_source, a.targetId,
+                                poster: a.poster),
                           );
                         } else {
                           context.push(
@@ -600,7 +627,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         foregroundColor: Colors.white,
                         side: BorderSide(color: AppColors.borderMedium),
                         shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 22, vertical: 11),
                       ),
                       child: _loadingMore
                           ? const SizedBox(
@@ -613,7 +641,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             )
                           : const Text(
                               'Muat lebih banyak',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                              style: AppType.body,
                             ),
                     ),
                   ),
@@ -642,11 +670,11 @@ class _SourceChip extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: AppMotion.of(context, AppMotion.fast),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: active ? Colors.white : AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
             color: active ? Colors.white : AppColors.borderSubtle,
           ),
@@ -655,8 +683,8 @@ class _SourceChip extends StatelessWidget {
           source.label,
           style: TextStyle(
             color: active ? AppColors.bgDeep : AppColors.textMuted,
-            fontSize: 12,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            fontSize: AppType.bodySize,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
           ),
         ),
       ),
@@ -680,7 +708,7 @@ class _RecentChip extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Row(
@@ -688,19 +716,21 @@ class _RecentChip extends StatelessWidget {
         children: [
           InkWell(
             onTap: onTap,
-            borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
+            borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(AppRadius.card)),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 7, 6, 7),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.history_rounded, size: 13.5, color: AppColors.textDim),
+                  const Icon(Icons.history_rounded,
+                      size: 13.5, color: AppColors.textDim),
                   const SizedBox(width: 6),
                   Text(
                     label,
                     style: const TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 12.5,
+                      fontSize: AppType.bodySize,
                     ),
                   ),
                 ],
@@ -709,10 +739,12 @@ class _RecentChip extends StatelessWidget {
           ),
           InkWell(
             onTap: onRemove,
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(10)),
+            borderRadius: const BorderRadius.horizontal(
+                right: Radius.circular(AppRadius.card)),
             child: const Padding(
               padding: EdgeInsets.fromLTRB(4, 7, 10, 7),
-              child: Icon(Icons.close_rounded, size: 13.5, color: AppColors.textDim),
+              child: Icon(Icons.close_rounded,
+                  size: 13.5, color: AppColors.textDim),
             ),
           ),
         ],

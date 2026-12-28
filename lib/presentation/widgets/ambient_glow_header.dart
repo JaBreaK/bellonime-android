@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/app_tokens.dart';
 
 /// Gradasi ambient sumber yang sangat halus di bagian atas layar.
 /// Menggunakan oval lembut berbasis `MaskFilter.blur` (dibungkus `RepaintBoundary`)
@@ -21,8 +22,9 @@ class AmbientGlowHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final targetColor =
-        enabled ? accentColor.withValues(alpha: intensity.clamp(0.0, 1.0)) : Colors.transparent;
+    final targetColor = enabled
+        ? accentColor.withValues(alpha: intensity.clamp(0.0, 1.0))
+        : Colors.transparent;
 
     return IgnorePointer(
       child: RepaintBoundary(
@@ -31,7 +33,7 @@ class AmbientGlowHeader extends StatelessWidget {
           width: double.infinity,
           child: ClipRect(
             child: TweenAnimationBuilder<Color?>(
-              duration: const Duration(milliseconds: 360),
+              duration: AppMotion.of(context, AppMotion.slow),
               curve: Curves.easeOutCubic,
               tween: ColorTween(end: targetColor),
               builder: (context, color, _) {

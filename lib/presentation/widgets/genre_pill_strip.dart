@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_haptics.dart';
 import 'pulse_skeleton.dart';
+import '../../core/theme/app_tokens.dart';
 
 class GenrePillItem {
   const GenrePillItem({required this.id, required this.label});
@@ -43,7 +44,8 @@ class GenrePillStrip extends StatelessWidget {
             child: PulseSkeleton(
               width: 56.0 + (index % 3) * 18,
               height: 32,
-              borderRadius: const BorderRadius.all(Radius.circular(10)),
+              borderRadius:
+                  const BorderRadius.all(Radius.circular(AppRadius.card)),
             ),
           ),
         ),
@@ -93,13 +95,13 @@ class GenrePillStrip extends StatelessWidget {
                   child: Center(
                     child: ExcludeSemantics(
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 140),
+                        duration: AppMotion.of(context, AppMotion.fast),
                         height: 32,
                         alignment: Alignment.center,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: active ? Colors.white : AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(
                             color:
                                 active ? Colors.white : AppColors.borderSubtle,
@@ -110,9 +112,9 @@ class GenrePillStrip extends StatelessWidget {
                           style: TextStyle(
                             color:
                                 active ? AppColors.bgDeep : AppColors.textMuted,
-                            fontSize: 12,
+                            fontSize: AppType.bodySize,
                             fontWeight:
-                                active ? FontWeight.w600 : FontWeight.w500,
+                                active ? FontWeight.w600 : FontWeight.w400,
                             letterSpacing: -0.05,
                           ),
                         ),

@@ -13,6 +13,7 @@ import '../../providers/app_providers.dart';
 import 'bottom_floating_dock.dart';
 import 'top_banner.dart';
 import 'update_dialog_sheet.dart';
+import '../../core/theme/app_tokens.dart';
 
 class MainShellScreen extends ConsumerStatefulWidget {
   const MainShellScreen({
@@ -83,7 +84,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
     if (!settings.autoCheckUpdates && !settings.notificationsEnabled) return;
 
     // Cooldown 30 menit dijaga oleh AppUpdaterService, jadi resume cepat tidak nembak jaringan berulang.
-    final updRes = await ref.read(appUpdaterProvider).checkForUpdate(force: false);
+    final updRes =
+        await ref.read(appUpdaterProvider).checkForUpdate(force: false);
     if (!mounted ||
         updRes.status != UpdateCheckStatus.available ||
         updRes.update == null) {
@@ -325,48 +327,48 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
                 ignoring: !_isOffline,
                 child: AnimatedSlide(
                   offset: _isOffline ? Offset.zero : const Offset(0.3, 0),
-                  duration: const Duration(milliseconds: 220),
+                  duration: AppMotion.of(context, AppMotion.standard),
                   curve: Curves.easeOutCubic,
                   child: AnimatedOpacity(
                     opacity: _isOffline ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 180),
+                    duration: AppMotion.of(context, AppMotion.standard),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceElevated.withValues(alpha: 0.96),
-                        borderRadius: BorderRadius.circular(11),
+                        color: AppColors.surfaceElevated
+                            .withValues(alpha: AppAlpha.surfaceScrim),
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         border: Border.all(
-                          color: AppColors.danger.withValues(alpha: 0.35),
+                          color: AppColors.danger
+                              .withValues(alpha: AppAlpha.medium),
                         ),
                         boxShadow: isWindowsPlatform
                             ? null
                             : [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.45),
+                                  color: Colors.black
+                                      .withValues(alpha: AppAlpha.overlay),
                                   blurRadius: 14,
                                   offset: const Offset(0, 6),
                                 ),
                               ],
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.wifi_off_rounded,
                             size: 14,
                             color: AppColors.danger,
                           ),
-                          SizedBox(width: 6),
+                          const SizedBox(width: 6),
                           Text(
                             'Koneksi terputus',
-                            style: TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: AppType.captionStrong
+                                .copyWith(color: AppColors.textPrimary),
                           ),
                         ],
                       ),
@@ -382,8 +384,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen>
               child: BottomFloatingDock(
                 currentIndex: widget.navigationShell.currentIndex,
                 onSelectBranch: (index) {
-                  final reTapped =
-                      index == widget.navigationShell.currentIndex;
+                  final reTapped = index == widget.navigationShell.currentIndex;
                   if (reTapped) {
                     if (index == 0) {
                       ref.read(homeScrollToTopProvider.notifier).state++;

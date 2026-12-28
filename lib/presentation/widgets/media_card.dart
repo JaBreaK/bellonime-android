@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'app_hero.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import 'poster_image.dart';
+import '../../core/theme/app_tokens.dart';
 
 /// Tinggi total MediaCard pada [width] tertentu: poster 3:4 + jarak 7 +
 /// judul 2 baris (12.5 x 1.28) + jarak 2.5 + meta 1 baris (11 x 1.25),
@@ -71,9 +73,11 @@ class _MediaCardState extends State<MediaCard> {
   bool _pressed = false;
 
   bool _hasTopBadge(String? cleanScore) {
-    return (widget.topLeftBadge != null && widget.topLeftBadge!.trim().isNotEmpty) ||
+    return (widget.topLeftBadge != null &&
+            widget.topLeftBadge!.trim().isNotEmpty) ||
         cleanScore != null ||
-        (widget.topRightBadge != null && widget.topRightBadge!.trim().isNotEmpty);
+        (widget.topRightBadge != null &&
+            widget.topRightBadge!.trim().isNotEmpty);
   }
 
   @override
@@ -89,7 +93,7 @@ class _MediaCardState extends State<MediaCard> {
       width: widget.width,
       child: AnimatedScale(
         scale: _pressed ? 0.965 : 1.0,
-        duration: const Duration(milliseconds: 110),
+        duration: AppMotion.of(context, AppMotion.fast),
         curve: Curves.easeOutCubic,
         child: Material(
           color: Colors.transparent,
@@ -99,9 +103,9 @@ class _MediaCardState extends State<MediaCard> {
             onHighlightChanged: (v) {
               if (v != _pressed) setState(() => _pressed = v);
             },
-            borderRadius: BorderRadius.circular(12),
-            splashColor: Colors.white.withValues(alpha: 0.06),
-            highlightColor: Colors.white.withValues(alpha: 0.03),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            splashColor: Colors.white.withValues(alpha: AppAlpha.faint),
+            highlightColor: Colors.white.withValues(alpha: AppAlpha.faint),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -111,17 +115,20 @@ class _MediaCardState extends State<MediaCard> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(
-                        color: _pressed ? AppColors.borderMedium : AppColors.borderSubtle,
+                        color: _pressed
+                            ? AppColors.borderMedium
+                            : AppColors.borderSubtle,
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (widget.heroTag != null && widget.heroTag!.isNotEmpty)
-                          Hero(tag: widget.heroTag!, child: poster)
+                        if (widget.heroTag != null &&
+                            widget.heroTag!.isNotEmpty)
+                          AppHero(tag: widget.heroTag!, child: poster)
                         else
                           poster,
                         // Whisper-thin top gradient untuk kontras badge tanpa blur berat.
@@ -138,7 +145,8 @@ class _MediaCardState extends State<MediaCard> {
                                     begin: Alignment.topCenter,
                                     end: Alignment.bottomCenter,
                                     colors: [
-                                      AppColors.bgDeep.withValues(alpha: 0.56),
+                                      AppColors.bgDeep
+                                          .withValues(alpha: AppAlpha.strong),
                                       Colors.transparent,
                                     ],
                                   ),
@@ -151,7 +159,8 @@ class _MediaCardState extends State<MediaCard> {
                           Positioned(
                             top: 6,
                             left: 6,
-                            child: _PosterBadge(label: widget.topLeftBadge!.trim()),
+                            child: _PosterBadge(
+                                label: widget.topLeftBadge!.trim()),
                           ),
                         if (cleanScore != null)
                           Positioned(
@@ -164,7 +173,8 @@ class _MediaCardState extends State<MediaCard> {
                           Positioned(
                             top: 6,
                             right: 6,
-                            child: _PosterBadge(label: widget.topRightBadge!.trim()),
+                            child: _PosterBadge(
+                                label: widget.topRightBadge!.trim()),
                           ),
                       ],
                     ),
@@ -175,27 +185,22 @@ class _MediaCardState extends State<MediaCard> {
                   widget.title,
                   maxLines: widget.titleMaxLines,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    height: 1.28,
-                    letterSpacing: -0.1,
-                  ),
+                  style: AppType.body.copyWith(
+                      color: AppColors.textPrimary,
+                      height: 1.28,
+                      letterSpacing: -0.1),
                 ),
-                if (widget.metaLine != null && widget.metaLine!.trim().isNotEmpty) ...[
+                if (widget.metaLine != null &&
+                    widget.metaLine!.trim().isNotEmpty) ...[
                   const SizedBox(height: 2.5),
                   Text(
                     widget.metaLine!.trim(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textDim,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w400,
-                      height: 1.25,
-                      fontFeatures: kTabularFigures,
-                    ),
+                    style: AppType.caption.copyWith(
+                        color: AppColors.textDim,
+                        height: 1.25,
+                        fontFeatures: kTabularFigures),
                   ),
                 ],
               ],
@@ -219,20 +224,18 @@ class _PosterBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
       decoration: BoxDecoration(
         color: AppColors.badgeBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 0.7),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: AppAlpha.subtle), width: 0.7),
       ),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-          fontFeatures: kTabularFigures,
-        ),
+        style: AppType.micro.copyWith(
+            color: AppColors.textPrimary,
+            height: 1.2,
+            fontFeatures: kTabularFigures),
       ),
     );
   }
@@ -249,8 +252,9 @@ class _ScoreBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
       decoration: BoxDecoration(
         color: AppColors.badgeBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 0.7),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        border: Border.all(
+            color: Colors.white.withValues(alpha: AppAlpha.subtle), width: 0.7),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -259,13 +263,10 @@ class _ScoreBadge extends StatelessWidget {
           const SizedBox(width: 2.5),
           Text(
             score,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
-              fontFeatures: kTabularFigures,
-            ),
+            style: AppType.micro.copyWith(
+                color: AppColors.textPrimary,
+                height: 1.2,
+                fontFeatures: kTabularFigures),
           ),
         ],
       ),

@@ -15,6 +15,7 @@ import '../../presentation/features/search/search_screen.dart';
 import '../../presentation/features/settings/settings_screen.dart';
 import '../../presentation/widgets/main_shell_screen.dart';
 import '../../providers/app_providers.dart';
+import '../theme/app_tokens.dart';
 
 String _safeDecode(String? raw) {
   if (raw == null || raw.isEmpty) return '';
@@ -38,10 +39,13 @@ CustomTransitionPage<T> _fadeSlidePage<T>({
   return CustomTransitionPage<T>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 200),
-    reverseTransitionDuration: const Duration(milliseconds: 170),
+    transitionDuration: AppMotion.standard,
+    reverseTransitionDuration: AppMotion.standard,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      // Reduced motion: tanpa slide, langsung tampil.
+      if (AppMotion.reduced(context)) return child;
+      final curved =
+          CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/desktop_platform.dart';
+import '../../core/theme/app_tokens.dart';
 
 OverlayEntry? _activeTopBannerEntry;
 Timer? _activeTopBannerTimer;
@@ -31,8 +32,10 @@ void showTopRightBanner(
 
   dismissTopRightBanner();
 
-  final effectiveDuration =
-      duration ?? (actionLabel != null ? const Duration(seconds: 4) : const Duration(milliseconds: 2400));
+  final effectiveDuration = duration ??
+      (actionLabel != null
+          ? const Duration(seconds: 4)
+          : const Duration(milliseconds: 2400));
 
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -85,7 +88,7 @@ class _TopRightBannerOverlayState extends State<_TopRightBannerOverlay>
 
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    duration: AppMotion.of(context, AppMotion.standard),
   )..forward();
 
   late final Animation<Offset> _slide = Tween<Offset>(
@@ -127,16 +130,19 @@ class _TopRightBannerOverlayState extends State<_TopRightBannerOverlay>
                     9,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated.withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.surfaceElevated
+                        .withValues(alpha: AppAlpha.surfaceScrim),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(
-                      color: (widget.accentColor ?? Colors.white).withValues(alpha: 0.16),
+                      color: (widget.accentColor ?? Colors.white)
+                          .withValues(alpha: AppAlpha.borderMedium),
                     ),
                     boxShadow: isWindowsPlatform
                         ? null
                         : [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.5),
+                              color: Colors.black
+                                  .withValues(alpha: AppAlpha.overlay),
                               blurRadius: 18,
                               offset: const Offset(0, 8),
                             ),
@@ -158,15 +164,12 @@ class _TopRightBannerOverlayState extends State<_TopRightBannerOverlay>
                           widget.message,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            height: 1.3,
-                          ),
+                          style: AppType.body.copyWith(
+                              color: AppColors.textPrimary, height: 1.3),
                         ),
                       ),
-                      if (widget.actionLabel != null && widget.onAction != null) ...[
+                      if (widget.actionLabel != null &&
+                          widget.onAction != null) ...[
                         const SizedBox(width: 8),
                         GestureDetector(
                           onTap: widget.onAction,
@@ -177,15 +180,13 @@ class _TopRightBannerOverlayState extends State<_TopRightBannerOverlay>
                             ),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.chip),
                             ),
                             child: Text(
                               widget.actionLabel!,
-                              style: const TextStyle(
-                                color: AppColors.bgDeep,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: AppType.captionStrong
+                                  .copyWith(color: AppColors.bgDeep),
                             ),
                           ),
                         ),

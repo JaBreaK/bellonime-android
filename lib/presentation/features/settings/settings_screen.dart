@@ -16,6 +16,7 @@ import '../../widgets/ambient_glow_header.dart';
 import '../../widgets/bottom_floating_dock.dart';
 import '../../widgets/top_banner.dart';
 import '../../widgets/update_dialog_sheet.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -43,7 +44,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       if (!await dir.exists()) return 0;
       var total = 0;
-      await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      await for (final entity
+          in dir.list(recursive: true, followLinks: false)) {
         if (entity is File) {
           total += await entity.length();
         }
@@ -58,8 +60,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (mounted) setState(() => _loadingCache = true);
     try {
       final tempDir = await getTemporaryDirectory();
-      final coverBytes = await _dirSize(Directory('${tempDir.path}/$kCoverCacheKey'));
-      final readerBytes = await _dirSize(Directory('${tempDir.path}/$kReaderCacheKey'));
+      final coverBytes =
+          await _dirSize(Directory('${tempDir.path}/$kCoverCacheKey'));
+      final readerBytes =
+          await _dirSize(Directory('${tempDir.path}/$kReaderCacheKey'));
       if (!mounted) return;
       setState(() {
         _coverCacheBytes = coverBytes;
@@ -136,18 +140,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Sumber Default',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppType.titleLg.copyWith(color: AppColors.textPrimary),
               ),
               const SizedBox(height: 4),
               const Text(
                 'Dipakai saat aplikasi pertama kali dibuka.',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                style: TextStyle(
+                    color: AppColors.textMuted, fontSize: AppType.bodySize),
               ),
               const SizedBox(height: 14),
               _SheetOptionTile(
@@ -169,7 +170,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   selected: current == src,
                   onTap: () {
                     AppHaptics.selection();
-                    ref.read(appSettingsProvider.notifier).setDefaultSource(src);
+                    ref
+                        .read(appSettingsProvider.notifier)
+                        .setDefaultSource(src);
                     Navigator.of(ctx).pop();
                   },
                 ),
@@ -201,20 +204,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Backup Koleksi (JSON)',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppType.titleLg.copyWith(color: AppColors.textPrimary),
               ),
               const SizedBox(height: 4),
               Text(
                 'Berisi $bmCount bookmark & $histCount riwayat. Simpan agar data aman saat update APK.',
                 style: const TextStyle(
                   color: AppColors.textMuted,
-                  fontSize: 12.5,
+                  fontSize: AppType.bodySize,
                   fontFeatures: kTabularFigures,
                 ),
               ),
@@ -225,7 +224,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
                   color: AppColors.bgDeep,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: SingleChildScrollView(
@@ -233,7 +232,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     json,
                     style: const TextStyle(
                       color: AppColors.textMuted,
-                      fontSize: 10.5,
+                      fontSize: AppType.microSize,
                       fontFamily: 'monospace',
                       height: 1.4,
                     ),
@@ -256,7 +255,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         side: BorderSide(color: AppColors.borderMedium),
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                       ),
                     ),
@@ -268,7 +267,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         AppHaptics.light();
                         await Clipboard.setData(ClipboardData(text: json));
                         if (ctx.mounted) Navigator.of(ctx).pop();
-                        if (mounted) _showToast('JSON backup disalin ke clipboard');
+                        if (mounted) {
+                          _showToast('JSON backup disalin ke clipboard');
+                        }
                       },
                       icon: const Icon(Icons.copy_rounded, size: 17),
                       label: const Text('Salin JSON'),
@@ -277,7 +278,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         foregroundColor: AppColors.bgDeep,
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                         textStyle: const TextStyle(fontWeight: FontWeight.w600),
                       ),
@@ -316,19 +317,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Restore Koleksi (JSON)',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppType.titleLg
+                              .copyWith(color: AppColors.textPrimary),
                         ),
                       ),
                       TextButton.icon(
                         onPressed: () async {
-                          final data = await Clipboard.getData(Clipboard.kTextPlain);
+                          final data =
+                              await Clipboard.getData(Clipboard.kTextPlain);
                           final text = data?.text?.trim() ?? '';
                           if (text.isNotEmpty) {
                             controller.text = text;
@@ -336,7 +335,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           }
                         },
                         icon: const Icon(Icons.content_paste_rounded, size: 15),
-                        label: const Text('Tempel', style: TextStyle(fontSize: 12)),
+                        label: const Text('Tempel',
+                            style: TextStyle(fontSize: AppType.bodySize)),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.textSecondary,
                         ),
@@ -347,10 +347,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Container(
                     decoration: BoxDecoration(
                       color: AppColors.bgDeep,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(
                         color: errorMsg != null
-                            ? AppColors.danger.withValues(alpha: 0.6)
+                            ? AppColors.danger
+                                .withValues(alpha: AppAlpha.strong)
                             : AppColors.borderSubtle,
                       ),
                     ),
@@ -359,18 +360,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       maxLines: 5,
                       style: const TextStyle(
                         color: AppColors.textPrimary,
-                        fontSize: 11.5,
+                        fontSize: AppType.captionSize,
                         fontFamily: 'monospace',
                       ),
                       cursorColor: Colors.white,
                       decoration: const InputDecoration(
-                        hintText: 'Tempel teks JSON backup BelloNime di sini...',
-                        hintStyle: TextStyle(color: AppColors.textDim, fontSize: 12),
+                        hintText:
+                            'Tempel teks JSON backup BelloNime di sini...',
+                        hintStyle: TextStyle(
+                            color: AppColors.textDim,
+                            fontSize: AppType.bodySize),
                         border: InputBorder.none,
                         contentPadding: EdgeInsets.all(12),
                       ),
                       onChanged: (_) {
-                        if (errorMsg != null) setSheetState(() => errorMsg = null);
+                        if (errorMsg != null) {
+                          setSheetState(() => errorMsg = null);
+                        }
                       },
                     ),
                   ),
@@ -378,7 +384,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const SizedBox(height: 6),
                     Text(
                       errorMsg!,
-                      style: const TextStyle(color: AppColors.danger, fontSize: 11.5),
+                      style: const TextStyle(
+                          color: AppColors.danger,
+                          fontSize: AppType.captionSize),
                     ),
                   ],
                   const SizedBox(height: 12),
@@ -386,7 +394,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: [
                       const Text(
                         'Mode:',
-                        style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                        style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: AppType.bodySize),
                       ),
                       const SizedBox(width: 10),
                       _InlineChoicePills<bool>(
@@ -406,7 +416,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onPressed: () async {
                         final raw = controller.text.trim();
                         if (raw.isEmpty) {
-                          setSheetState(() => errorMsg = 'Masukkan teks JSON terlebih dahulu.');
+                          setSheetState(() =>
+                              errorMsg = 'Masukkan teks JSON terlebih dahulu.');
                           return;
                         }
                         try {
@@ -434,7 +445,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         foregroundColor: AppColors.bgDeep,
                         minimumSize: const Size.fromHeight(44),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                         ),
                         textStyle: const TextStyle(fontWeight: FontWeight.w600),
                       ),
@@ -463,25 +474,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surfaceElevated,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(AppRadius.large),
           side: BorderSide(color: AppColors.borderSubtle),
         ),
         title: Text(
           title,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          style: AppType.titleLg.copyWith(color: AppColors.textPrimary),
         ),
         content: Text(
           message,
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.45),
+          style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: AppType.bodyLgSize,
+              height: 1.45),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal', style: TextStyle(color: AppColors.textMuted)),
+            child: const Text('Batal',
+                style: TextStyle(color: AppColors.textMuted)),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -531,7 +542,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final recentCount = ref.watch(recentSearchesProvider).length;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final totalCache = _coverCacheBytes + _readerCacheBytes;
-    final selectedQuality = _normalizePreferredQuality(settings.preferredQuality);
+    final selectedQuality =
+        _normalizePreferredQuality(settings.preferredQuality);
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -553,21 +565,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               SliverAppBar(
                 pinned: true,
                 automaticallyImplyLeading: false,
-                backgroundColor: AppColors.bg.withValues(alpha: 0.92),
+                backgroundColor:
+                    AppColors.bg.withValues(alpha: AppAlpha.surfaceScrim),
                 surfaceTintColor: Colors.transparent,
                 titleSpacing: 16,
-                title: const Text(
+                title: Text(
                   'Setelan',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
+                  style: AppType.display.copyWith(
+                      color: AppColors.textPrimary, letterSpacing: -0.5),
                 ),
               ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + kDockClearance),
+                padding: EdgeInsets.fromLTRB(
+                    16, 8, 16, bottomInset + kDockClearance),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     const _SectionHeader(label: 'Tampilan & Navigasi'),
@@ -592,8 +602,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _SettingRow(
                           icon: Icons.layers_outlined,
                           title: 'Sumber Default',
-                          subtitle: settings.defaultSource?.label ?? 'Terakhir dibuka',
-                          onTap: () => _openDefaultSourcePicker(settings.defaultSource),
+                          subtitle: settings.defaultSource?.label ??
+                              'Terakhir dibuka',
+                          onTap: () =>
+                              _openDefaultSourcePicker(settings.defaultSource),
                           trailing: const Icon(
                             Icons.chevron_right_rounded,
                             size: 19,
@@ -640,7 +652,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 22),
                     const _SectionHeader(label: 'Player & Reader'),
                     _SettingsGroup(
@@ -684,7 +695,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 22),
                     const _SectionHeader(label: 'Penyimpanan & Backup'),
                     _SettingsGroup(
@@ -706,7 +716,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   ),
                                 )
                               : OutlinedButton(
-                                  onPressed: totalCache > 0 ? _clearImageCache : null,
+                                  onPressed:
+                                      totalCache > 0 ? _clearImageCache : null,
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: Colors.white,
                                     disabledForegroundColor: AppColors.textDim,
@@ -721,15 +732,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       vertical: 0,
                                     ),
                                     minimumSize: const Size(0, 30),
-                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
                                   child: Text(
-                                    totalCache > 0 ? formatBytes(totalCache) : 'Bersih',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                      fontFeatures: kTabularFigures,
-                                    ),
+                                    totalCache > 0
+                                        ? formatBytes(totalCache)
+                                        : 'Bersih',
+                                    style: AppType.caption.copyWith(
+                                        fontFeatures: kTabularFigures),
                                   ),
                                 ),
                         ),
@@ -784,8 +795,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           subtitle: historyCount > 0
                               ? '$historyCount entri tontonan & bacaan'
                               : 'Sudah kosong',
-                          titleColor:
-                              historyCount > 0 ? AppColors.danger : AppColors.textDim,
+                          titleColor: historyCount > 0
+                              ? AppColors.danger
+                              : AppColors.textDim,
                           onTap: historyCount > 0
                               ? () => _confirmAction(
                                     title: 'Hapus semua riwayat?',
@@ -793,8 +805,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         'Semua $historyCount riwayat tontonan & bacaan (termasuk posisi halaman manga) akan dihapus. Bookmark tetap aman.',
                                     confirmLabel: 'Hapus semua',
                                     onConfirm: () async {
-                                      await ref.read(historyProvider.notifier).clear();
-                                      if (mounted) _showToast('Semua riwayat dihapus');
+                                      await ref
+                                          .read(historyProvider.notifier)
+                                          .clear();
+                                      if (mounted) {
+                                        _showToast('Semua riwayat dihapus');
+                                      }
                                     },
                                   )
                               : null,
@@ -802,7 +818,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 22),
                     const _SectionHeader(label: 'Aplikasi & Tentang'),
                     _SettingsGroup(
@@ -824,11 +839,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         _SettingSwitchRow(
                           icon: Icons.notifications_active_outlined,
                           title: 'Notifikasi HP',
-                          subtitle: 'Episode baru bookmark & pembaruan aplikasi',
+                          subtitle:
+                              'Episode baru bookmark & pembaruan aplikasi',
                           value: settings.notificationsEnabled,
                           onChanged: (v) async {
                             AppHaptics.selection();
-                            final service = ref.read(notificationServiceProvider);
+                            final service =
+                                ref.read(notificationServiceProvider);
                             if (v) {
                               final granted = await service.requestPermission();
                               if (!mounted) return;
@@ -884,7 +901,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surfaceElevated,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
                               border: Border.all(color: AppColors.borderSubtle),
                             ),
                             child: _checkingUpdate
@@ -897,37 +915,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     ),
                                   )
                                 : _upToDateConfirmed
-                                    ? const Row(
+                                    ? Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(
+                                          const Icon(
                                             Icons.check_rounded,
                                             size: 12.5,
                                             color: AppColors.emerald,
                                           ),
-                                          SizedBox(width: 4),
+                                          const SizedBox(width: 4),
                                           Text(
                                             'Terbaru',
-                                            style: TextStyle(
-                                              color: AppColors.emerald,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
+                                            style: AppType.captionStrong
+                                                .copyWith(
+                                                    color: AppColors.emerald),
                                           ),
                                         ],
                                       )
-                                    : const Text(
+                                    : Text(
                                         'Cek Update',
-                                        style: TextStyle(
-                                          color: AppColors.textSecondary,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                        ),
+                                        style: AppType.caption.copyWith(
+                                            color: AppColors.textSecondary),
                                       ),
                           ),
                           isLast: true,
                         ),
                       ],
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(6, 14, 6, 0),
+                      child: SelectableText(
+                        SolarAttribution.text,
+                        style: TextStyle(
+                          color: AppColors.textDim,
+                          fontSize: AppType.captionSize,
+                          height: 1.45,
+                        ),
+                      ),
                     ),
                   ]),
                 ),
@@ -951,12 +975,9 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(left: 6, bottom: 9),
       child: Text(
         label.toUpperCase(),
-        style: TextStyle(
-          color: AppColors.textMuted.withValues(alpha: 0.85),
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.75,
-        ),
+        style: AppType.captionStrong.copyWith(
+            color: AppColors.textMuted.withValues(alpha: AppAlpha.scrim),
+            letterSpacing: 0.75),
       ),
     );
   }
@@ -972,7 +993,7 @@ class _SettingsGroup extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.large),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
@@ -997,8 +1018,9 @@ class _SettingIconBadge extends StatelessWidget {
       height: 32,
       decoration: BoxDecoration(
         color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        border:
+            Border.all(color: Colors.white.withValues(alpha: AppAlpha.faint)),
       ),
       child: Icon(icon, size: 16.5, color: color ?? AppColors.textSecondary),
     );
@@ -1032,7 +1054,8 @@ class _SettingRow extends StatelessWidget {
         border: isLast
             ? null
             : Border(
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+                bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: AppAlpha.faint)),
               ),
       ),
       child: Row(
@@ -1047,13 +1070,10 @@ class _SettingRow extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: titleColor ?? AppColors.textPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.15,
-                    height: 1.25,
-                  ),
+                  style: AppType.title.copyWith(
+                      color: titleColor ?? AppColors.textPrimary,
+                      letterSpacing: -0.15,
+                      height: 1.25),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 2.5),
@@ -1061,13 +1081,10 @@ class _SettingRow extends StatelessWidget {
                     subtitle!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF91919B),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      height: 1.35,
-                      fontFeatures: kTabularFigures,
-                    ),
+                    style: AppType.body.copyWith(
+                        color: AppColors.textDim,
+                        height: 1.35,
+                        fontFeatures: kTabularFigures),
                   ),
                 ],
               ],
@@ -1112,7 +1129,8 @@ class _SettingSegmentedRow<T> extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+          bottom:
+              BorderSide(color: Colors.white.withValues(alpha: AppAlpha.faint)),
         ),
       ),
       child: Column(
@@ -1130,26 +1148,20 @@ class _SettingSegmentedRow<T> extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.15,
-                        height: 1.25,
-                      ),
+                      style: AppType.title.copyWith(
+                          color: AppColors.textPrimary,
+                          letterSpacing: -0.15,
+                          height: 1.25),
                     ),
                     const SizedBox(height: 2.5),
                     Text(
                       subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF91919B),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w400,
-                        height: 1.35,
-                        fontFeatures: kTabularFigures,
-                      ),
+                      style: AppType.body.copyWith(
+                          color: AppColors.textDim,
+                          height: 1.35,
+                          fontFeatures: kTabularFigures),
                     ),
                   ],
                 ),
@@ -1161,7 +1173,7 @@ class _SettingSegmentedRow<T> extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: AppColors.bgDeep,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(color: AppColors.borderSubtle),
             ),
             child: Row(
@@ -1174,12 +1186,14 @@ class _SettingSegmentedRow<T> extends StatelessWidget {
                       },
                       behavior: HitTestBehavior.opaque,
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 140),
+                        duration: AppMotion.of(context, AppMotion.fast),
                         alignment: Alignment.center,
                         padding: const EdgeInsets.symmetric(vertical: 7),
                         decoration: BoxDecoration(
-                          color: opt.value == value ? Colors.white : Colors.transparent,
-                          borderRadius: BorderRadius.circular(7.5),
+                          color: opt.value == value
+                              ? Colors.white
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(AppRadius.chip),
                         ),
                         child: Text(
                           opt.label,
@@ -1187,10 +1201,10 @@ class _SettingSegmentedRow<T> extends StatelessWidget {
                             color: opt.value == value
                                 ? AppColors.bgDeep
                                 : AppColors.textMuted,
-                            fontSize: 12,
+                            fontSize: AppType.bodySize,
                             fontWeight: opt.value == value
                                 ? FontWeight.w600
-                                : FontWeight.w500,
+                                : FontWeight.w400,
                             fontFeatures: kTabularFigures,
                           ),
                         ),
@@ -1279,7 +1293,7 @@ class _InlineChoicePills<T> extends StatelessWidget {
       padding: const EdgeInsets.all(2.5),
       decoration: BoxDecoration(
         color: AppColors.bgDeep,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Row(
@@ -1291,18 +1305,22 @@ class _InlineChoicePills<T> extends StatelessWidget {
                 if (opt.value != value) onChanged(opt.value);
               },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                padding: const EdgeInsets.symmetric(horizontal: 9.5, vertical: 5),
+                duration: AppMotion.of(context, AppMotion.fast),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9.5, vertical: 5),
                 decoration: BoxDecoration(
                   color: opt.value == value ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6.5),
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
                 ),
                 child: Text(
                   opt.label,
                   style: TextStyle(
-                    color: opt.value == value ? AppColors.bgDeep : AppColors.textMuted,
-                    fontSize: 11.5,
-                    fontWeight: opt.value == value ? FontWeight.w600 : FontWeight.w500,
+                    color: opt.value == value
+                        ? AppColors.bgDeep
+                        : AppColors.textMuted,
+                    fontSize: AppType.captionSize,
+                    fontWeight:
+                        opt.value == value ? FontWeight.w600 : FontWeight.w400,
                     fontFeatures: kTabularFigures,
                   ),
                 ),
@@ -1333,14 +1351,14 @@ class _SheetOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: selected ? AppColors.surfaceActive : AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color: selected ? AppColors.borderStrong : AppColors.borderSubtle,
             ),
@@ -1357,12 +1375,8 @@ class _SheetOptionTile extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.15,
-                      ),
+                      style: AppType.title.copyWith(
+                          color: AppColors.textPrimary, letterSpacing: -0.15),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1370,8 +1384,8 @@ class _SheetOptionTile extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFF91919B),
-                        fontSize: 12,
+                        color: AppColors.textDim,
+                        fontSize: AppType.bodySize,
                         height: 1.3,
                       ),
                     ),

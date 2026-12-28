@@ -30,6 +30,7 @@ import '../../widgets/poster_image.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/segmented_tab_bar.dart';
 import '../../widgets/top_banner.dart';
+import '../../../core/theme/app_tokens.dart';
 
 class AnimeWatchScreen extends ConsumerStatefulWidget {
   const AnimeWatchScreen({
@@ -249,7 +250,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
           ]);
-          await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+          await SystemChrome.setEnabledSystemUIMode(
+              SystemUiMode.immersiveSticky);
         }
       } catch (_) {}
     } else {
@@ -276,7 +278,10 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
 
   void _startAutoNextCountdown() {
     final nextId = _detail?.nextEpisodeId;
-    if (nextId == null || nextId.isEmpty || _autoNextTimer != null || !mounted) {
+    if (nextId == null ||
+        nextId.isEmpty ||
+        _autoNextTimer != null ||
+        !mounted) {
       return;
     }
     setState(() => _autoNextSeconds = 5);
@@ -409,8 +414,9 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       _prevReportedSeconds = -1;
       _totalDurationSeconds = savedDur;
       _shownResumeToast = false;
-      _statusNote =
-          keepOldPage ? 'Memuat episode...' : 'Mencari server yang bisa diputar...';
+      _statusNote = keepOldPage
+          ? 'Memuat episode...'
+          : 'Mencari server yang bisa diputar...';
     });
 
     final detail = await ref
@@ -456,9 +462,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     final compactEp = epNum != null
         ? 'Episode ${epNum == epNum.truncateToDouble() ? epNum.toInt() : epNum}'
         : detail.title;
-    final poster = detail.poster.isNotEmpty
-        ? detail.poster
-        : (_fallbackPoster ?? '');
+    final poster =
+        detail.poster.isNotEmpty ? detail.poster : (_fallbackPoster ?? '');
     unawaited(
       _historyNotifier.upsert(
         HistoryItem(
@@ -491,7 +496,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       );
     }
 
-    await _resolveFromQueue(initialQuality, startIndex: 0, note: 'Mencari server yang bisa diputar...');
+    await _resolveFromQueue(initialQuality,
+        startIndex: 0, note: 'Mencari server yang bisa diputar...');
   }
 
   /// Cari dan muat kandidat server pertama yang valid secara otomatis, melewati URL duplikat/rusak.
@@ -909,7 +915,8 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     final hasRealSynopsis = detail != null &&
         detail.synopsis.trim().isNotEmpty &&
         detail.synopsis.trim() != '-';
-    final related = detail != null ? _sortedRelated(detail) : const <RelatedEpisode>[];
+    final related =
+        detail != null ? _sortedRelated(detail) : const <RelatedEpisode>[];
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -965,803 +972,835 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                           200.0,
                           screenSize.height * (isDesktopPlatform ? 0.62 : 0.54),
                         ),
-              child: Container(
-                color: Colors.black,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (_loading || _switchingEpisode)
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
-                                color: Colors.white,
-                              ),
-                            ),
-                            if (_switchingEpisode) ...[
-                              const SizedBox(height: 10),
-                              const Text(
-                                'Memuat episode...',
-                                style: TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      )
-                    else if (_resolvingServer)
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 26,
-                              height: 26,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              _statusNote,
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (_serverError != null || _activeStreamUrl.isEmpty)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.play_disabled_rounded,
-                                color: AppColors.textMuted,
-                                size: 30,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _serverError ?? 'Video belum tersedia untuk episode ini.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              FilledButton(
-                                onPressed: () {
-                                  _triedUrls.clear();
-                                  _downHosts.clear();
-                                  if (hasQualities) {
-                                    _resolveFromQueue(
-                                      _activeQuality ?? _qualityOptions.first,
-                                      startIndex: 0,
-                                      note: 'Mencari server yang bisa diputar...',
-                                    );
-                                  } else {
-                                    // Belum ada opsi kualitas (detail/server
-                                    // belum termuat): muat ulang episode.
-                                    _loadEpisode();
-                                  }
-                                },
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: AppColors.bgDeep,
-                                  shape: const StadiumBorder(),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                    vertical: 8,
-                                  ),
-                                  minimumSize: const Size(48, 48),
-                                ),
-                                child: const Text(
-                                  'Coba lagi',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
+                  child: Container(
+                    color: Colors.black,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (_loading || _switchingEpisode)
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 28,
+                                  height: 28,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    else
-                      _HybridVideoPlayer(
-                        // Key per sesi kandidat: episode, kualitas, URL,
-                        // indeks, dan sesi. Ganti kualitas manual atau
-                        // retry ke URL+indeks yang sama tetap player
-                        // baru (state, nonce, watchdog, resume segar);
-                        // stream yang dipertahankan saat antrean habis
-                        // sesinya sama jadi tidak dibuat ulang.
-                        key: ValueKey(
-                          playerAttemptKey(
-                            episodeId: _episodeId,
-                            qualityId: _playerQualityId,
-                            url: _activeStreamUrl,
-                            candidateIndex: _candidateIndex,
-                            sessionId: _playerSessionId,
-                          ),
-                        ),
-                        url: _activeStreamUrl,
-                        resumeSeconds: _resumeSeconds,
-                        adBlockEnabled: settings.adBlockEnabled,
-                        // Callback player lama yang terlambat datang setelah
-                        // pindah episode/kualitas tidak boleh mengotori
-                        // state baru: attemptId-nya sudah basi.
-                        onProgressReported: (pos, dur, resumed) {
-                          if (_switchingEpisode ||
-                              !_attempts.isCurrent(playerAttemptId)) {
-                            return;
-                          }
-                          _onVideoProgress(pos, dur, resumed);
-                        },
-                        onPlaybackEnded: () {
-                          if (_switchingEpisode ||
-                              !_attempts.isCurrent(playerAttemptId)) {
-                            return;
-                          }
-                          _startAutoNextCountdown();
-                        },
-                        onPlaybackFailed: (kind) {
-                          if (_switchingEpisode ||
-                              !_attempts.isCurrent(playerAttemptId)) {
-                            return;
-                          }
-                          _handleAutoFailover(
-                            kind,
-                            attemptId: playerAttemptId,
-                          );
-                        },
-                        onFullscreenChanged: (isEmbedFs) {
-                          if (mounted) {
-                            setState(() {
-                              _isEmbedFullscreen = isEmbedFs;
-                              if (!isEmbedFs) _isManualFullscreen = false;
-                            });
-                          }
-                        },
-                        onSwitchBackup: _totalUniqueCandidates > 1
-                            ? _switchToNextBackup
-                            : null,
-                      ),
-
-                    // Subtle top-left back button saat tidak fullscreen
-                    if (!isFs)
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: Tooltip(
-                          message: 'Kembali',
-                          child: Material(
-                            color: Colors.black.withValues(alpha: 0.52),
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              onTap: () => context.pop(),
-                              customBorder: const CircleBorder(),
-                              // Target sentuh 48dp, ikon tetap 19dp.
-                              child: const SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: Icon(
-                                  Icons.arrow_back_rounded,
-                                  color: Colors.white,
-                                  size: 19,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Tombol manual landscape fullscreen
-                    if (!_loading &&
-                        !_resolvingServer &&
-                        _activeStreamUrl.isNotEmpty &&
-                        !_isEmbedFullscreen &&
-                        _autoNextSeconds == null)
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Tooltip(
-                          message: _isManualFullscreen
-                              ? 'Keluar layar penuh'
-                              : 'Layar penuh',
-                          child: Material(
-                            color: Colors.black.withValues(alpha: 0.48),
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              onTap: _toggleManualFullscreen,
-                              customBorder: const CircleBorder(),
-                              // Target sentuh 48dp, ikon tetap 19dp.
-                              child: SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: Icon(
-                                  _isManualFullscreen
-                                      ? Icons.fullscreen_exit_rounded
-                                      : Icons.fullscreen_rounded,
-                                  color: Colors.white,
-                                  size: 19,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Banner Auto-Next Episode di pojok kanan atas player (tidak tutupi subtitle)
-                    if (_autoNextSeconds != null && detail?.nextEpisodeId != null)
-                      Positioned(
-                        top: 10,
-                        right: 10,
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(11, 0, 0, 0),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceElevated.withValues(alpha: 0.94),
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(color: AppColors.borderMedium),
-                            boxShadow: isWindowsPlatform
-                                ? null
-                                : [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.55),
-                                      blurRadius: 16,
-                                      offset: const Offset(0, 6),
+                                if (_switchingEpisode) ...[
+                                  const SizedBox(height: 10),
+                                  const Text(
+                                    'Memuat episode...',
+                                    style: TextStyle(
+                                      color: AppColors.textMuted,
+                                      fontSize: AppType.bodySize,
                                     ),
-                                  ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Berikutnya · ${_autoNextSeconds}s',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: kTabularFigures,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        else if (_resolvingServer)
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 26,
+                                  height: 26,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              // Target sentuh Putar minimal 48dp tinggi,
-                              // visual tombol tetap ringkas di tengah.
-                              Semantics(
-                                button: true,
-                                label: 'Putar episode berikutnya sekarang',
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    final poster = detail!.poster.isNotEmpty
-                                        ? detail.poster
-                                        : (_fallbackPoster ?? '');
-                                    _navigateEpisode(detail.nextEpisodeId!, poster);
-                                  },
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 48,
+                                const SizedBox(height: 10),
+                                Text(
+                                  _statusNote,
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: AppType.bodySize,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (_serverError != null ||
+                            _activeStreamUrl.isEmpty)
+                          Center(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.play_disabled_rounded,
+                                    color: AppColors.textMuted,
+                                    size: 30,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _serverError ??
+                                        'Video belum tersedia untuk episode ini.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: AppColors.textMuted,
+                                      fontSize: AppType.bodySize,
                                     ),
-                                    child: Center(
-                                      widthFactor: 1,
-                                      heightFactor: 1,
-                                      child: ExcludeSemantics(
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 4.5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: const Text(
-                                            'Putar',
-                                            style: TextStyle(
-                                              color: AppColors.bgDeep,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  FilledButton(
+                                    onPressed: () {
+                                      _triedUrls.clear();
+                                      _downHosts.clear();
+                                      if (hasQualities) {
+                                        _resolveFromQueue(
+                                          _activeQuality ??
+                                              _qualityOptions.first,
+                                          startIndex: 0,
+                                          note:
+                                              'Mencari server yang bisa diputar...',
+                                        );
+                                      } else {
+                                        // Belum ada opsi kualitas (detail/server
+                                        // belum termuat): muat ulang episode.
+                                        _loadEpisode();
+                                      }
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.white,
+                                      foregroundColor: AppColors.bgDeep,
+                                      shape: const StadiumBorder(),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 8,
                                       ),
+                                      minimumSize: const Size(48, 48),
+                                    ),
+                                    child: const Text(
+                                      'Coba lagi',
+                                      style: AppType.bodyStrong,
                                     ),
                                   ),
-                                ),
+                                ],
                               ),
-                              Semantics(
-                                button: true,
-                                label: 'Tutup, jangan lanjut otomatis',
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    AppHaptics.selection();
-                                    _cancelAutoNext();
-                                  },
+                            ),
+                          )
+                        else
+                          _HybridVideoPlayer(
+                            // Key per sesi kandidat: episode, kualitas, URL,
+                            // indeks, dan sesi. Ganti kualitas manual atau
+                            // retry ke URL+indeks yang sama tetap player
+                            // baru (state, nonce, watchdog, resume segar);
+                            // stream yang dipertahankan saat antrean habis
+                            // sesinya sama jadi tidak dibuat ulang.
+                            key: ValueKey(
+                              playerAttemptKey(
+                                episodeId: _episodeId,
+                                qualityId: _playerQualityId,
+                                url: _activeStreamUrl,
+                                candidateIndex: _candidateIndex,
+                                sessionId: _playerSessionId,
+                              ),
+                            ),
+                            url: _activeStreamUrl,
+                            resumeSeconds: _resumeSeconds,
+                            adBlockEnabled: settings.adBlockEnabled,
+                            // Callback player lama yang terlambat datang setelah
+                            // pindah episode/kualitas tidak boleh mengotori
+                            // state baru: attemptId-nya sudah basi.
+                            onProgressReported: (pos, dur, resumed) {
+                              if (_switchingEpisode ||
+                                  !_attempts.isCurrent(playerAttemptId)) {
+                                return;
+                              }
+                              _onVideoProgress(pos, dur, resumed);
+                            },
+                            onPlaybackEnded: () {
+                              if (_switchingEpisode ||
+                                  !_attempts.isCurrent(playerAttemptId)) {
+                                return;
+                              }
+                              _startAutoNextCountdown();
+                            },
+                            onPlaybackFailed: (kind) {
+                              if (_switchingEpisode ||
+                                  !_attempts.isCurrent(playerAttemptId)) {
+                                return;
+                              }
+                              _handleAutoFailover(
+                                kind,
+                                attemptId: playerAttemptId,
+                              );
+                            },
+                            onFullscreenChanged: (isEmbedFs) {
+                              if (mounted) {
+                                setState(() {
+                                  _isEmbedFullscreen = isEmbedFs;
+                                  if (!isEmbedFs) _isManualFullscreen = false;
+                                });
+                              }
+                            },
+                            onSwitchBackup: _totalUniqueCandidates > 1
+                                ? _switchToNextBackup
+                                : null,
+                          ),
+
+                        // Subtle top-left back button saat tidak fullscreen
+                        if (!isFs)
+                          Positioned(
+                            top: 8,
+                            left: 8,
+                            child: Tooltip(
+                              message: 'Kembali',
+                              child: Material(
+                                color: Colors.black
+                                    .withValues(alpha: AppAlpha.overlay),
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  onTap: () => context.pop(),
+                                  customBorder: const CircleBorder(),
+                                  // Target sentuh 48dp, ikon tetap 19dp.
                                   child: const SizedBox(
                                     width: 48,
                                     height: 48,
                                     child: Icon(
-                                      Icons.close_rounded,
-                                      size: 15,
-                                      color: AppColors.textMuted,
+                                      Icons.arrow_back_rounded,
+                                      color: Colors.white,
+                                      size: 19,
                                     ),
                                   ),
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
 
-            // Scrollable metadata, action bars, synopsis & related episodes
-            if (!isFs)
-              Expanded(
-                child: _loading
-                    ? const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            PulseSkeleton(width: 140, height: 13),
-                            SizedBox(height: 10),
-                            PulseSkeleton(height: 20),
-                            SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(child: PulseSkeleton(height: 42)),
-                                SizedBox(width: 10),
-                                PulseSkeleton(width: 112, height: 42),
-                              ],
-                            ),
-                            SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(child: PulseSkeleton(height: 42)),
-                                SizedBox(width: 10),
-                                Expanded(child: PulseSkeleton(height: 42)),
-                              ],
-                            ),
-                          ],
-                        ),
-                      )
-                    : _hasError || detail == null
-                        ? ErrorStateView(
-                            title: 'Gagal memuat episode',
-                            message: 'Periksa koneksi internetmu atau coba lagi.',
-                            onAction: _loadEpisode,
-                          )
-                        : ListView(
-                            // Controller tetap: posisi scroll bertahan saat
-                            // pindah episode di halaman yang sama.
-                            controller: _scrollController,
-                            padding: EdgeInsets.fromLTRB(16, 14, 16, bottomInset + 28),
-                            children: [
-                              // Breadcrumb ‹ seriesTitle
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: detail.animeId.isEmpty
-                                          ? null
-                                          : () => context.push(
-                                                AppRoutes.animeDetail(
-                                                  widget.source,
-                                                  detail.animeId,
-                                                  poster: detail.poster.isNotEmpty
-                                                      ? detail.poster
-                                                      : _fallbackPoster,
-                                                  title: detail.seriesTitle,
-                                                ),
-                                              ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(
-                                            Icons.chevron_left_rounded,
-                                            size: 17,
-                                            color: AppColors.textMuted,
-                                          ),
-                                          const SizedBox(width: 2),
-                                          Flexible(
-                                            child: Text(
-                                              detail.seriesTitle,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: AppColors.textMuted,
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                        // Tombol manual landscape fullscreen
+                        if (!_loading &&
+                            !_resolvingServer &&
+                            _activeStreamUrl.isNotEmpty &&
+                            !_isEmbedFullscreen &&
+                            _autoNextSeconds == null)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Tooltip(
+                              message: _isManualFullscreen
+                                  ? 'Keluar layar penuh'
+                                  : 'Layar penuh',
+                              child: Material(
+                                color: Colors.black
+                                    .withValues(alpha: AppAlpha.overlay),
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  onTap: _toggleManualFullscreen,
+                                  customBorder: const CircleBorder(),
+                                  // Target sentuh 48dp, ikon tetap 19dp.
+                                  child: SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: Icon(
+                                      _isManualFullscreen
+                                          ? Icons.fullscreen_exit_rounded
+                                          : Icons.fullscreen_rounded,
+                                      color: Colors.white,
+                                      size: 19,
                                     ),
                                   ),
-                                ],
-                              ),
-
-                              const SizedBox(height: 6),
-
-                              Text(
-                                detail.title,
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.28,
-                                  letterSpacing: -0.3,
                                 ),
                               ),
+                            ),
+                          ),
 
-                              const SizedBox(height: 14),
-
-                              // Symmetric 2-row action bar
-                              // Row 1: Kualitas Otomatis (tanpa nama host ribet) | Download
-                              Row(
+                        // Banner Auto-Next Episode di pojok kanan atas player (tidak tutupi subtitle)
+                        if (_autoNextSeconds != null &&
+                            detail?.nextEpisodeId != null)
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(11, 0, 0, 0),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceElevated
+                                    .withValues(alpha: AppAlpha.surfaceScrim),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.card),
+                                border:
+                                    Border.all(color: AppColors.borderMedium),
+                                boxShadow: isWindowsPlatform
+                                    ? null
+                                    : [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                              alpha: AppAlpha.strong),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 6),
+                                        ),
+                                      ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: _ActionTileButton(
-                                      onTap: hasQualities ? _openQualitySheet : null,
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          if (_resolvingServer)
-                                            const SizedBox(
-                                              width: 12,
-                                              height: 12,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 1.8,
+                                  Text(
+                                    'Berikutnya · ${_autoNextSeconds}s',
+                                    style: AppType.captionStrong.copyWith(
+                                        color: Colors.white,
+                                        fontFeatures: kTabularFigures),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  // Target sentuh Putar minimal 48dp tinggi,
+                                  // visual tombol tetap ringkas di tengah.
+                                  Semantics(
+                                    button: true,
+                                    label: 'Putar episode berikutnya sekarang',
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        final poster = detail!.poster.isNotEmpty
+                                            ? detail.poster
+                                            : (_fallbackPoster ?? '');
+                                        _navigateEpisode(
+                                            detail.nextEpisodeId!, poster);
+                                      },
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minWidth: 48,
+                                          minHeight: 48,
+                                        ),
+                                        child: Center(
+                                          widthFactor: 1,
+                                          heightFactor: 1,
+                                          child: ExcludeSemantics(
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 9,
+                                                vertical: 4.5,
+                                              ),
+                                              decoration: BoxDecoration(
                                                 color: Colors.white,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                        AppRadius.chip),
                                               ),
-                                            )
-                                          else
-                                            Icon(
-                                              Icons.high_quality_outlined,
-                                              size: 15.5,
-                                              color: hasQualities
-                                                  ? AppColors.textSecondary
-                                                  : AppColors.textDim,
-                                            ),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              _resolvingServer
-                                                  ? 'Menyiapkan...'
-                                                  : 'Kualitas · ${_activeQuality?.chipLabel ?? 'Auto'}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: AppColors.textPrimary,
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w600,
-                                                fontFeatures: kTabularFigures,
+                                              child: Text(
+                                                'Putar',
+                                                style: AppType.captionStrong
+                                                    .copyWith(
+                                                        color:
+                                                            AppColors.bgDeep),
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 3),
-                                          const Icon(
-                                            Icons.keyboard_arrow_down_rounded,
-                                            size: 17,
-                                            color: AppColors.textMuted,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _ActionTileButton(
-                                      onTap: hasDownloads
-                                          ? () => _openDownloadSheet(detail.downloadData!)
-                                          : null,
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.download_rounded,
-                                            size: 16,
-                                            color: hasDownloads
-                                                ? AppColors.textSecondary
-                                                : AppColors.textDim,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            'Download',
-                                            style: TextStyle(
-                                              color: hasDownloads
-                                                  ? AppColors.textSecondary
-                                                  : AppColors.textDim,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                              const SizedBox(height: 8),
-
-                              // Row 2: ‹ Prev | Solid white Next ›
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _ActionTileButton(
-                                      onTap: detail.prevEpisodeId?.isNotEmpty == true
-                                          ? () => _navigateEpisode(
-                                                detail.prevEpisodeId!,
-                                                detail.poster.isNotEmpty
-                                                    ? detail.poster
-                                                    : (_fallbackPoster ?? ''),
-                                              )
-                                          : null,
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.chevron_left_rounded,
-                                            size: 18,
-                                            color:
-                                                detail.prevEpisodeId?.isNotEmpty == true
-                                                    ? AppColors.textPrimary
-                                                    : AppColors.textDim,
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Text(
-                                            'Prev',
-                                            style: TextStyle(
-                                              color:
-                                                  detail.prevEpisodeId?.isNotEmpty == true
-                                                      ? AppColors.textPrimary
-                                                      : AppColors.textDim,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: _ActionTileButton(
-                                      solidWhite:
-                                          detail.nextEpisodeId?.isNotEmpty == true,
-                                      onTap: detail.nextEpisodeId?.isNotEmpty == true
-                                          ? () => _navigateEpisode(
-                                                detail.nextEpisodeId!,
-                                                detail.poster.isNotEmpty
-                                                    ? detail.poster
-                                                    : (_fallbackPoster ?? ''),
-                                              )
-                                          : null,
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            'Next',
-                                            style: TextStyle(
-                                              color:
-                                                  detail.nextEpisodeId?.isNotEmpty == true
-                                                      ? AppColors.bgDeep
-                                                      : AppColors.textDim,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Icon(
-                                            Icons.chevron_right_rounded,
-                                            size: 18,
-                                            color:
-                                                detail.nextEpisodeId?.isNotEmpty == true
-                                                    ? AppColors.bgDeep
-                                                    : AppColors.textDim,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                              if (hasRealSynopsis) ...[
-                                const SizedBox(height: 18),
-                                GestureDetector(
-                                  onTap: () => setState(
-                                    () => _synopsisExpanded = !_synopsisExpanded,
-                                  ),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(13),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surface,
-                                      borderRadius: BorderRadius.circular(13),
-                                      border: Border.all(color: AppColors.borderSubtle),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          detail.synopsis,
-                                          maxLines: _synopsisExpanded ? null : 3,
-                                          overflow: _synopsisExpanded
-                                              ? TextOverflow.visible
-                                              : TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: AppColors.textMuted,
-                                            fontSize: 12.5,
-                                            height: 1.52,
                                           ),
                                         ),
-                                        if (detail.synopsis.length > 150) ...[
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            _synopsisExpanded ? 'Ringkas' : 'Selengkapnya',
-                                            style: const TextStyle(
-                                              color: AppColors.textPrimary,
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-
-                              if (related.isNotEmpty) ...[
-                                const SizedBox(height: 22),
-                                Row(
-                                  children: [
-                                    Text(
-                                      'Episode Lainnya (${related.length})',
-                                      style: const TextStyle(
-                                        color: AppColors.textPrimary,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        fontFeatures: kTabularFigures,
                                       ),
                                     ),
-                                    const Spacer(),
-                                    GestureDetector(
+                                  ),
+                                  Semantics(
+                                    button: true,
+                                    label: 'Tutup, jangan lanjut otomatis',
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
                                       onTap: () {
                                         AppHaptics.selection();
-                                        setState(() {
-                                          _relatedNewestFirst =
-                                              !_relatedNewestFirst;
-                                          _relatedVisibleCount =
-                                              _relatedInitialCount;
-                                        });
+                                        _cancelAutoNext();
                                       },
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 5,
+                                      child: const SizedBox(
+                                        width: 48,
+                                        height: 48,
+                                        child: Icon(
+                                          Icons.close_rounded,
+                                          size: 15,
+                                          color: AppColors.textMuted,
                                         ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Scrollable metadata, action bars, synopsis & related episodes
+                if (!isFs)
+                  Expanded(
+                    child: _loading
+                        ? const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                PulseSkeleton(width: 140, height: 13),
+                                SizedBox(height: 10),
+                                PulseSkeleton(height: 20),
+                                SizedBox(height: 16),
+                                Row(
+                                  children: [
+                                    Expanded(child: PulseSkeleton(height: 42)),
+                                    SizedBox(width: 10),
+                                    PulseSkeleton(width: 112, height: 42),
+                                  ],
+                                ),
+                                SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(child: PulseSkeleton(height: 42)),
+                                    SizedBox(width: 10),
+                                    Expanded(child: PulseSkeleton(height: 42)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          )
+                        : _hasError || detail == null
+                            ? ErrorStateView(
+                                title: 'Gagal memuat episode',
+                                message:
+                                    'Periksa koneksi internetmu atau coba lagi.',
+                                onAction: _loadEpisode,
+                              )
+                            : ListView(
+                                // Controller tetap: posisi scroll bertahan saat
+                                // pindah episode di halaman yang sama.
+                                controller: _scrollController,
+                                padding: EdgeInsets.fromLTRB(
+                                    16, 14, 16, bottomInset + 28),
+                                children: [
+                                  // Breadcrumb ‹ seriesTitle
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: GestureDetector(
+                                          onTap: detail.animeId.isEmpty
+                                              ? null
+                                              : () => context.push(
+                                                    AppRoutes.animeDetail(
+                                                      widget.source,
+                                                      detail.animeId,
+                                                      poster: detail
+                                                              .poster.isNotEmpty
+                                                          ? detail.poster
+                                                          : _fallbackPoster,
+                                                      title: detail.seriesTitle,
+                                                    ),
+                                                  ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.chevron_left_rounded,
+                                                size: 17,
+                                                color: AppColors.textMuted,
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Flexible(
+                                                child: Text(
+                                                  detail.seriesTitle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: AppType.body.copyWith(
+                                                      color:
+                                                          AppColors.textMuted),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  const SizedBox(height: 6),
+
+                                  Text(
+                                    detail.title,
+                                    style: AppType.titleLg.copyWith(
+                                        color: AppColors.textPrimary,
+                                        height: 1.28,
+                                        letterSpacing: -0.3),
+                                  ),
+
+                                  const SizedBox(height: 14),
+
+                                  // Symmetric 2-row action bar
+                                  // Row 1: Kualitas Otomatis (tanpa nama host ribet) | Download
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        flex: 3,
+                                        child: _ActionTileButton(
+                                          onTap: hasQualities
+                                              ? _openQualitySheet
+                                              : null,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              if (_resolvingServer)
+                                                const SizedBox(
+                                                  width: 12,
+                                                  height: 12,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 1.8,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              else
+                                                Icon(
+                                                  Icons.high_quality_outlined,
+                                                  size: 15.5,
+                                                  color: hasQualities
+                                                      ? AppColors.textSecondary
+                                                      : AppColors.textDim,
+                                                ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  _resolvingServer
+                                                      ? 'Menyiapkan...'
+                                                      : 'Kualitas · ${_activeQuality?.chipLabel ?? 'Auto'}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: AppType.bodyStrong
+                                                      .copyWith(
+                                                          color: AppColors
+                                                              .textPrimary,
+                                                          fontFeatures:
+                                                              kTabularFigures),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              const Icon(
+                                                Icons
+                                                    .keyboard_arrow_down_rounded,
+                                                size: 17,
+                                                color: AppColors.textMuted,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        flex: 2,
+                                        child: _ActionTileButton(
+                                          onTap: hasDownloads
+                                              ? () => _openDownloadSheet(
+                                                  detail.downloadData!)
+                                              : null,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.download_rounded,
+                                                size: 16,
+                                                color: hasDownloads
+                                                    ? AppColors.textSecondary
+                                                    : AppColors.textDim,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'Download',
+                                                style: AppType.body.copyWith(
+                                                    color: hasDownloads
+                                                        ? AppColors
+                                                            .textSecondary
+                                                        : AppColors.textDim),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  const SizedBox(height: 8),
+
+                                  // Row 2: ‹ Prev | Solid white Next ›
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _ActionTileButton(
+                                          onTap: detail.prevEpisodeId
+                                                      ?.isNotEmpty ==
+                                                  true
+                                              ? () => _navigateEpisode(
+                                                    detail.prevEpisodeId!,
+                                                    detail.poster.isNotEmpty
+                                                        ? detail.poster
+                                                        : (_fallbackPoster ??
+                                                            ''),
+                                                  )
+                                              : null,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.chevron_left_rounded,
+                                                size: 18,
+                                                color: detail.prevEpisodeId
+                                                            ?.isNotEmpty ==
+                                                        true
+                                                    ? AppColors.textPrimary
+                                                    : AppColors.textDim,
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                'Prev',
+                                                style: AppType.bodyLgStrong.copyWith(
+                                                    color: detail.prevEpisodeId
+                                                                ?.isNotEmpty ==
+                                                            true
+                                                        ? AppColors.textPrimary
+                                                        : AppColors.textDim),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: _ActionTileButton(
+                                          solidWhite: detail
+                                                  .nextEpisodeId?.isNotEmpty ==
+                                              true,
+                                          onTap: detail.nextEpisodeId
+                                                      ?.isNotEmpty ==
+                                                  true
+                                              ? () => _navigateEpisode(
+                                                    detail.nextEpisodeId!,
+                                                    detail.poster.isNotEmpty
+                                                        ? detail.poster
+                                                        : (_fallbackPoster ??
+                                                            ''),
+                                                  )
+                                              : null,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                'Next',
+                                                style: AppType.bodyLgStrong.copyWith(
+                                                    color: detail.nextEpisodeId
+                                                                ?.isNotEmpty ==
+                                                            true
+                                                        ? AppColors.bgDeep
+                                                        : AppColors.textDim),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Icon(
+                                                Icons.chevron_right_rounded,
+                                                size: 18,
+                                                color: detail.nextEpisodeId
+                                                            ?.isNotEmpty ==
+                                                        true
+                                                    ? AppColors.bgDeep
+                                                    : AppColors.textDim,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  if (hasRealSynopsis) ...[
+                                    const SizedBox(height: 18),
+                                    GestureDetector(
+                                      onTap: () => setState(
+                                        () => _synopsisExpanded =
+                                            !_synopsisExpanded,
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(13),
                                         decoration: BoxDecoration(
                                           color: AppColors.surface,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: AppColors.borderSubtle),
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadius.card),
+                                          border: Border.all(
+                                              color: AppColors.borderSubtle),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
-                                            Icon(
-                                              _relatedNewestFirst
-                                                  ? Icons.south_rounded
-                                                  : Icons.north_rounded,
-                                              size: 13,
-                                              color: AppColors.textMuted,
-                                            ),
-                                            const SizedBox(width: 4),
                                             Text(
-                                              _relatedNewestFirst ? 'Terbaru' : 'Terlama',
+                                              detail.synopsis,
+                                              maxLines:
+                                                  _synopsisExpanded ? null : 3,
+                                              overflow: _synopsisExpanded
+                                                  ? TextOverflow.visible
+                                                  : TextOverflow.ellipsis,
                                               style: const TextStyle(
-                                                color: AppColors.textSecondary,
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w500,
+                                                color: AppColors.textMuted,
+                                                fontSize: AppType.bodySize,
+                                                height: 1.52,
                                               ),
                                             ),
+                                            if (detail.synopsis.length >
+                                                150) ...[
+                                              const SizedBox(height: 5),
+                                              Text(
+                                                _synopsisExpanded
+                                                    ? 'Ringkas'
+                                                    : 'Selengkapnya',
+                                                style: AppType.caption.copyWith(
+                                                    color:
+                                                        AppColors.textPrimary),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
                                     ),
                                   ],
-                                ),
-                                const SizedBox(height: 10),
-                                for (final ep in related.take(
-                                  _relatedVisibleCount,
-                                )) ...[
-                                  _RelatedEpisodeTile(
-                                    episode: ep,
-                                    seriesTitle: detail.seriesTitle,
-                                    isPlaying: ep.episodeId == _episodeId,
-                                    accentColor: widget.source.accentColor,
-                                    progress: entryProgressMap[EntryProgress.keyOf(
-                                      widget.source,
-                                      ep.episodeId,
-                                    )],
-                                    fallbackPoster: detail.poster.isNotEmpty
-                                        ? detail.poster
-                                        : (_fallbackPoster ?? ''),
-                                    onTap: ep.episodeId == _episodeId
-                                        ? null
-                                        : () => _navigateEpisode(
-                                              ep.episodeId,
-                                              ep.poster.isNotEmpty
-                                                  ? ep.poster
-                                                  : (detail.poster.isNotEmpty
-                                                      ? detail.poster
-                                                      : (_fallbackPoster ?? '')),
-                                            ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                ],
-                                if (related.length > _relatedVisibleCount)
-                                  GestureDetector(
-                                    onTap: () {
-                                      AppHaptics.selection();
-                                      setState(
-                                        () => _relatedVisibleCount +=
-                                            _relatedLoadStep,
-                                      );
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 12,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surface,
-                                        borderRadius: BorderRadius.circular(11),
-                                        border: Border.all(
-                                          color: AppColors.borderSubtle,
+
+                                  if (related.isNotEmpty) ...[
+                                    const SizedBox(height: 22),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'Episode Lainnya (${related.length})',
+                                          style: AppType.title.copyWith(
+                                              color: AppColors.textPrimary,
+                                              fontFeatures: kTabularFigures),
                                         ),
+                                        const Spacer(),
+                                        GestureDetector(
+                                          onTap: () {
+                                            AppHaptics.selection();
+                                            setState(() {
+                                              _relatedNewestFirst =
+                                                  !_relatedNewestFirst;
+                                              _relatedVisibleCount =
+                                                  _relatedInitialCount;
+                                            });
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.surface,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                      AppRadius.card),
+                                              border: Border.all(
+                                                  color:
+                                                      AppColors.borderSubtle),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  _relatedNewestFirst
+                                                      ? Icons.south_rounded
+                                                      : Icons.north_rounded,
+                                                  size: 13,
+                                                  color: AppColors.textMuted,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  _relatedNewestFirst
+                                                      ? 'Terbaru'
+                                                      : 'Terlama',
+                                                  style: AppType.caption
+                                                      .copyWith(
+                                                          color: AppColors
+                                                              .textSecondary),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    for (final ep in related.take(
+                                      _relatedVisibleCount,
+                                    )) ...[
+                                      _RelatedEpisodeTile(
+                                        episode: ep,
+                                        seriesTitle: detail.seriesTitle,
+                                        isPlaying: ep.episodeId == _episodeId,
+                                        accentColor: widget.source.accentColor,
+                                        progress: entryProgressMap[
+                                            EntryProgress.keyOf(
+                                          widget.source,
+                                          ep.episodeId,
+                                        )],
+                                        fallbackPoster: detail.poster.isNotEmpty
+                                            ? detail.poster
+                                            : (_fallbackPoster ?? ''),
+                                        onTap: ep.episodeId == _episodeId
+                                            ? null
+                                            : () => _navigateEpisode(
+                                                  ep.episodeId,
+                                                  ep.poster.isNotEmpty
+                                                      ? ep.poster
+                                                      : (detail
+                                                              .poster.isNotEmpty
+                                                          ? detail.poster
+                                                          : (_fallbackPoster ??
+                                                              '')),
+                                                ),
                                       ),
-                                      child: Center(
-                                        child: Text(
-                                          'Tampilkan lebih banyak (${related.length - _relatedVisibleCount} lagi)',
-                                          style: const TextStyle(
-                                            color: AppColors.textPrimary,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
+                                      const SizedBox(height: 8),
+                                    ],
+                                    if (related.length > _relatedVisibleCount)
+                                      GestureDetector(
+                                        onTap: () {
+                                          AppHaptics.selection();
+                                          setState(
+                                            () => _relatedVisibleCount +=
+                                                _relatedLoadStep,
+                                          );
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surface,
+                                            borderRadius: BorderRadius.circular(
+                                                AppRadius.card),
+                                            border: Border.all(
+                                              color: AppColors.borderSubtle,
+                                            ),
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              'Tampilkan lebih banyak (${related.length - _relatedVisibleCount} lagi)',
+                                              style: AppType.bodyStrong
+                                                  .copyWith(
+                                                      color: AppColors
+                                                          .textPrimary),
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                              ],
-                            ],
-                          ),
-              ),
-          ],
+                                  ],
+                                ],
+                              ),
+                  ),
+              ],
+            ),
+          ),
         ),
-      ),
-    ),
       ),
     );
   }
@@ -1883,7 +1922,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
 
   String _buildDirectVideoHtml(String streamUrl) {
     final encodedUrl = jsonEncode(streamUrl);
-    final isHls = RegExp(r'\.m3u8(\?.*)?$', caseSensitive: false).hasMatch(streamUrl);
+    final isHls =
+        RegExp(r'\.m3u8(\?.*)?$', caseSensitive: false).hasMatch(streamUrl);
     return '''
 <!doctype html>
 <html>
@@ -2004,7 +2044,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   bool _isDirectStream(String raw) {
     final uri = Uri.tryParse(raw);
     if (uri == null) return false;
-    return _directVideoPattern.hasMatch(uri.path) || _directVideoPattern.hasMatch(raw);
+    return _directVideoPattern.hasMatch(uri.path) ||
+        _directVideoPattern.hasMatch(raw);
   }
 
   bool _nativeErrorHandled = false;
@@ -2051,7 +2092,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
     if (posSec <= 0) return;
     _nativeBaselineSec ??= posSec;
     if (posSec >= _nativeBaselineSec! + 3) _nativePlaybackStarted = true;
-    final shouldEmit = !ctrl.value.isPlaying || (posSec - _lastNativeReportedSec).abs() >= 3;
+    final shouldEmit =
+        !ctrl.value.isPlaying || (posSec - _lastNativeReportedSec).abs() >= 3;
     if (shouldEmit && posSec != _lastNativeReportedSec) {
       _lastNativeReportedSec = posSec;
       widget.onProgressReported(posSec, durSec, false);
@@ -2092,7 +2134,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
       }
 
       final durSec = controller.value.duration.inSeconds;
-      if (widget.resumeSeconds >= 5 && (durSec <= 0 || widget.resumeSeconds < durSec * 0.93)) {
+      if (widget.resumeSeconds >= 5 &&
+          (durSec <= 0 || widget.resumeSeconds < durSec * 0.93)) {
         final seekTarget = (widget.resumeSeconds - 3)
             .clamp(0, durSec > 5 ? durSec - 5 : widget.resumeSeconds);
         await controller.seekTo(Duration(seconds: seekTarget));
@@ -2125,8 +2168,9 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
         materialProgressColors: ChewieProgressColors(
           playedColor: Colors.white,
           handleColor: Colors.white,
-          bufferedColor: Colors.white.withValues(alpha: 0.35),
-          backgroundColor: Colors.white.withValues(alpha: 0.14),
+          bufferedColor: Colors.white.withValues(alpha: AppAlpha.medium),
+          backgroundColor:
+              Colors.white.withValues(alpha: AppAlpha.borderMedium),
         ),
       );
       if (!mounted) {
@@ -2162,7 +2206,10 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
 
   bool _isBlockedUrl(String rawScheme, String rawHost) {
     final scheme = rawScheme.toLowerCase();
-    if (scheme != 'http' && scheme != 'https' && scheme != 'about' && scheme != 'blob') {
+    if (scheme != 'http' &&
+        scheme != 'https' &&
+        scheme != 'about' &&
+        scheme != 'blob') {
       return true;
     }
     final host = rawHost.toLowerCase();
@@ -2180,7 +2227,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           child: SizedBox(
             width: 26,
             height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+            child: CircularProgressIndicator(
+                strokeWidth: 2.2, color: Colors.white),
           ),
         );
       }
@@ -2194,15 +2242,13 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline_rounded, color: AppColors.textMuted, size: 28),
+              const Icon(Icons.error_outline_rounded,
+                  color: AppColors.textMuted, size: 28),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Video gagal dimuat',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
+                style:
+                    AppType.bodyLgStrong.copyWith(color: AppColors.textPrimary),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -2224,9 +2270,11 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                       foregroundColor: Colors.white,
                       side: BorderSide(color: AppColors.borderMedium),
                       shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
                     ),
-                    child: const Text('Muat ulang', style: TextStyle(fontSize: 12)),
+                    child: const Text('Muat ulang',
+                        style: TextStyle(fontSize: AppType.bodySize)),
                   ),
                   if (widget.onSwitchBackup != null)
                     FilledButton(
@@ -2235,11 +2283,12 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                         backgroundColor: Colors.white,
                         foregroundColor: AppColors.bgDeep,
                         shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 6),
                       ),
                       child: const Text(
                         'Server lain',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        style: AppType.bodyStrong,
                       ),
                     ),
                 ],
@@ -2370,7 +2419,9 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
               return NavigationActionPolicy.CANCEL;
             }
             if (!widget.adBlockEnabled) return NavigationActionPolicy.ALLOW;
-            if (_isBlockedUrl(uri.scheme, uri.host)) return NavigationActionPolicy.CANCEL;
+            if (_isBlockedUrl(uri.scheme, uri.host)) {
+              return NavigationActionPolicy.CANCEL;
+            }
             return NavigationActionPolicy.ALLOW;
           },
           onProgressChanged: (_, progress) {
@@ -2404,7 +2455,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                 DeviceOrientation.landscapeLeft,
                 DeviceOrientation.landscapeRight,
               ]);
-              await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+              await SystemChrome.setEnabledSystemUIMode(
+                  SystemUiMode.immersiveSticky);
             }
           },
           onExitFullscreen: (_) async {
@@ -2416,7 +2468,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                 DeviceOrientation.portraitUp,
                 DeviceOrientation.portraitDown,
               ]);
-              await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+              await SystemChrome.setEnabledSystemUIMode(
+                  SystemUiMode.edgeToEdge);
               SystemChrome.setSystemUIOverlayStyle(AppTheme.defaultSystemUi);
             }
           },
@@ -2454,20 +2507,23 @@ class _ActionTileButton extends StatelessWidget {
     final enabled = onTap != null;
     final bg = solidWhite && enabled
         ? Colors.white
-        : (enabled ? AppColors.surface : AppColors.surface.withValues(alpha: 0.55));
+        : (enabled
+            ? AppColors.surface
+            : AppColors.surface.withValues(alpha: AppAlpha.strong));
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(11),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           height: 42,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
-              color: solidWhite && enabled ? Colors.white : AppColors.borderSubtle,
+              color:
+                  solidWhite && enabled ? Colors.white : AppColors.borderSubtle,
             ),
           ),
           alignment: Alignment.center,
@@ -2517,16 +2573,17 @@ class _RelatedEpisodeTile extends StatelessWidget {
 
     return Material(
       color: isPlaying ? AppColors.surfaceActive : AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
-              color: isPlaying ? AppColors.borderStrong : AppColors.borderSubtle,
+              color:
+                  isPlaying ? AppColors.borderStrong : AppColors.borderSubtle,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -2538,12 +2595,14 @@ class _RelatedEpisodeTile extends StatelessWidget {
                 child: Row(
                   children: [
                     PosterImage(
-                      url: episode.poster.isNotEmpty ? episode.poster : fallbackPoster,
+                      url: episode.poster.isNotEmpty
+                          ? episode.poster
+                          : fallbackPoster,
                       fallbackUrl: fallbackPoster,
                       width: 68,
                       height: 46,
                       memCacheWidth: 200,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
                     ),
                     const SizedBox(width: 11),
                     Expanded(
@@ -2554,13 +2613,12 @@ class _RelatedEpisodeTile extends StatelessWidget {
                             shortLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isPlaying ? Colors.white : AppColors.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.1,
-                              fontFeatures: kTabularFigures,
-                            ),
+                            style: AppType.bodyLgStrong.copyWith(
+                                color: isPlaying
+                                    ? Colors.white
+                                    : AppColors.textPrimary,
+                                letterSpacing: -0.1,
+                                fontFeatures: kTabularFigures),
                           ),
                           if (isPlaying) ...[
                             const SizedBox(height: 2.5),
@@ -2570,12 +2628,9 @@ class _RelatedEpisodeTile extends StatelessWidget {
                                   : 'Sedang diputar',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF91919B),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: kTabularFigures,
-                              ),
+                              style: AppType.caption.copyWith(
+                                  color: AppColors.textDim,
+                                  fontFeatures: kTabularFigures),
                             ),
                           ] else if (progText != null) ...[
                             const SizedBox(height: 3),
@@ -2585,17 +2640,16 @@ class _RelatedEpisodeTile extends StatelessWidget {
                                 vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
-                                color: progColor.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
+                                color: progColor.withValues(
+                                    alpha: AppAlpha.borderMedium),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.chip),
                               ),
                               child: Text(
                                 progText,
-                                style: TextStyle(
-                                  color: progColor,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: kTabularFigures,
-                                ),
+                                style: AppType.micro.copyWith(
+                                    color: progColor,
+                                    fontFeatures: kTabularFigures),
                               ),
                             ),
                           ] else if (showSubtitle) ...[
@@ -2605,8 +2659,8 @@ class _RelatedEpisodeTile extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Color(0xFF8E8E98),
-                                fontSize: 11,
+                                color: AppColors.textGhost,
+                                fontSize: AppType.captionSize,
                               ),
                             ),
                           ],
@@ -2634,9 +2688,10 @@ class _RelatedEpisodeTile extends StatelessWidget {
                   width: double.infinity,
                   child: LinearProgressIndicator(
                     value: isDone ? 1.0 : progress!.fraction,
-                    backgroundColor: Colors.white.withValues(alpha: 0.06),
+                    backgroundColor:
+                        Colors.white.withValues(alpha: AppAlpha.faint),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      progColor.withValues(alpha: 0.85),
+                      progColor.withValues(alpha: AppAlpha.scrim),
                     ),
                   ),
                 ),
@@ -2675,19 +2730,16 @@ class _QualityBottomSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Kualitas Video',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.3,
-            ),
+            style: AppType.titleLg
+                .copyWith(color: AppColors.textPrimary, letterSpacing: -0.3),
           ),
           const SizedBox(height: 4),
           const Text(
             'Server dipilih otomatis untuk pemutaran paling lancar.',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+            style: TextStyle(
+                color: AppColors.textMuted, fontSize: AppType.bodySize),
           ),
           const SizedBox(height: 14),
           for (final opt in options) ...[
@@ -2704,31 +2756,28 @@ class _QualityBottomSheet extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 onTap: onSwitchBackup,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 child: Container(
                   height: 42,
                   padding: const EdgeInsets.symmetric(horizontal: 13),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: AppColors.borderSubtle),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.swap_horiz_rounded,
                         size: 17,
                         color: AppColors.textSecondary,
                       ),
-                      SizedBox(width: 7),
+                      const SizedBox(width: 7),
                       Text(
                         'Lag atau macet? Ganti server lain',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style: AppType.body
+                            .copyWith(color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -2757,15 +2806,15 @@ class _QualityTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: active ? Colors.white : AppColors.surface,
-      borderRadius: BorderRadius.circular(11),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
               color: active ? Colors.white : AppColors.borderSubtle,
             ),
@@ -2779,14 +2828,15 @@ class _QualityTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: active ? AppColors.bgDeep : AppColors.textSecondary,
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: AppType.bodyLgSize,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                     fontFeatures: kTabularFigures,
                   ),
                 ),
               ),
               if (active)
-                const Icon(Icons.check_rounded, size: 17, color: AppColors.bgDeep),
+                const Icon(Icons.check_rounded,
+                    size: 17, color: AppColors.bgDeep),
             ],
           ),
         ),
@@ -2820,8 +2870,9 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
         ? dl.formats[_formatIndex.clamp(0, dl.formats.length - 1)]
         : null;
     final qualities = activeFormat?.qualities ?? dl.qualities;
-    final activeCompactLabel =
-        activeFormat != null ? compactDownloadFormatLabel(activeFormat.title) : '';
+    final activeCompactLabel = activeFormat != null
+        ? compactDownloadFormatLabel(activeFormat.title)
+        : '';
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
@@ -2831,19 +2882,16 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Download Episode',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.3,
-              ),
+              style: AppType.titleLg
+                  .copyWith(color: AppColors.textPrimary, letterSpacing: -0.3),
             ),
             const SizedBox(height: 4),
             const Text(
               'Tautan dibuka di browser eksternal perangkatmu.',
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+              style: TextStyle(
+                  color: AppColors.textMuted, fontSize: AppType.bodySize),
             ),
             const SizedBox(height: 14),
             if (dl.formats.length > 1) ...[
@@ -2856,18 +2904,16 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
                       label: compactDownloadFormatLabel(dl.formats[i].title),
                     ),
                 ],
-                onChanged: (id) => setState(() => _formatIndex = int.tryParse(id) ?? 0),
+                onChanged: (id) =>
+                    setState(() => _formatIndex = int.tryParse(id) ?? 0),
               ),
-              if (activeFormat != null && activeFormat.title.trim() != activeCompactLabel)
+              if (activeFormat != null &&
+                  activeFormat.title.trim() != activeCompactLabel)
                 Padding(
                   padding: const EdgeInsets.only(top: 8, left: 2),
                   child: Text(
                     activeFormat.title,
-                    style: const TextStyle(
-                      color: AppColors.textDim,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    style: AppType.caption.copyWith(color: AppColors.textDim),
                   ),
                 ),
               const SizedBox(height: 12),
@@ -2883,7 +2929,7 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                       border: Border.all(color: AppColors.borderSubtle),
                     ),
                     child: Column(
@@ -2893,12 +2939,9 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
                           children: [
                             Text(
                               normalizeQualityLabel(q.title),
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: kTabularFigures,
-                              ),
+                              style: AppType.bodyStrong.copyWith(
+                                  color: AppColors.textPrimary,
+                                  fontFeatures: kTabularFigures),
                             ),
                             if (q.size != null && q.size!.isNotEmpty) ...[
                               const SizedBox(width: 8),
@@ -2906,7 +2949,7 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
                                 q.size!,
                                 style: const TextStyle(
                                   color: AppColors.textDim,
-                                  fontSize: 11,
+                                  fontSize: AppType.captionSize,
                                   fontFeatures: kTabularFigures,
                                 ),
                               ),
@@ -2921,29 +2964,32 @@ class _DownloadBottomSheetState extends State<_DownloadBottomSheet> {
                             for (final link in q.urls)
                               Material(
                                 color: AppColors.surfaceElevated,
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.chip),
                                 child: InkWell(
                                   onTap: () => widget.onOpenUrl(link.url),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.chip),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 6.5,
                                     ),
                                     decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: AppColors.borderSubtle),
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.chip),
+                                      border: Border.all(
+                                          color: AppColors.borderSubtle),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          link.title.isNotEmpty ? link.title : 'Download',
-                                          style: const TextStyle(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
+                                          link.title.isNotEmpty
+                                              ? link.title
+                                              : 'Download',
+                                          style: AppType.caption.copyWith(
+                                              color: AppColors.textSecondary),
                                         ),
                                         const SizedBox(width: 4),
                                         const Icon(

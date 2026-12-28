@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/app_haptics.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/theme/app_tokens.dart';
 
 class SegmentedTabItem {
   const SegmentedTabItem({
@@ -39,7 +40,7 @@ class SegmentedTabBar extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: expand
@@ -98,15 +99,17 @@ class _TabButton extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: AppMotion.of(context, AppMotion.fast),
         curve: Curves.easeOutCubic,
         alignment: Alignment.center,
         padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         decoration: BoxDecoration(
           color: active ? AppColors.surfaceActive : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
           border: active
-              ? Border.all(color: Colors.white.withValues(alpha: 0.1), width: 0.8)
+              ? Border.all(
+                  color: Colors.white.withValues(alpha: AppAlpha.subtle),
+                  width: 0.8)
               : null,
         ),
         child: Text(
@@ -115,8 +118,8 @@ class _TabButton extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: active ? AppColors.textPrimary : AppColors.textMuted,
-            fontSize: 12.5,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            fontSize: AppType.bodySize,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
             letterSpacing: -0.1,
             fontFeatures: kTabularFigures,
           ),
