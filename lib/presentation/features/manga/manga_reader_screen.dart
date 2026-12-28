@@ -12,6 +12,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/desktop_platform.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/reader_page_math.dart';
 import '../../../data/models/library_models.dart';
 import '../../../data/models/manga_models.dart';
 import '../../../providers/app_providers.dart';
@@ -61,6 +62,13 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 
   final Map<int, double> _aspectRatios = {};
   final Set<int> _precachedIndices = {};
+
+  // Kunci per halaman untuk mengukur posisi item yang benar-benar
+  // ter-layout, supaya halaman aktif tidak ditebak dari akumulasi
+  // perkiraan tinggi.
+  final Map<int, GlobalKey> _pageKeys = {};
+  bool _visibleCheckScheduled = false;
+  bool _ratioRebuildScheduled = false;
   Timer? _savePageTimer;
 
   // Auto-scroll Webtoon halus (1x / 1.5x / 2x) + prefetch chapter berikutnya
@@ -157,6 +165,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
       _hasError = false;
       _aspectRatios.clear();
       _precachedIndices.clear();
+      _pageKeys.clear();
     });
 
     final ch = await ref.read(mangaRepositoryProvider).fetchChapterDetail(widget.chapterId);
@@ -296,44 +305,96 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     );
   }
 
-  double _estimatedPageHeight(int index, double screenWidth) {
-    final ratio = _aspectRatios[index] ?? 0.68;
-    return (screenWidth / ratio).clamp(220.0, screenWidth * 4.5);
+  /// Lebar tampil halaman: penuh di ponsel, dibatasi 860 di desktop.
+  /// Satu basis untuk tinggi halaman, placeholder, jump, dan decode.
+  double _readerDisplayWidth() {
+    final width = MediaQuery.sizeOf(context).width;
+    return (isDesktopPlatform && width > 860) ? 860.0 : width;
   }
 
+  /// Tinggi halaman [index] dari rumus tunggal reader_page_math.
+  /// Rasio asli dipakai begitu diketahui; sebelumnya asumsi default.
+  double _pageHeight(int index) => readerPageHeight(
+        displayWidth: _readerDisplayWidth(),
+        aspectRatio: _aspectRatios[index],
+      );
+
+  List<double> _allPageHeights(int total) =>
+      List<double>.generate(total, _pageHeight);
+
   void _onWebtoonScroll() {
+    // Ukur setelah layout frame ini selesai supaya posisi item yang
+    // dibaca adalah posisi terbaru, bukan sisa frame sebelumnya.
+    if (_visibleCheckScheduled) return;
+    _visibleCheckScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _visibleCheckScheduled = false;
+      if (mounted) _updateCurrentPageFromVisible();
+    });
+  }
+
+  void _updateCurrentPageFromVisible() {
     final ch = _chapter;
-    if (ch == null || ch.imageUrls.isEmpty || !_webtoonScroll.hasClients) return;
+    if (ch == null || ch.imageUrls.isEmpty || !_webtoonScroll.hasClients) {
+      return;
+    }
+    final total = ch.imageUrls.length;
+    final probeY = MediaQuery.sizeOf(context).height * 0.28;
 
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final targetY = _webtoonScroll.offset + MediaQuery.sizeOf(context).height * 0.28;
-    var acc = 0.0;
-    var found = ch.imageUrls.length - 1;
-    for (var i = 0; i < ch.imageUrls.length; i++) {
-      final h = _estimatedPageHeight(i, screenWidth);
-      if (targetY < acc + h) {
-        found = i;
-        break;
+    int? found;
+    if (!_isZoomed) {
+      // Halaman aktif dari rentang item yang benar-benar terlihat.
+      final spans = <ReaderPageSpan>[];
+      for (final entry in _pageKeys.entries) {
+        final ctx = entry.value.currentContext;
+        if (ctx == null) continue;
+        final box = ctx.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+        spans.add((
+          index: entry.key,
+          top: box.localToGlobal(Offset.zero).dy,
+          height: box.size.height,
+        ));
       }
-      acc += h;
+      found = readerPageAtProbe(spans, probeY);
     }
+    // Fallback (zoom aktif atau belum ada item terukur): akumulasi
+    // tinggi dari rumus yang sama dengan placeholder dan jump.
+    found ??= readerPageAtOffset(
+      _allPageHeights(total),
+      _webtoonScroll.offset + probeY,
+    );
 
-    if (found != _currentPage) {
-      setState(() => _currentPage = found);
-      _precacheAhead(found);
-      _scheduleSavePageProgress(found);
+    final clamped = found.clamp(0, total - 1);
+    if (clamped != _currentPage) {
+      setState(() => _currentPage = clamped);
+      _precacheAhead(clamped);
+      _scheduleSavePageProgress(clamped);
     }
+  }
+
+  /// Rasio asli halaman baru diketahui: catat dan jadwalkan satu
+  /// rebuild ter-batch supaya tinggi item terkunci ke nilai asli.
+  /// Tinggi gambar yang sudah tampil memang segitu, jadi tidak ada
+  /// lompatan layout; yang berubah hanya placeholder halaman lain
+  /// yang rasio-nya ikut diketahui dan basis hitungan progress.
+  void _onAspectRatioKnown(int index, double ratio) {
+    if (_aspectRatios[index] == ratio) return;
+    _aspectRatios[index] = ratio;
+    if (_ratioRebuildScheduled || !mounted) return;
+    _ratioRebuildScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _ratioRebuildScheduled = false;
+      if (mounted) setState(() {});
+    });
   }
 
   void _jumpWebtoonToPage(int index, {bool animate = true}) {
     final ch = _chapter;
     if (ch == null || !_webtoonScroll.hasClients) return;
-    final clamped = index.clamp(0, (ch.imageUrls.length - 1).clamp(0, 99999));
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    var offset = 0.0;
-    for (var i = 0; i < clamped; i++) {
-      offset += _estimatedPageHeight(i, screenWidth);
-    }
+    final total = ch.imageUrls.length;
+    final clamped = index.clamp(0, (total - 1).clamp(0, 99999));
+    final offset = readerOffsetForPage(_allPageHeights(total), clamped);
     final maxScroll = _webtoonScroll.position.maxScrollExtent;
     final target = offset.clamp(0.0, maxScroll > 0 ? maxScroll : offset);
     if (animate) {
@@ -345,17 +406,25 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     } else {
       _webtoonScroll.jumpTo(target);
     }
+    // Koreksi sekali setelah layout: kalau halaman tujuan sudah
+    // ter-build, sejajarkan tepi atasnya persis. Ini menutup sisa
+    // selisih perkiraan untuk halaman yang rasio-nya belum diketahui
+    // saat offset dihitung.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_webtoonScroll.hasClients) return;
+      final ctx = _pageKeys[clamped]?.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(ctx, alignment: 0);
+      }
+    });
   }
 
   /// Lebar decode halaman komik: lebar tampil x devicePixelRatio.
   /// Kualitas visual sama, RAM decode turun drastis untuk halaman webtoon
   /// resolusi besar yang sebelumnya ter-decode utuh.
   int _readerDecodeWidth() {
-    final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final displayWidth =
-        (isDesktopPlatform && size.width > 860) ? 860.0 : size.width;
-    return (displayWidth * dpr).ceil();
+    return (_readerDisplayWidth() * dpr).ceil();
   }
 
   void _precacheAhead(int currentIndex) {
@@ -573,14 +642,15 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                       } else {
                         child = _FullResReaderPage(
                           key: ValueKey('wt-${widget.chapterId}-$index'),
+                          measureKey:
+                              _pageKeys.putIfAbsent(index, GlobalKey.new),
                           url: chapter.imageUrls[index],
                           pageNumber: index + 1,
+                          displayWidth: _readerDisplayWidth(),
+                          pageHeight: _pageHeight(index),
                           cachedAspectRatio: _aspectRatios[index],
-                          onAspectRatioKnown: (ratio) {
-                            if (_aspectRatios[index] != ratio) {
-                              _aspectRatios[index] = ratio;
-                            }
-                          },
+                          onAspectRatioKnown: (ratio) =>
+                              _onAspectRatioKnown(index, ratio),
                         );
                       }
                       if (isDesktopPlatform && screenW > 860) {
@@ -919,14 +989,26 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
 class _FullResReaderPage extends StatefulWidget {
   const _FullResReaderPage({
     super.key,
+    required this.measureKey,
     required this.url,
     required this.pageNumber,
+    required this.displayWidth,
+    required this.pageHeight,
     required this.onAspectRatioKnown,
     this.cachedAspectRatio,
   });
 
+  /// Kunci untuk mengukur rentang halaman ini di layar.
+  final GlobalKey measureKey;
   final String url;
   final int pageNumber;
+
+  /// Lebar dan tinggi tampil dari rumus tunggal reader_page_math.
+  /// [pageHeight] memakai rasio asli bila [cachedAspectRatio] ada,
+  /// kalau belum memakai asumsi default yang sama dengan hitungan
+  /// progress dan jump.
+  final double displayWidth;
+  final double pageHeight;
   final ValueChanged<double> onAspectRatioKnown;
   final double? cachedAspectRatio;
 
@@ -936,18 +1018,30 @@ class _FullResReaderPage extends StatefulWidget {
 
 class _FullResReaderPageState extends State<_FullResReaderPage> {
   int _retryCount = 0;
+  bool _ratioResolveStarted = false;
+
+  @override
+  void didUpdateWidget(_FullResReaderPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) _ratioResolveStarted = false;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final placeholderHeight =
-        (screenWidth / (widget.cachedAspectRatio ?? 0.68)).clamp(240.0, 900.0);
-    final displayWidth =
-        (isDesktopPlatform && screenWidth > 860) ? 860.0 : screenWidth;
     final decodeWidth =
-        (displayWidth * MediaQuery.devicePixelRatioOf(context)).ceil();
+        (widget.displayWidth * MediaQuery.devicePixelRatioOf(context)).ceil();
+    // Rasio asli sudah diketahui: kunci tinggi item persis ke nilai
+    // itu supaya layout dan hitungan progress tidak pernah bergeser.
+    // Belum diketahui: gambar tampil setinggi alaminya, placeholder
+    // dan error memakai pageHeight dari rumus yang sama.
+    final lockedHeight =
+        widget.cachedAspectRatio != null ? widget.pageHeight : null;
 
-    return CachedNetworkImage(
+    return SizedBox(
+      key: widget.measureKey,
+      width: widget.displayWidth,
+      height: lockedHeight,
+      child: CachedNetworkImage(
       key: ValueKey('${widget.url}#$_retryCount'),
       imageUrl: widget.url,
       cacheManager: readerCacheManager,
@@ -974,7 +1068,7 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
       },
       placeholder: (context, _) => Container(
         width: double.infinity,
-        height: placeholderHeight,
+        height: widget.pageHeight,
         color: AppColors.bgDeep,
         alignment: Alignment.center,
         child: Column(
@@ -1003,7 +1097,7 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
       ),
       errorWidget: (context, _, __) => Container(
         width: double.infinity,
-        height: 240,
+        height: widget.pageHeight,
         color: AppColors.bgDeep,
         alignment: Alignment.center,
         padding: const EdgeInsets.all(16),
@@ -1020,7 +1114,12 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
             OutlinedButton(
               onPressed: () async {
                 await readerCacheManager.removeFile(widget.url);
-                if (mounted) setState(() => _retryCount++);
+                if (mounted) {
+                  setState(() {
+                    _retryCount++;
+                    _ratioResolveStarted = false;
+                  });
+                }
               },
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
@@ -1033,10 +1132,13 @@ class _FullResReaderPageState extends State<_FullResReaderPage> {
           ],
         ),
       ),
+      ),
     );
   }
 
   void _resolveNaturalRatio(ImageProvider provider) {
+    if (_ratioResolveStarted) return;
+    _ratioResolveStarted = true;
     final stream = provider.resolve(ImageConfiguration.empty);
     late final ImageStreamListener listener;
     listener = ImageStreamListener(
