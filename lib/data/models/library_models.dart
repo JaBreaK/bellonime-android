@@ -1,4 +1,5 @@
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/reader_page_math.dart';
 
 class BookmarkItem {
   const BookmarkItem({
@@ -148,7 +149,8 @@ class HistoryItem {
 
   static HistoryItem? fromJson(Map<String, dynamic> json) {
     final src = MediaSource.fromId(json['source']?.toString());
-    final entryId = (json['entryId'] ?? json['episodeId'] ?? '').toString().trim();
+    final entryId =
+        (json['entryId'] ?? json['episodeId'] ?? '').toString().trim();
     if (src == null || entryId.isEmpty) return null;
     return HistoryItem(
       entryId: entryId,
@@ -157,9 +159,14 @@ class HistoryItem {
       seriesTitle: (json['seriesTitle'] ?? json['animeTitle'] ?? '').toString(),
       poster: (json['poster'] ?? '').toString(),
       source: src,
-      watchedAt: json['watchedAt'] is num ? (json['watchedAt'] as num).toInt() : 0,
-      lastPageIndex: json['lastPageIndex'] is num ? (json['lastPageIndex'] as num).toInt() : null,
-      totalPages: json['totalPages'] is num ? (json['totalPages'] as num).toInt() : null,
+      watchedAt:
+          json['watchedAt'] is num ? (json['watchedAt'] as num).toInt() : 0,
+      lastPageIndex: json['lastPageIndex'] is num
+          ? (json['lastPageIndex'] as num).toInt()
+          : null,
+      totalPages: json['totalPages'] is num
+          ? (json['totalPages'] as num).toInt()
+          : null,
       lastPositionSeconds: json['lastPositionSeconds'] is num
           ? (json['lastPositionSeconds'] as num).toInt()
           : null,
@@ -185,14 +192,21 @@ class EntryProgress {
     required this.position,
     required this.total,
     required this.updatedAt,
+    this.anchor,
   });
 
-  /// Anime: detik terakhir; Komik: halaman 1-based (`lastPageIndex + 1`).
+  /// Anime: detik terakhir; Komik: halaman 1-based (`anchor.page + 1`).
+  /// Untuk komik ini proyeksi dari [anchor], bukan sumber kebenaran.
   final int position;
 
   /// Anime: durasi total (detik); Komik: jumlah total halaman.
   final int total;
   final int updatedAt;
+
+  /// Anchor tempat terakhir membaca (komik saja). Satu sumber
+  /// kebenaran progress komik; null untuk anime dan data lama yang
+  /// belum termigrasi.
+  final ReaderAnchor? anchor;
 
   static String keyOf(MediaSource source, String entryId) =>
       '${source.id}::$entryId';
@@ -205,17 +219,41 @@ class EntryProgress {
   bool get isAnimeCompleted => total > 20 && position >= total * 0.92;
   bool get isMangaCompleted => total > 0 && position >= total;
 
-  Map<String, dynamic> toJson() => {
+  /// Field lama p/t/u selalu ditulis sebagai proyeksi 1-based dari
+  /// anchor supaya versi lama (downgrade) membaca halaman yang sama;
+  /// anchor lengkap ada di field tambahan `r` (v=2).
+  Map<String, dynamic> toJson() {
+    final a = anchor;
+    if (a == null) {
+      return {
         'p': position,
         't': total,
         'u': updatedAt,
       };
+    }
+    return {
+      'p': a.page + 1,
+      't': a.total > 0 ? a.total : total,
+      'u': a.updatedAt,
+      'r': a.toJson(),
+    };
+  }
 
   static EntryProgress? fromJson(dynamic raw) {
     if (raw is! Map) return null;
     final p = raw['p'] is num ? (raw['p'] as num).toInt() : 0;
     final t = raw['t'] is num ? (raw['t'] as num).toInt() : 0;
     final u = raw['u'] is num ? (raw['u'] as num).toInt() : 0;
+    final anchor = ReaderAnchor.fromJson(raw['r']);
+    if (anchor != null) {
+      // Anchor sumber kebenaran; p/t/u hanya proyeksi.
+      return EntryProgress(
+        position: anchor.page + 1,
+        total: anchor.total > 0 ? anchor.total : t,
+        updatedAt: anchor.updatedAt,
+        anchor: anchor,
+      );
+    }
     if (p <= 0 && t <= 0) return null;
     return EntryProgress(position: p, total: t, updatedAt: u);
   }
@@ -288,7 +326,8 @@ class AppNotificationItem {
       seriesId: (json['seriesId'] ?? '').toString().trim(),
       entryId: json['entryId']?.toString().trim(),
       poster: (json['poster'] ?? '').toString().trim(),
-      createdAt: json['createdAt'] is num ? (json['createdAt'] as num).toInt() : 0,
+      createdAt:
+          json['createdAt'] is num ? (json['createdAt'] as num).toInt() : 0,
       read: json['read'] == true,
     );
   }

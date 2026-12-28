@@ -71,12 +71,21 @@ class QualityOption {
     required this.label,
     required this.chipLabel,
     required this.candidates,
+    this.rungId,
   });
 
   final String id;
   final String label;
   final String chipLabel;
   final List<StreamCandidate> candidates;
+
+  /// Tingkat tangga resolusi opsi ini (lihat qualityLadder). Untuk opsi
+  /// eksplisit sama dengan [id]. Untuk Auto: tingkat tertinggi yang
+  /// tersedia, karena antrean Auto hanya berisi tingkat itu; turun ke
+  /// tingkat berikutnya wajib konfirmasi pengguna. Null bila tidak ada
+  /// resolusi eksplisit sama sekali (semua kandidat resolusinya tidak
+  /// diketahui), jadi tidak ada tingkat di bawahnya.
+  final String? rungId;
 }
 
 /// Skor stabilitas/kecepatan host berbasis uji live anime lama & terbaru (makin kecil makin baik).
@@ -163,20 +172,17 @@ int _qualitySortRank(String id) => switch (id) {
       _ => 10,
     };
 
-/// Rank preferensi resolusi saat memilih kandidat otomatis di mode `Auto`:
-/// Auto/1080p/720p diutamakan agar tajam & tetap memilih host tercepat lebih dulu.
-int _autoQualityPreference(String id) => switch (id) {
-      'auto' => 0,
-      '1080p' => 1,
-      '720p' => 2,
-      '480p' => 3,
-      '360p' => 4,
-      '4k' => 5,
-      _ => 6,
-    };
-
-/// Bangun daftar kualitas sederhana (`Auto (Terbaik)`, `1080p`, `720p`, `480p`, `360p`)
+/// Bangun daftar kualitas sederhana (`Auto`, `1080p`, `720p`, `480p`, `360p`)
 /// lengkap dengan antrean kandidat server yang sudah diurutkan untuk auto-failover.
+///
+/// Auto mengikuti tangga resolusi: antreannya hanya berisi kandidat satu
+/// tingkat, yaitu tingkat tertinggi yang tersedia, ditambah kandidat yang
+/// resolusinya tidak diketahui (URL default dan grup non-tangga seperti
+/// `unknown`). Kandidat tingkat lebih rendah tidak masuk antrean Auto,
+/// jadi failover Auto tidak pernah turun resolusi diam diam: semua server
+/// tingkat itu mati berarti berhenti dan minta konfirmasi turun satu
+/// tingkat (lihat nextLowerQuality). Di dalam satu tingkat, urutan tetap
+/// prioritas host tercepat.
 List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
   final byQuality = <String, List<StreamCandidate>>{};
   final seenPerQuality = <String, Set<String>>{};
@@ -222,35 +228,53 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
     list.sort((a, b) => a.priority.compareTo(b.priority));
   }
 
-  // Susun antrean komprehensif untuk `Auto (Terbaik)` dari seluruh kandidat episode.
+  // Tingkat tertinggi tangga yang benar benar tersedia di episode ini.
+  String? topRungId;
+  for (final rung in qualityLadder) {
+    if ((byQuality[rung] ?? const []).isNotEmpty) {
+      topRungId = rung;
+      break;
+    }
+  }
+
+  // Antrean Auto = satu tingkat saja: tingkat tertinggi di atas, plus
+  // kandidat resolusi tidak diketahui (default dan grup non-tangga).
+  // Kandidat tingkat lebih rendah sengaja tidak dimasukkan supaya
+  // failover tidak bisa menyeberang tingkat tanpa konfirmasi.
   final autoQueue = <StreamCandidate>[];
   final autoSeen = <String>{};
   void pushAuto(StreamCandidate c) {
     if (autoSeen.add(c.serverId)) autoQueue.add(c);
   }
 
-  final allCandidates = <StreamCandidate>[
-    if (defaultCandidate != null) defaultCandidate,
-    for (final list in byQuality.values) ...list,
-  ];
-  allCandidates.sort((a, b) {
-    final pCmp = a.priority.compareTo(b.priority);
-    if (pCmp != 0) return pCmp;
-    return _autoQualityPreference(a.qualityKey)
-        .compareTo(_autoQualityPreference(b.qualityKey));
-  });
-  for (final c in allCandidates) {
-    pushAuto(c);
+  if (defaultCandidate != null) pushAuto(defaultCandidate);
+  for (final entry in byQuality.entries) {
+    if (qualityLadder.contains(entry.key)) continue;
+    for (final c in entry.value) {
+      pushAuto(c);
+    }
   }
+  if (topRungId != null) {
+    for (final c in byQuality[topRungId]!) {
+      pushAuto(c);
+    }
+  }
+  // Di dalam satu tingkat, host tercepat dulu.
+  autoQueue.sort((a, b) => a.priority.compareTo(b.priority));
 
   if (autoQueue.isEmpty) return const [];
 
   final options = <QualityOption>[
     QualityOption(
       id: 'auto',
-      label: _qualityDisplayLabel('auto'),
-      chipLabel: _qualityChipLabel('auto'),
+      label: topRungId == null
+          ? _qualityDisplayLabel('auto')
+          : 'Auto (${_qualityDisplayLabel(topRungId)})',
+      chipLabel: topRungId == null
+          ? _qualityChipLabel('auto')
+          : 'Auto · ${_qualityChipLabel(topRungId)}',
       candidates: autoQueue,
+      rungId: topRungId,
     ),
   ];
 
@@ -267,6 +291,7 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
         label: _qualityDisplayLabel(qId),
         chipLabel: _qualityChipLabel(qId),
         candidates: list,
+        rungId: qualityLadder.contains(qId) ? qId : null,
       ),
     );
   }
@@ -314,44 +339,96 @@ QualityOption? pickInitialQuality(
 /// ada, mis. "File no longer accessible"). Satu sumber pola dipakai bersama
 /// oleh deteksi Dart di bawah dan regex JavaScript di video bridge, supaya
 /// keduanya tidak pernah berbeda.
-const List<String> deadEmbedTextPatterns = [
+///
+/// Pola kuat menyebut subjek file/video secara eksplisit dan boleh gagal
+/// seketika. Pola lemah ("error loading media", "no longer available"
+/// tanpa subjek, "tidak tersedia") bisa muncul di halaman yang sebenarnya
+/// hidup atau gangguan sesaat, jadi hanya sinyal penguat: video bridge
+/// baru melaporkan mati bila pola lemah masih ada dan tetap tidak ada
+/// video playable pada cek berikutnya.
+const List<String> deadEmbedStrongTextPatterns = [
   r'file\s+no\s+longer\s+(?:accessible|available)',
-  r'no\s+longer\s+(?:accessible|available)',
-  r'(?:file|video)\s+(?:not\s+found|was\s+deleted|has\s+been\s+(?:deleted|removed)|does\s+not\s+exist|removed|deleted|expired|unavailable)',
+  r'(?:file|video)\s+(?:not\s+found|was\s+deleted|has\s+been\s+(?:deleted|removed)|does\s+not\s+exist|removed|deleted)',
   r'(?:file|video)\s+is\s+no\s+longer\s+(?:available|accessible)',
-  r'this\s+(?:file|video)\s+(?:is\s+unavailable|has\s+been\s+(?:deleted|removed)|does\s+not\s+exist)',
-  r'(?:file|video)\s+you\s+(?:are\s+)?looking\s+for',
-  r'error\s+loading\s+media',
-  r'(?:file|video)\s+(?:tidak\s+ditemukan|tidak\s+tersedia|sudah\s+dihapus|telah\s+dihapus|tidak\s+dapat\s+diakses)',
+  r'this\s+(?:file|video)\s+(?:has\s+been\s+(?:deleted|removed)|does\s+not\s+exist)',
+  r'(?:file|video)\s+(?:tidak\s+ditemukan|sudah\s+dihapus|telah\s+dihapus|tidak\s+dapat\s+diakses)',
 ];
 
-final RegExp _deadEmbedTextRx = RegExp(
-  deadEmbedTextPatterns.join('|'),
+const List<String> deadEmbedWeakTextPatterns = [
+  r'no\s+longer\s+(?:accessible|available)',
+  r'(?:file|video)\s+(?:expired|unavailable)',
+  r'this\s+(?:file|video)\s+is\s+unavailable',
+  r'(?:file|video)\s+you\s+(?:are\s+)?looking\s+for',
+  r'error\s+loading\s+media',
+  r'(?:file|video)\s+tidak\s+tersedia',
+];
+
+/// Semua pola (kuat + lemah), untuk pemakai yang hanya butuh daftar gabungan.
+const List<String> deadEmbedTextPatterns = [
+  ...deadEmbedStrongTextPatterns,
+  ...deadEmbedWeakTextPatterns,
+];
+
+enum DeadEmbedSignal { none, weak, strong }
+
+final RegExp _deadEmbedStrongRx = RegExp(
+  deadEmbedStrongTextPatterns.join('|'),
   caseSensitive: false,
 );
 
-/// True kalau teks halaman embed menunjukkan file mati. Video yang benar
-/// benar bisa diputar selalu menang: halaman player yang hidup tidak pernah
-/// dianggap mati hanya karena ada teks mirip di sekitarnya.
-bool isDeadEmbedPageText(String text, {required bool hasPlayableVideo}) {
-  if (hasPlayableVideo) return false;
+final RegExp _deadEmbedWeakRx = RegExp(
+  deadEmbedWeakTextPatterns.join('|'),
+  caseSensitive: false,
+);
+
+/// Klasifikasi teks halaman embed. Video yang benar benar bisa diputar
+/// selalu menang: halaman player yang hidup tidak pernah dianggap mati
+/// hanya karena ada teks mirip di sekitarnya. Teks panjang halaman normal
+/// juga bukan halaman mati walau memuat frasa mirip.
+DeadEmbedSignal classifyDeadEmbedText(
+  String text, {
+  required bool hasPlayableVideo,
+}) {
+  if (hasPlayableVideo) return DeadEmbedSignal.none;
   final trimmed = text.trim();
-  if (trimmed.isEmpty || trimmed.length > 1500) return false;
-  return _deadEmbedTextRx.hasMatch(trimmed);
+  if (trimmed.isEmpty || trimmed.length > 1500) return DeadEmbedSignal.none;
+  if (_deadEmbedStrongRx.hasMatch(trimmed)) return DeadEmbedSignal.strong;
+  if (_deadEmbedWeakRx.hasMatch(trimmed)) return DeadEmbedSignal.weak;
+  return DeadEmbedSignal.none;
 }
 
-/// Tangga resolusi eksplisit dari tinggi ke rendah. `auto` bukan anak
-/// tangga: antreannya campuran semua resolusi.
+/// True hanya untuk pola kuat: halaman embed yang boleh dianggap mati
+/// seketika. Pola lemah butuh konfirmasi cek berikutnya di video bridge.
+bool isDeadEmbedPageText(String text, {required bool hasPlayableVideo}) =>
+    classifyDeadEmbedText(text, hasPlayableVideo: hasPlayableVideo) ==
+    DeadEmbedSignal.strong;
+
+/// Tangga resolusi eksplisit dari tinggi ke rendah. Auto mengikuti
+/// tangga ini: antreannya hanya tingkat tertinggi yang tersedia (lihat
+/// QualityOption.rungId), dan menyeberang ke tingkat berikutnya wajib
+/// konfirmasi pengguna.
 const List<String> qualityLadder = ['4k', '1080p', '720p', '480p', '360p'];
 
-/// Opsi satu tingkat di bawah [currentId] yang benar benar tersedia di
-/// [options], atau null kalau sudah paling rendah / sedang di Auto.
-/// Turunnya bertahap: 1080p ke 720p, bukan langsung ke Auto atau 360p.
+/// Opsi satu tingkat di bawah posisi [currentId] yang benar benar
+/// tersedia di [options], atau null kalau sudah paling rendah. Untuk
+/// Auto, posisinya adalah tingkat awalnya (rungId opsi Auto), jadi Auto
+/// yang mulai di 1080p turunnya ke 720p setelah konfirmasi, sama seperti
+/// resolusi eksplisit. Turunnya bertahap, tidak melompat tingkat yang
+/// tersedia.
 QualityOption? nextLowerQuality(
   List<QualityOption> options,
   String currentId,
 ) {
-  final idx = qualityLadder.indexOf(currentId.trim().toLowerCase());
+  final normalized = currentId.trim().toLowerCase();
+  var idx = qualityLadder.indexOf(normalized);
+  if (idx < 0 && normalized == 'auto') {
+    for (final opt in options) {
+      if (opt.id == 'auto' && opt.rungId != null) {
+        idx = qualityLadder.indexOf(opt.rungId!);
+        break;
+      }
+    }
+  }
   if (idx < 0) return null;
   for (var i = idx + 1; i < qualityLadder.length; i++) {
     for (final opt in options) {

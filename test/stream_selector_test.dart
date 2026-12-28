@@ -1,3 +1,4 @@
+import 'package:bellonime/core/utils/failover_logic.dart';
 import 'package:bellonime/core/utils/stream_selector.dart';
 import 'package:bellonime/core/utils/video_bridge_script.dart';
 import 'package:bellonime/data/models/anime_models.dart';
@@ -108,10 +109,18 @@ void main() {
       expect(q480Ids, isNot(contains('s-dead')));
       expect(q480Ids.first, 's-od480');
 
-      // Di Auto, default Blogger & host cepat selalu sebelum Mega
+      // Auto ikut tangga resolusi: antreannya hanya tingkat tertinggi
+      // (1080p) + kandidat resolusi tak diketahui (default/unknown).
+      // Kandidat 720p/480p tidak masuk Auto, jadi tidak bisa dicoba
+      // sebelum 1080p habis dan pengguna mengonfirmasi turun.
       final autoIds = options.first.candidates.map((c) => c.serverId).toList();
       expect(autoIds.first, 'direct:https://www.blogger.com/video.g?token=abc');
-      expect(autoIds.indexOf('s-vip'), lessThan(autoIds.indexOf('s-m720')));
+      expect(autoIds, contains('s-vip'));
+      expect(autoIds, contains('s-m1080'));
+      expect(autoIds, isNot(contains('s-m720')));
+      expect(autoIds, isNot(contains('s-od480')));
+      expect(autoIds.indexOf('s-vip'), lessThan(autoIds.indexOf('s-m1080')));
+      expect(nextLowerQuality(options, 'auto')?.id, '720p');
 
       // Di 720p, ondesuhd diprioritaskan di atas filelions & Mega 720p
       final q720 = options.firstWhere((o) => o.id == '720p');
@@ -152,6 +161,135 @@ void main() {
     });
   });
 
+  group('Auto tangga resolusi (F2)', () {
+    // Keputusan Ade: "Auto ikut tangga resolusi, turun harus konfirmasi".
+    // Antrean Auto hanya boleh berisi satu tingkat resolusi (tertinggi
+    // yang tersedia); kandidat tingkat lebih rendah tidak boleh dicoba
+    // sebelum tingkat di atasnya habis dan pengguna mengonfirmasi turun.
+    test('server 360p host cepat tidak mendahului 1080p host lambat di Auto',
+        () {
+      const detail = EpisodeDetail(
+        title: 'Ep 1',
+        animeId: 'x',
+        defaultStreamingUrl: '',
+        qualities: [
+          QualityServer(
+            title: '1080p',
+            serverList: [ServerItem(title: 'Mega 1080p', serverId: 's-m1080')],
+          ),
+          QualityServer(
+            title: '720p',
+            serverList: [ServerItem(title: 'filelions', serverId: 's-fl720')],
+          ),
+          QualityServer(
+            title: '360p',
+            serverList: [ServerItem(title: 'Blogspot', serverId: 's-blog360')],
+          ),
+        ],
+      );
+      final options = buildQualityOptions(detail);
+      final auto = options.firstWhere((o) => o.id == 'auto');
+      // Semua kandidat Auto se-resolusi di tingkat tertinggi.
+      expect(auto.candidates.map((c) => c.qualityKey).toSet(), {'1080p'});
+      expect(
+        auto.candidates.map((c) => c.serverId),
+        isNot(contains('s-blog360')),
+      );
+      expect(
+        auto.candidates.map((c) => c.serverId),
+        isNot(contains('s-fl720')),
+      );
+      // Batas konfirmasi antar tingkat: dari Auto, satu tingkat di bawah
+      // tingkat awal Auto adalah 720p (bukan langsung habis/null).
+      expect(nextLowerQuality(options, 'auto')?.id, '720p');
+    });
+
+    test('Auto mulai di 4K bila tersedia, turunnya ke 1080p', () {
+      const detail = EpisodeDetail(
+        title: 'Ep 1',
+        animeId: 'x',
+        defaultStreamingUrl: '',
+        qualities: [
+          QualityServer(
+            title: '4K',
+            serverList: [ServerItem(title: 'Mega 4K', serverId: 's-m4k')],
+          ),
+          QualityServer(
+            title: '1080p',
+            serverList: [ServerItem(title: 'Blogspot', serverId: 's-blog1080')],
+          ),
+        ],
+      );
+      final options = buildQualityOptions(detail);
+      final auto = options.firstWhere((o) => o.id == 'auto');
+      expect(auto.candidates.map((c) => c.qualityKey).toSet(), {'4k'});
+      expect(nextLowerQuality(options, 'auto')?.id, '1080p');
+    });
+
+    test('kandidat resolusi tak diketahui ikut tingkat tertinggi, bukan '
+        'membawa tingkat rendah masuk Auto', () {
+      const detail = EpisodeDetail(
+        title: 'Ep 1',
+        animeId: 'x',
+        defaultStreamingUrl: 'https://www.blogger.com/video.g?token=abc',
+        qualities: [
+          QualityServer(
+            title: 'unknown',
+            serverList: [ServerItem(title: 'VIP STREAMING', serverId: 's-vip')],
+          ),
+          QualityServer(
+            title: '720p',
+            serverList: [ServerItem(title: 'Mega 720p', serverId: 's-m720')],
+          ),
+          QualityServer(
+            title: '360p',
+            serverList: [ServerItem(title: 'Blogspot', serverId: 's-blog360')],
+          ),
+        ],
+      );
+      final options = buildQualityOptions(detail);
+      final auto = options.firstWhere((o) => o.id == 'auto');
+      final autoIds = auto.candidates.map((c) => c.serverId).toList();
+      // Default + unknown (resolusi tidak diketahui) bergabung di tingkat
+      // tertinggi (720p); 360p tidak ikut antrean Auto.
+      expect(autoIds, contains('direct:https://www.blogger.com/video.g?token=abc'));
+      expect(autoIds, contains('s-vip'));
+      expect(autoIds, contains('s-m720'));
+      expect(autoIds, isNot(contains('s-blog360')));
+      expect(nextLowerQuality(options, 'auto')?.id, '360p');
+    });
+
+    test('Auto tanpa resolusi eksplisit: tidak ada tingkat di bawahnya', () {
+      const detail = EpisodeDetail(
+        title: 'Ep 1',
+        animeId: 'x',
+        defaultStreamingUrl: 'https://www.blogger.com/video.g?token=xyz',
+      );
+      final options = buildQualityOptions(detail);
+      expect(options.map((o) => o.id).toList(), ['auto']);
+      expect(options.first.candidates, isNotEmpty);
+      expect(nextLowerQuality(options, 'auto'), isNull);
+    });
+
+    test('Auto di tingkat terendah: tidak ada turun lagi', () {
+      const detail = EpisodeDetail(
+        title: 'Ep 1',
+        animeId: 'x',
+        defaultStreamingUrl: '',
+        qualities: [
+          QualityServer(
+            title: '360p',
+            serverList: [ServerItem(title: 'Blogspot', serverId: 's-blog360')],
+          ),
+        ],
+      );
+      final options = buildQualityOptions(detail);
+      final auto = options.firstWhere((o) => o.id == 'auto');
+      expect(auto.candidates.map((c) => c.qualityKey).toSet(), {'360p'});
+      expect(nextLowerQuality(options, 'auto'), isNull);
+    });
+  });
+
   group('buildVideoBridgeScript', () {
     test('embeds target resume position minus 3s context buffer, ended flag & soft-404 detector', () {
       final script = buildVideoBridgeScript(resumeSeconds: 125, nonce: 'testnonce0123456789abcdef');
@@ -169,15 +307,14 @@ void main() {
 
   group('isDeadEmbedPageText', () {
     test('detects dead embed pages including File no longer accessible', () {
+      // Hanya pola kuat yang gagal seketika. Frasa lemah seperti
+      // "error loading media" / "tidak tersedia" sekarang sinyal penguat
+      // yang butuh konfirmasi cek berikutnya (lihat classifyDeadEmbedText).
       for (final text in [
         'File no longer accessible',
         'This file was deleted',
         'Video not found',
         'File not found',
-        'This video is unavailable',
-        'The file you are looking for does not exist',
-        'Error loading media: File could not be played',
-        'Video tidak tersedia',
         'File sudah dihapus',
       ]) {
         expect(
@@ -251,6 +388,216 @@ void main() {
       final sparse = [opt('auto'), opt('1080p'), opt('480p')];
       expect(nextLowerQuality(sparse, '1080p')?.id, '480p');
       expect(nextLowerQuality(sparse, '4k')?.id, '1080p');
+    });
+  });
+
+  group('FailoverAttemptTracker', () {
+    test('event dari attempt lama diabaikan setelah attempt baru mulai', () {
+      final tracker = FailoverAttemptTracker();
+      final first = tracker.beginAttempt();
+      expect(tracker.isCurrent(first), isTrue);
+      final second = tracker.beginAttempt();
+      expect(second, greaterThan(first));
+      expect(tracker.isCurrent(first), isFalse);
+      expect(tracker.isCurrent(second), isTrue);
+    });
+  });
+
+  group('watchdog playable evidence', () {
+    test('progress halaman saja bukan bukti playable', () {
+      // Halaman termuat 100% tapi tidak ada video playable: tetap gagal
+      // setelah batas akhir, tidak menggantung.
+      expect(
+        watchdogDecision(
+          elapsed: const Duration(seconds: 20),
+          pageProgress: 100,
+          hasPlayableEvidence: false,
+        ),
+        WatchdogDecision.fail,
+      );
+      // Di batas awal, halaman yang masih bergerak diberi waktu tambahan.
+      expect(
+        watchdogDecision(
+          elapsed: const Duration(seconds: 10),
+          pageProgress: 80,
+          hasPlayableEvidence: false,
+        ),
+        WatchdogDecision.wait,
+      );
+      // Halaman macet di bawah 35% gagal di batas awal seperti sebelumnya.
+      expect(
+        watchdogDecision(
+          elapsed: const Duration(seconds: 10),
+          pageProgress: 10,
+          hasPlayableEvidence: false,
+        ),
+        WatchdogDecision.fail,
+      );
+      // Bukti playable selalu menang.
+      expect(
+        watchdogDecision(
+          elapsed: const Duration(seconds: 30),
+          pageProgress: 0,
+          hasPlayableEvidence: true,
+        ),
+        WatchdogDecision.playable,
+      );
+    });
+
+    test('bukti playable butuh readyState cukup atau waktu bergerak', () {
+      expect(
+        isPlayableEvidence(readyState: 3, currentTime: 0, baselineTime: 0),
+        isTrue,
+      );
+      expect(
+        isPlayableEvidence(readyState: 2, currentTime: 2.5, baselineTime: 0),
+        isTrue,
+      );
+      expect(
+        isPlayableEvidence(readyState: 2, currentTime: 0, baselineTime: 0),
+        isFalse,
+      );
+      expect(
+        isPlayableEvidence(readyState: 1, currentTime: 5, baselineTime: 0),
+        isFalse,
+      );
+    });
+  });
+
+  group('classifyDeadEmbedText', () {
+    test('pola kuat langsung mati, pola lemah hanya sinyal penguat', () {
+      expect(
+        classifyDeadEmbedText('File no longer accessible',
+            hasPlayableVideo: false),
+        DeadEmbedSignal.strong,
+      );
+      expect(
+        classifyDeadEmbedText('This video has been deleted',
+            hasPlayableVideo: false),
+        DeadEmbedSignal.strong,
+      );
+      expect(
+        classifyDeadEmbedText('Error loading media: File could not be played',
+            hasPlayableVideo: false),
+        DeadEmbedSignal.weak,
+      );
+      expect(
+        classifyDeadEmbedText('This content is no longer available',
+            hasPlayableVideo: false),
+        DeadEmbedSignal.weak,
+      );
+      expect(
+        classifyDeadEmbedText('Video tidak tersedia', hasPlayableVideo: false),
+        DeadEmbedSignal.weak,
+      );
+      // Video playable selalu menang, termasuk atas pola kuat.
+      expect(
+        classifyDeadEmbedText('File no longer accessible',
+            hasPlayableVideo: true),
+        DeadEmbedSignal.none,
+      );
+      // isDeadEmbedPageText hanya untuk pola kuat (gagal seketika).
+      expect(
+        isDeadEmbedPageText('Error loading media', hasPlayableVideo: false),
+        isFalse,
+      );
+    });
+
+    test('bridge script mengonfirmasi pola lemah di cek berikutnya', () {
+      final script = buildVideoBridgeScript(
+        resumeSeconds: 0,
+        nonce: 'testnonce0123456789abcdef',
+      );
+      expect(script, contains('SOFT_DEAD_STRONG_RX'));
+      expect(script, contains('SOFT_DEAD_WEAK_RX'));
+      expect(script, contains('weakDeadSeen'));
+      expect(script, contains('setTimeout(checkSoftDead, 12000);'));
+      expect(script, contains('bellonimeVideoPlayable'));
+    });
+  });
+
+  group('MidWatchOfferTracker', () {
+    test('batal (nanti saja) boleh ditanya lagi setelah jeda, bukan penolakan',
+        () {
+      final tracker = MidWatchOfferTracker();
+      final t0 = DateTime(2026, 12, 28, 9);
+      tracker.recordSnooze('https://a.example/embed', t0);
+      // Segera setelah batal tidak langsung ditanya lagi (anti loop dialog).
+      expect(
+        tracker.shouldOffer('https://a.example/embed',
+            now: t0.add(const Duration(seconds: 5))),
+        isFalse,
+      );
+      // Setelah jeda, boleh ditanya lagi: batal bukan menolak permanen.
+      expect(
+        tracker.shouldOffer('https://a.example/embed',
+            now: t0.add(const Duration(seconds: 61))),
+        isTrue,
+      );
+    });
+
+    test('penolakan eksplisit tidak permanen bila error berulang/memburuk', () {
+      final tracker = MidWatchOfferTracker();
+      final t0 = DateTime(2026, 12, 28, 9);
+      tracker.recordDecline('https://a.example/embed', positionSeconds: 100);
+      expect(
+        tracker.shouldOffer('https://a.example/embed', now: t0),
+        isFalse,
+      );
+      // URL lain tidak ikut tertolak.
+      expect(
+        tracker.shouldOffer('https://b.example/embed', now: t0),
+        isTrue,
+      );
+      // Error berulang untuk URL yang sama: tawarkan lagi.
+      tracker.recordFailureWhileDeclined('https://a.example/embed');
+      expect(
+        tracker.shouldOffer('https://a.example/embed', now: t0),
+        isFalse,
+      );
+      tracker.recordFailureWhileDeclined('https://a.example/embed');
+      expect(
+        tracker.shouldOffer('https://a.example/embed', now: t0),
+        isTrue,
+      );
+    });
+
+    test('penolakan gugur setelah playback pulih jauh dari titik tolak', () {
+      final tracker = MidWatchOfferTracker();
+      final t0 = DateTime(2026, 12, 28, 9);
+      tracker.recordDecline('https://a.example/embed', positionSeconds: 100);
+      tracker.onProgress('https://a.example/embed', 105);
+      expect(
+        tracker.shouldOffer('https://a.example/embed', now: t0),
+        isFalse,
+      );
+      tracker.onProgress('https://a.example/embed', 115);
+      expect(
+        tracker.shouldOffer('https://a.example/embed', now: t0),
+        isTrue,
+      );
+    });
+  });
+
+  group('candidate lock & host down', () {
+    test('kandidat dikunci per pasangan kualitas+URL', () {
+      expect(
+        candidateTriedKey('1080p', 'https://a.example/embed'),
+        isNot(candidateTriedKey('720p', 'https://a.example/embed')),
+      );
+      expect(
+        candidateTriedKey('1080p', 'https://a.example/embed'),
+        candidateTriedKey('1080p', 'https://a.example/embed'),
+      );
+    });
+
+    test('hostDown hanya untuk error jaringan dan HTTP 5xx', () {
+      expect(marksHostDown(FailoverFailureKind.network), isTrue);
+      expect(marksHostDown(FailoverFailureKind.http5xx), isTrue);
+      expect(marksHostDown(FailoverFailureKind.timeoutNoPlayable), isFalse);
+      expect(marksHostDown(FailoverFailureKind.deadPage), isFalse);
+      expect(marksHostDown(FailoverFailureKind.mediaError), isFalse);
+      expect(marksHostDown(FailoverFailureKind.unsafeUrl), isFalse);
     });
   });
 }

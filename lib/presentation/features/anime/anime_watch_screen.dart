@@ -18,6 +18,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/desktop_platform.dart';
+import '../../../core/utils/failover_logic.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/stream_selector.dart';
 import '../../../core/utils/video_bridge_script.dart';
@@ -71,12 +72,25 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   QualityOption? _activeQuality;
   int _candidateIndex = 0;
   int _loadGeneration = 0;
+
+  /// Identitas percobaan failover aktif. Callback player dan pilihan
+  /// dialog membawa attemptId saat mereka dibuat; event/pilihan dari
+  /// attempt lama (player lama, dialog yang state-nya sudah berubah
+  /// karena ganti episode/kualitas) diabaikan.
+  final FailoverAttemptTracker _attempts = FailoverAttemptTracker();
+
+  /// Kandidat yang sudah dicoba, dikunci per pasangan kualitas+URL
+  /// (lihat candidateTriedKey) supaya turun resolusi tidak terblokir
+  /// URL yang sama di kualitas sebelumnya.
   final Set<String> _triedUrls = {};
+
+  /// Host yang terbukti down karena error jaringan/HTTP 5xx saja.
+  /// Halaman mati dan timeout tanpa bukti playable tidak masuk sini.
   final Set<String> _downHosts = {};
 
   String _activeStreamUrl = '';
   bool _resolvingServer = false;
-  String _statusNote = 'Mencari jalur tercepat...';
+  String _statusNote = 'Mencari server yang bisa diputar...';
   String? _serverError;
 
   // Pelacakan posisi detik video & auto-resume
@@ -91,7 +105,10 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   bool _playbackStarted = false;
   int? _playbackBaselineSeconds;
   bool _failoverDialogShowing = false;
-  String? _midWatchSwitchDeclinedUrl;
+
+  /// Aturan penawaran pindah server tengah nonton: batal beda dari
+  /// menolak, dan penolakan eksplisit tidak permanen membabi buta.
+  final MidWatchOfferTracker _midWatchOffers = MidWatchOfferTracker();
   Timer? _saveProgressTimer;
   int _lastFlushedSeconds = -1;
   int _prevReportedSeconds = -1;
@@ -114,8 +131,13 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   bool get _isAnyFullscreen => _isEmbedFullscreen || _isManualFullscreen;
 
   int get _totalUniqueCandidates {
-    if (_qualityOptions.isEmpty) return 0;
-    return _qualityOptions.first.candidates.length;
+    // Antrean Auto hanya berisi satu tingkat resolusi, jadi total server
+    // unik dihitung dari semua opsi, bukan hanya antrean Auto.
+    final ids = <String>{
+      for (final opt in _qualityOptions)
+        for (final c in opt.candidates) c.serverId,
+    };
+    return ids.length;
   }
 
   @override
@@ -263,6 +285,9 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
 
   void _onVideoProgress(int posSeconds, int durSeconds, bool resumed) {
     if (posSeconds >= 0) _lastPositionSeconds = posSeconds;
+    // Playback pulih jauh dari titik tolak pindah server: penolakan lama
+    // gugur, error berikutnya boleh ditawarkan lagi.
+    _midWatchOffers.onProgress(_activeStreamUrl, posSeconds);
     if (posSeconds > 0 && durSeconds > 0 && !_playbackStarted) {
       _playbackBaselineSeconds ??= posSeconds;
       if (posSeconds >= _playbackBaselineSeconds! + 3) {
@@ -317,6 +342,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     final targetId = targetEpisodeId ?? _episodeId;
     final keepOldPage = keepPage && _detail != null && targetId != _episodeId;
     final gen = ++_loadGeneration;
+    _attempts.beginAttempt();
     _triedUrls.clear();
     _downHosts.clear();
 
@@ -356,13 +382,13 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       _resumeSeconds = savedSec;
       _lastPositionSeconds = savedSec;
       _resetPlaybackTracking();
-      _midWatchSwitchDeclinedUrl = null;
+      _midWatchOffers.reset();
       _lastFlushedSeconds = -1;
       _prevReportedSeconds = -1;
       _totalDurationSeconds = savedDur;
       _shownResumeToast = false;
       _statusNote =
-          keepOldPage ? 'Memuat episode...' : 'Mencari jalur tercepat...';
+          keepOldPage ? 'Memuat episode...' : 'Mencari server yang bisa diputar...';
     });
 
     final detail = await ref
@@ -443,7 +469,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       );
     }
 
-    await _resolveFromQueue(initialQuality, startIndex: 0, note: 'Mencari jalur tercepat...');
+    await _resolveFromQueue(initialQuality, startIndex: 0, note: 'Mencari server yang bisa diputar...');
   }
 
   /// Cari dan muat kandidat server pertama yang valid secara otomatis, melewati URL duplikat/rusak.
@@ -453,6 +479,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     required String note,
   }) async {
     final gen = ++_loadGeneration;
+    _attempts.beginAttempt();
     setState(() {
       _activeQuality = option;
       _resolvingServer = true;
@@ -469,7 +496,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       if (url == null || url.isEmpty) continue;
       final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
       if (host.isNotEmpty && _downHosts.contains(host)) continue;
-      if (!_triedUrls.add(url)) continue;
+      if (!_triedUrls.add(candidateTriedKey(option.id, url))) continue;
 
       _resetPlaybackTracking();
       setState(() {
@@ -485,48 +512,90 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     await _onQualityExhausted(option);
   }
 
-  /// Semua server di resolusi [option] mati. Berhenti dan tanya pengguna:
-  /// turun satu tingkat resolusi, atau coba lagi resolusi yang sama.
-  /// Tidak ada lagi lompat diam diam ke Auto, dan penurunan darurat ini
-  /// tidak menimpa preferredQuality tersimpan.
+  /// Tidak ada server di tingkat resolusi [option] yang bisa diputar.
+  /// Berhenti dan tanya pengguna: turun satu tingkat resolusi, coba lagi
+  /// server yang sama, atau nanti saja. Ini berlaku juga untuk Auto,
+  /// yang antreannya hanya tingkat tertinggi yang tersedia, jadi Auto
+  /// tidak pernah turun resolusi diam diam. Di tingkat terendah tidak
+  /// ada turun lagi: jalan keluarnya coba lagi, pilih manual, atau nanti
+  /// saja. Penurunan darurat ini tidak menimpa preferredQuality
+  /// tersimpan; hanya pilihan manual di _selectQuality yang menulisnya.
+  /// Pilihan dialog hanya diterapkan bila attempt masih sama saat dialog
+  /// ditutup; kalau state sudah berubah (ganti episode/kualitas), pilihan
+  /// basi diabaikan.
   Future<void> _onQualityExhausted(QualityOption option) async {
+    final attemptId = _attempts.current;
     final lower = nextLowerQuality(_qualityOptions, option.id);
+    // Sampai sini dari tombol ganti server saat video masih jalan:
+    // jangan matikan stream yang sedang diputar hanya untuk bertanya.
+    // "Nanti saja" harus benar benar mempertahankan playback.
+    final keepCurrentStream = _playbackStarted && _activeStreamUrl.isNotEmpty;
     setState(() {
       _resolvingServer = false;
-      _activeStreamUrl = '';
-      _serverError = lower != null
-          ? 'Semua server ${option.chipLabel} mati.'
-          : 'Semua server ${option.chipLabel} mati. Coba lagi nanti.';
+      if (!keepCurrentStream) {
+        _activeStreamUrl = '';
+        _serverError = lower != null
+            ? 'Server ${option.chipLabel} tidak bisa diputar.'
+            : 'Server ${option.chipLabel} tidak bisa diputar. '
+                'Coba lagi untuk mencoba server yang sama.';
+      }
     });
-    if (lower == null || _failoverDialogShowing || !mounted) return;
+    if (_failoverDialogShowing || !mounted) return;
     _failoverDialogShowing = true;
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Semua server ${option.chipLabel} mati'),
+        title: Text('Server ${option.chipLabel} tidak bisa diputar'),
         content: Text(
-          'Tidak ada server ${option.chipLabel} yang bisa diputar. '
-          'Turun ke ${lower.chipLabel}?',
+          lower != null
+              ? 'Tidak ada server ${option.chipLabel} yang bisa diputar. '
+                  'Turun ke ${lower.chipLabel}? '
+                  'Pilihan kualitasmu tidak diubah.'
+              : 'Tidak ada server ${option.chipLabel} yang bisa diputar '
+                  'dan tidak ada resolusi lebih rendah. Coba lagi server '
+                  'yang sama atau pilih kualitas lain secara manual. '
+                  'Pilihan kualitasmu tidak diubah.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop('retry'),
-            child: Text('Coba lagi ${option.chipLabel}'),
+            onPressed: () => Navigator.of(ctx).pop('later'),
+            child: const Text('Nanti saja'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop('downgrade'),
-            child: Text('Turun ke ${lower.chipLabel}'),
-          ),
+          if (lower == null)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('manual'),
+              child: const Text('Pilih manual'),
+            ),
+          if (lower != null)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('retry'),
+              child: Text('Coba lagi ${option.chipLabel}'),
+            ),
+          if (lower != null)
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('downgrade'),
+              child: Text('Turun ke ${lower.chipLabel}'),
+            )
+          else
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop('retry'),
+              child: Text('Coba lagi ${option.chipLabel}'),
+            ),
         ],
       ),
     );
     _failoverDialogShowing = false;
-    if (!mounted) return;
-    if (choice == 'downgrade') {
+    if (!mounted || !_attempts.isCurrent(attemptId)) return;
+    if (choice == 'manual') {
+      _openQualitySheet();
+    } else if (choice == 'downgrade' && lower != null) {
       if (_lastPositionSeconds >= 5) {
         _resumeSeconds = _lastPositionSeconds;
         _shownResumeToast = true;
       }
+      // _triedUrls tidak dibersihkan: kuncinya per kualitas+URL, jadi
+      // kandidat kualitas bawah tidak terblokir percobaan kualitas ini.
+      // _downHosts juga tetap: isinya hanya host error jaringan/5xx.
       await _resolveFromQueue(
         lower,
         startIndex: 0,
@@ -538,7 +607,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       await _resolveFromQueue(
         option,
         startIndex: 0,
-        note: 'Mencari jalur ${option.chipLabel}...',
+        note: 'Mencari server ${option.chipLabel} yang bisa diputar...',
       );
     }
   }
@@ -560,48 +629,79 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   }
 
   /// Failover saat embed error HTTP/jaringan, halaman mati (soft-404),
-  /// atau macet sebelum video jalan. Kalau pengguna sudah benar benar
-  /// nonton, jangan pindah server sendiri: tawarkan pilihan saja.
-  Future<void> _handleAutoFailover(bool hostDown) async {
+  /// atau macet sebelum video jalan. Event dari attempt lama diabaikan.
+  /// Kalau pengguna sudah benar benar nonton, jangan pindah server
+  /// sendiri: tawarkan pilihan saja.
+  Future<void> _handleAutoFailover(
+    FailoverFailureKind kind, {
+    required int attemptId,
+  }) async {
+    if (!_attempts.isCurrent(attemptId)) return;
     final active = _activeQuality;
     if (active == null || _resolvingServer || _switchingEpisode) return;
     if (_playbackStarted) {
-      await _offerMidWatchSwitch(hostDown: hostDown);
+      await _offerMidWatchSwitch(kind: kind, attemptId: attemptId);
       return;
     }
-    if (hostDown) {
-      final failedHost = Uri.tryParse(_activeStreamUrl)?.host.toLowerCase() ?? '';
+    if (marksHostDown(kind)) {
+      final failedHost =
+          Uri.tryParse(_activeStreamUrl)?.host.toLowerCase() ?? '';
       if (failedHost.isNotEmpty) _downHosts.add(failedHost);
     }
     if (_lastPositionSeconds >= 5) {
       _resumeSeconds = _lastPositionSeconds;
       _shownResumeToast = true;
     }
-    if (_candidateIndex + 1 < active.candidates.length) {
-      _showToast('Server mati, pindah server lain di ${active.chipLabel}');
+    final nextIndex = _candidateIndex + 1;
+    if (nextIndex < active.candidates.length) {
+      // Satu toast teragregasi berisi posisi antrean, bukan klaim server
+      // mati sebelum penggantinya terbukti bisa diputar.
+      _showToast(
+        'Mencoba server lain di ${active.chipLabel} '
+        '(${nextIndex + 1} dari ${active.candidates.length})',
+      );
     }
     await _resolveFromQueue(
       active,
-      startIndex: _candidateIndex + 1,
-      note: 'Jalur sibuk, pindah otomatis...',
+      startIndex: nextIndex,
+      note: 'Mencoba server lain di ${active.chipLabel}...',
     );
   }
 
   /// Server bermasalah di tengah nonton: pengguna yang memutuskan.
-  /// Sekali menolak untuk URL ini, tidak ditanya lagi untuk URL yang sama.
-  Future<void> _offerMidWatchSwitch({required bool hostDown}) async {
+  /// "Nanti saja" dan ketuk di luar dialog adalah batal, bukan penolakan:
+  /// boleh ditanya lagi setelah jeda singkat. "Tetap di sini" adalah
+  /// penolakan eksplisit untuk URL ini, tetapi gugur bila playback pulih
+  /// atau error berulang memburuk (lihat MidWatchOfferTracker).
+  Future<void> _offerMidWatchSwitch({
+    required FailoverFailureKind kind,
+    required int attemptId,
+  }) async {
     if (_failoverDialogShowing || !mounted) return;
-    if (_midWatchSwitchDeclinedUrl == _activeStreamUrl) return;
+    final url = _activeStreamUrl;
+    if (!_midWatchOffers.shouldOffer(url, now: DateTime.now())) {
+      // Error baru setelah penolakan/snooze: catat, dan tawarkan lagi
+      // hanya bila error berulang sudah memburuk melewati ambang.
+      _midWatchOffers.recordFailureWhileDeclined(url);
+      if (!_midWatchOffers.shouldOffer(url, now: DateTime.now())) return;
+    }
+    final chipLabel = _activeQuality?.chipLabel ?? '';
     _failoverDialogShowing = true;
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Server bermasalah'),
-        content: const Text(
+        content: Text(
           'Video yang sedang diputar bermasalah. '
-          'Pindah ke server lain? Posisi nonton dipertahankan.',
+          'Pindah ke server lain di $chipLabel? '
+          'Resolusi tetap sama, posisi nonton dipertahankan, '
+          'mungkin ada buffering singkat.',
         ),
         actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('later'),
+            child: const Text('Nanti saja'),
+          ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop('stay'),
             child: const Text('Tetap di sini'),
@@ -614,20 +714,27 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       ),
     );
     _failoverDialogShowing = false;
-    if (!mounted) return;
+    // State berubah selama dialog terbuka (ganti episode/kualitas):
+    // pilihan untuk attempt lama tidak diterapkan ke state baru.
+    if (!mounted || !_attempts.isCurrent(attemptId)) return;
     if (choice == 'switch') {
-      if (hostDown) {
-        final failedHost =
-            Uri.tryParse(_activeStreamUrl)?.host.toLowerCase() ?? '';
+      if (marksHostDown(kind)) {
+        final failedHost = Uri.tryParse(url)?.host.toLowerCase() ?? '';
         if (failedHost.isNotEmpty) _downHosts.add(failedHost);
       }
       await _switchToNextBackup();
+    } else if (choice == 'stay') {
+      _midWatchOffers.recordDecline(
+        url,
+        positionSeconds: _lastPositionSeconds,
+      );
     } else {
-      _midWatchSwitchDeclinedUrl = _activeStreamUrl;
+      // 'later' atau null (ketuk di luar dialog / tombol kembali): batal.
+      _midWatchOffers.recordSnooze(url, DateTime.now());
     }
   }
 
-  /// Tombol 1-tap user saat video lag/buffering untuk pindah ke jalur cadangan berikutnya.
+  /// Tombol 1-tap user saat video lag/buffering untuk pindah ke server lain berikutnya.
   Future<void> _switchToNextBackup() async {
     final active = _activeQuality;
     if (active == null || _resolvingServer || _switchingEpisode) return;
@@ -642,27 +749,16 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       await _resolveFromQueue(
         active,
         startIndex: _candidateIndex + 1,
-        note: 'Pindah ke jalur cadangan...',
+        note: 'Pindah ke server lain...',
       );
       return;
     }
 
-    if (active.id != 'auto') {
-      // Server terakhir di resolusi ini: konfirmasi turun satu tingkat
-      // atau coba lagi, sama seperti jalur otomatis.
-      await _onQualityExhausted(active);
-      return;
-    }
-
-    // Auto sudah mencoba semua jalur: reset daftar lalu putar ulang.
-    _triedUrls.clear();
-    _downHosts.clear();
-    _showToast('Mencoba ulang dari jalur tercepat');
-    await _resolveFromQueue(
-      _qualityOptions.first,
-      startIndex: 0,
-      note: 'Mencari jalur tercepat...',
-    );
+    // Server terakhir di tingkat ini, termasuk Auto yang antreannya
+    // hanya satu tingkat: konfirmasi turun satu tingkat atau coba lagi,
+    // sama seperti failover otomatis. Tidak ada reset-putar-ulang dan
+    // tidak ada turun resolusi diam diam.
+    await _onQualityExhausted(active);
   }
 
   void _openQualitySheet() {
@@ -745,6 +841,10 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
+    // Ditangkap sebagai nilai lokal: callback player membawa attempt saat
+    // player ini dibuat, bukan attempt terbaru saat callback terlambat
+    // datang dari player lama.
+    final playerAttemptId = _attempts.current;
     final settings = ref.watch(appSettingsProvider);
     // Hanya rebuild kalau progress episode terkait (selain yang sedang
     // diputar) berubah; flush progress episode ini tidak memicu rebuild.
@@ -913,7 +1013,7 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                                     _resolveFromQueue(
                                       _activeQuality ?? _qualityOptions.first,
                                       startIndex: 0,
-                                      note: 'Mencari jalur tercepat...',
+                                      note: 'Mencari server yang bisa diputar...',
                                     );
                                   } else {
                                     // Belum ada opsi kualitas (detail/server
@@ -954,18 +1054,31 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                         resumeSeconds: _resumeSeconds,
                         adBlockEnabled: settings.adBlockEnabled,
                         // Callback player lama yang terlambat datang setelah
-                        // pindah episode tidak boleh mengotori episode baru.
+                        // pindah episode/kualitas tidak boleh mengotori
+                        // state baru: attemptId-nya sudah basi.
                         onProgressReported: (pos, dur, resumed) {
-                          if (_switchingEpisode) return;
+                          if (_switchingEpisode ||
+                              !_attempts.isCurrent(playerAttemptId)) {
+                            return;
+                          }
                           _onVideoProgress(pos, dur, resumed);
                         },
                         onPlaybackEnded: () {
-                          if (_switchingEpisode) return;
+                          if (_switchingEpisode ||
+                              !_attempts.isCurrent(playerAttemptId)) {
+                            return;
+                          }
                           _startAutoNextCountdown();
                         },
-                        onPlaybackFailed: (hostDown) {
-                          if (_switchingEpisode) return;
-                          _handleAutoFailover(hostDown);
+                        onPlaybackFailed: (kind) {
+                          if (_switchingEpisode ||
+                              !_attempts.isCurrent(playerAttemptId)) {
+                            return;
+                          }
+                          _handleAutoFailover(
+                            kind,
+                            attemptId: playerAttemptId,
+                          );
                         },
                         onFullscreenChanged: (isEmbedFs) {
                           if (mounted) {
@@ -1627,7 +1740,7 @@ class _HybridVideoPlayer extends StatefulWidget {
   final void Function(int positionSeconds, int durationSeconds, bool resumed)
       onProgressReported;
   final VoidCallback onPlaybackEnded;
-  final ValueChanged<bool> onPlaybackFailed;
+  final ValueChanged<FailoverFailureKind> onPlaybackFailed;
   final ValueChanged<bool> onFullscreenChanged;
   final bool adBlockEnabled;
   final VoidCallback? onSwitchBackup;
@@ -1690,13 +1803,22 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
   bool _failoverDispatched = false;
   Timer? _loadTimeoutTimer;
 
+  /// Bukti video bisa diputar (sinyal bridge readyState/currentTime atau
+  /// posisi bergerak). Watchdog muat berbasis bukti ini, bukan progres
+  /// halaman: halaman termuat tanpa video playable tetap gagal di batas
+  /// akhir, tidak menggantung.
+  bool _hasPlayableEvidence = false;
+  DateTime? _watchdogStartedAt;
+
   @override
   void initState() {
     super.initState();
     if (!UrlGuard.isSafeStreamUrl(widget.url)) {
       // URL stream dari host privat/localhost atau skema asing tidak dimuat;
       // langsung failover ke server cadangan.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _notifyFailed());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _notifyFailed(FailoverFailureKind.unsafeUrl),
+      );
       return;
     }
     if (_isDirectStream(widget.url)) {
@@ -1787,17 +1909,49 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
 
   void _startLoadTimeout() {
     _loadTimeoutTimer?.cancel();
-    _loadTimeoutTimer = Timer(const Duration(seconds: 10), () {
-      if (!mounted || _webProgress >= 35 || _useNativePlayer) return;
-      _notifyFailed(hostDown: true);
+    _hasPlayableEvidence = false;
+    _watchdogStartedAt = DateTime.now();
+    _scheduleWatchdogCheck(watchdogInitialDeadline);
+  }
+
+  void _scheduleWatchdogCheck(Duration delay) {
+    _loadTimeoutTimer?.cancel();
+    _loadTimeoutTimer = Timer(delay, () {
+      if (!mounted || _useNativePlayer) return;
+      final startedAt = _watchdogStartedAt;
+      final elapsed = startedAt == null
+          ? watchdogFinalDeadline
+          : DateTime.now().difference(startedAt);
+      switch (watchdogDecision(
+        elapsed: elapsed,
+        pageProgress: _webProgress,
+        hasPlayableEvidence: _hasPlayableEvidence,
+      )) {
+        case WatchdogDecision.playable:
+          return;
+        case WatchdogDecision.fail:
+          _notifyFailed(FailoverFailureKind.timeoutNoPlayable);
+        case WatchdogDecision.wait:
+          final remaining = watchdogFinalDeadline - elapsed;
+          _scheduleWatchdogCheck(
+            remaining > Duration.zero
+                ? remaining
+                : const Duration(milliseconds: 1),
+          );
+      }
     });
   }
 
-  void _notifyFailed({bool hostDown = false}) {
+  void _markPlayableEvidence() {
+    _hasPlayableEvidence = true;
+    _loadTimeoutTimer?.cancel();
+  }
+
+  void _notifyFailed(FailoverFailureKind kind) {
     if (!mounted || _failoverDispatched) return;
     _failoverDispatched = true;
     _loadTimeoutTimer?.cancel();
-    widget.onPlaybackFailed(hostDown);
+    widget.onPlaybackFailed(kind);
   }
 
   bool _isDirectStream(String raw) {
@@ -1834,7 +1988,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           _nativeLoading = false;
           _webError = true;
         });
-        _notifyFailed();
+        _notifyFailed(FailoverFailureKind.mediaError);
         return;
       }
       setState(() {
@@ -1881,7 +2035,10 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
           if (isSokujaCdn) 'Referer': '${AppConstants.defaultSokujaBaseUrl}/',
         },
       );
-      await controller.initialize();
+      // Tanpa timeout, initialize yang menggantung membuat player macet
+      // selamanya tanpa failover. Timeout masuk catch di bawah dan
+      // fallback ke WebView yang punya watchdog playable.
+      await controller.initialize().timeout(const Duration(seconds: 15));
       if (!mounted) {
         await controller.dispose();
         return;
@@ -2034,7 +2191,7 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       ),
                       child: const Text(
-                        'Jalur lain',
+                        'Server lain',
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -2120,6 +2277,8 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                     : int.tryParse('${data['duration']}') ?? 0;
                 final resumed = data['resumed'] == true;
                 final ended = data['ended'] == true;
+                // Posisi bergerak adalah bukti playable juga.
+                if (pos >= 1) _markPlayableEvidence();
                 if (mounted) {
                   widget.onProgressReported(pos, dur, resumed);
                   if (ended && !_endedDispatched) {
@@ -2136,7 +2295,18 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
                 if (args.isNotEmpty &&
                     _isValidBridgePayload(args.first) &&
                     mounted) {
-                  _notifyFailed();
+                  _notifyFailed(FailoverFailureKind.deadPage);
+                }
+                return null;
+              },
+            );
+            controller.addJavaScriptHandler(
+              handlerName: 'bellonimeVideoPlayable',
+              callback: (args) {
+                if (args.isNotEmpty &&
+                    _isValidBridgePayload(args.first) &&
+                    mounted) {
+                  _markPlayableEvidence();
                 }
                 return null;
               },
@@ -2157,18 +2327,25 @@ class _HybridVideoPlayerState extends State<_HybridVideoPlayer> {
             return NavigationActionPolicy.ALLOW;
           },
           onProgressChanged: (_, progress) {
-            if (progress >= 35) _loadTimeoutTimer?.cancel();
+            // Progres halaman bukan bukti playable: watchdog tidak
+            // dibatalkan di sini, hanya jadi bahan keputusan perpanjangan.
             if (mounted) setState(() => _webProgress = progress);
           },
           onReceivedError: (_, request, __) {
             if (request.isForMainFrame == true && mounted) {
-              _notifyFailed(hostDown: true);
+              _notifyFailed(FailoverFailureKind.network);
             }
           },
           onReceivedHttpError: (_, request, errorResponse) {
             final status = errorResponse.statusCode ?? 0;
             if (request.isForMainFrame == true && status >= 400 && mounted) {
-              _notifyFailed(hostDown: status >= 520);
+              // Hanya 5xx yang menandai host down; 4xx adalah kegagalan
+              // file/URL ini, bukan host-nya.
+              _notifyFailed(
+                status >= 500
+                    ? FailoverFailureKind.http5xx
+                    : FailoverFailureKind.mediaError,
+              );
             }
           },
           onEnterFullscreen: (_) async {
@@ -2499,7 +2676,7 @@ class _QualityBottomSheet extends StatelessWidget {
                       ),
                       SizedBox(width: 7),
                       Text(
-                        'Lag atau macet? Ganti jalur cadangan',
+                        'Lag atau macet? Ganti server lain',
                         style: TextStyle(
                           color: AppColors.textSecondary,
                           fontSize: 12.5,

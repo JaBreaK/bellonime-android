@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/reader_page_math.dart';
 import '../models/anime_models.dart';
 import '../models/library_models.dart';
 import '../models/manga_models.dart';
@@ -48,7 +49,8 @@ class LibraryRepository {
   static const String _notificationsKey = 'bellonime_notifications_v1';
   static const String _notifSnapshotsKey = 'bellonime_notif_snapshots_v1';
   static const String _notifiedAppVerKey = 'bellonime_notified_app_ver_v1';
-  static const String _notifPermPromptedKey = 'bellonime_notif_perm_prompted_v1';
+  static const String _notifPermPromptedKey =
+      'bellonime_notif_perm_prompted_v1';
   static const String _lastBmCheckKey = 'bellonime_last_bm_check_v1';
   static const String _homeCachePrefix = 'bellonime_home_cache_v1_';
   static const String _genreCachePrefix = 'bellonime_genre_cache_v1_';
@@ -61,6 +63,22 @@ class LibraryRepository {
   static const Duration _genreDiskTtl = Duration(days: 7);
 
   Future<void> reloadFromDisk() => _prefs.reload();
+
+  /// Satu rantai antrean untuk semua penulisan riwayat/progress/rasio.
+  ///
+  /// Tanpa antrean, dua penulisan yang tumpang tindih membaca snapshot
+  /// yang sama lalu tulisan terakhir menimpa yang pertama (tulisan
+  /// basi menang). Semua operasi tulis di bawah berjalan berurutan
+  /// lewat rantai ini; bacaan tetap sinkron dari cache prefs.
+  /// Operasi di dalam rantai memanggil varian *Locked, bukan publik,
+  /// supaya tidak deadlock menunggu dirinya sendiri.
+  Future<void> _writeChain = Future<void>.value();
+
+  Future<T> _enqueue<T>(Future<T> Function() op) {
+    final result = _writeChain.then((_) => op());
+    _writeChain = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
 
   // --- Bookmarks ---
   List<BookmarkItem> loadBookmarks() {
@@ -107,7 +125,10 @@ class LibraryRepository {
     }
   }
 
-  Future<List<HistoryItem>> upsertHistory(HistoryItem item) async {
+  Future<List<HistoryItem>> upsertHistory(HistoryItem item) =>
+      _enqueue(() => _upsertHistoryLocked(item));
+
+  Future<List<HistoryItem>> _upsertHistoryLocked(HistoryItem item) async {
     final current = loadHistory();
     HistoryItem? previousSameEntry;
     final filtered = <HistoryItem>[];
@@ -133,27 +154,40 @@ class LibraryRepository {
           item.totalDurationSeconds ?? previousSameEntry?.totalDurationSeconds,
     );
 
-    final updated = [merged, ...filtered].take(AppConstants.maxHistoryItems).toList();
+    final updated =
+        [merged, ...filtered].take(AppConstants.maxHistoryItems).toList();
     await _saveHistory(updated);
 
+    // Progress per-entry hanya dibuat dari riwayat bila belum ada.
+    // Jalur riwayat adalah sumber sekunder: ia tidak boleh menimpa
+    // progress yang sudah ada (mis. anchor reader yang lebih baru)
+    // hanya karena chapter dibuka ulang sebelum pendaratan resume
+    // terverifikasi. Penulis progress yang sah adalah
+    // updateMangaPageProgress/updateAnimePlaybackProgress.
+    final existingProgress = loadEntryProgress();
     if (merged.source.isManga &&
-        merged.lastPageIndex != null &&
-        (merged.totalPages ?? 0) > 0) {
-      await upsertEntryProgress(
+        item.lastPageIndex != null &&
+        (merged.totalPages ?? 0) > 0 &&
+        !existingProgress.containsKey(
+            EntryProgress.keyOf(MediaSource.belloreaper, merged.entryId))) {
+      await _upsertEntryProgressLocked(
         EntryProgress.keyOf(MediaSource.belloreaper, merged.entryId),
         EntryProgress(
-          position: merged.lastPageIndex! + 1,
+          position: item.lastPageIndex! + 1,
           total: merged.totalPages!,
           updatedAt: merged.watchedAt > 0
               ? merged.watchedAt
               : DateTime.now().millisecondsSinceEpoch,
         ),
       );
-    } else if (merged.source.isAnime && (merged.lastPositionSeconds ?? 0) > 0) {
-      await upsertEntryProgress(
+    } else if (merged.source.isAnime &&
+        (item.lastPositionSeconds ?? 0) > 0 &&
+        !existingProgress
+            .containsKey(EntryProgress.keyOf(merged.source, merged.entryId))) {
+      await _upsertEntryProgressLocked(
         EntryProgress.keyOf(merged.source, merged.entryId),
         EntryProgress(
-          position: merged.lastPositionSeconds!,
+          position: item.lastPositionSeconds!,
           total: merged.totalDurationSeconds ?? 0,
           updatedAt: merged.watchedAt > 0
               ? merged.watchedAt
@@ -168,14 +202,35 @@ class LibraryRepository {
     required String chapterId,
     required int pageIndex,
     required int totalPages,
+    ReaderAnchor? anchor,
+  }) =>
+      _enqueue(() => _updateMangaPageProgressLocked(
+            chapterId: chapterId,
+            pageIndex: pageIndex,
+            totalPages: totalPages,
+            anchor: anchor,
+          ));
+
+  Future<List<HistoryItem>> _updateMangaPageProgressLocked({
+    required String chapterId,
+    required int pageIndex,
+    required int totalPages,
+    ReaderAnchor? anchor,
   }) async {
-    await upsertEntryProgress(
+    await _upsertEntryProgressLocked(
       EntryProgress.keyOf(MediaSource.belloreaper, chapterId),
-      EntryProgress(
-        position: pageIndex + 1,
-        total: totalPages,
-        updatedAt: DateTime.now().millisecondsSinceEpoch,
-      ),
+      anchor != null
+          ? EntryProgress(
+              position: anchor.page + 1,
+              total: anchor.total > 0 ? anchor.total : totalPages,
+              updatedAt: anchor.updatedAt,
+              anchor: anchor,
+            )
+          : EntryProgress(
+              position: pageIndex + 1,
+              total: totalPages,
+              updatedAt: DateTime.now().millisecondsSinceEpoch,
+            ),
     );
     final current = loadHistory();
     final idx = current.indexWhere(
@@ -185,7 +240,9 @@ class LibraryRepository {
 
     final updated = List<HistoryItem>.from(current);
     updated[idx] = updated[idx].copyWith(
-      lastPageIndex: pageIndex,
+      // Riwayat mengikuti anchor (sumber kebenaran), bukan parameter
+      // halaman terpisah yang bisa berbeda.
+      lastPageIndex: anchor?.page ?? pageIndex,
       totalPages: totalPages,
     );
     await _saveHistory(updated);
@@ -193,6 +250,19 @@ class LibraryRepository {
   }
 
   Future<List<HistoryItem>> updateAnimePlaybackProgress({
+    required MediaSource source,
+    required String episodeId,
+    required int positionSeconds,
+    required int durationSeconds,
+  }) =>
+      _enqueue(() => _updateAnimePlaybackProgressLocked(
+            source: source,
+            episodeId: episodeId,
+            positionSeconds: positionSeconds,
+            durationSeconds: durationSeconds,
+          ));
+
+  Future<List<HistoryItem>> _updateAnimePlaybackProgressLocked({
     required MediaSource source,
     required String episodeId,
     required int positionSeconds,
@@ -206,7 +276,7 @@ class LibraryRepository {
     final safeDur = durationSeconds > 0
         ? durationSeconds
         : (idx != -1 ? (current[idx].totalDurationSeconds ?? 0) : 0);
-    await upsertEntryProgress(
+    await _upsertEntryProgressLocked(
       EntryProgress.keyOf(source, episodeId),
       EntryProgress(
         position: safePos,
@@ -226,7 +296,10 @@ class LibraryRepository {
     return updated;
   }
 
-  Future<List<HistoryItem>> removeHistory(HistoryItem item) async {
+  Future<List<HistoryItem>> removeHistory(HistoryItem item) =>
+      _enqueue(() => _removeHistoryLocked(item));
+
+  Future<List<HistoryItem>> _removeHistoryLocked(HistoryItem item) async {
     final updated = loadHistory().where((h) {
       if (h.source != item.source) return true;
       if (item.seriesId.isNotEmpty && h.seriesId.isNotEmpty) {
@@ -238,13 +311,14 @@ class LibraryRepository {
     return updated;
   }
 
-  Future<void> clearHistory() async {
-    await _prefs.remove(_historyKey);
-    await _prefs.remove(_entryProgressKey);
-  }
+  Future<void> clearHistory() => _enqueue(() async {
+        await _prefs.remove(_historyKey);
+        await _prefs.remove(_entryProgressKey);
+      });
 
   Future<void> _saveHistory(List<HistoryItem> items) async {
-    await _prefs.setString(_historyKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+    await _prefs.setString(
+        _historyKey, jsonEncode(items.map((e) => e.toJson()).toList()));
   }
 
   // --- Rasio halaman reader per chapter (untuk resume yang tepat) ---
@@ -302,14 +376,22 @@ class LibraryRepository {
     String chapterId,
     Map<int, double> ratios, {
     required int totalPages,
+  }) =>
+      _enqueue(() => _saveReaderAspectRatiosLocked(
+            chapterId,
+            ratios,
+            totalPages: totalPages,
+          ));
+
+  Future<void> _saveReaderAspectRatiosLocked(
+    String chapterId,
+    Map<int, double> ratios, {
+    required int totalPages,
   }) async {
     if (chapterId.isEmpty || ratios.isEmpty || totalPages <= 0) return;
     final clean = <String, double>{
       for (final e in ratios.entries)
-        if (e.key >= 0 &&
-            e.key < totalPages &&
-            e.value.isFinite &&
-            e.value > 0)
+        if (e.key >= 0 && e.key < totalPages && e.value.isFinite && e.value > 0)
           '${e.key}': e.value,
     };
     if (clean.isEmpty) return;
@@ -349,7 +431,10 @@ class LibraryRepository {
   List<String> loadRecentSearches() {
     final raw = _prefs.getStringList(_recentSearchKey);
     if (raw == null) return const [];
-    return raw.where((s) => s.trim().isNotEmpty).take(AppConstants.maxRecentSearches).toList();
+    return raw
+        .where((s) => s.trim().isNotEmpty)
+        .take(AppConstants.maxRecentSearches)
+        .toList();
   }
 
   Future<List<String>> saveRecentSearch(String term) async {
@@ -376,13 +461,15 @@ class LibraryRepository {
 
   // --- Preferences ---
   MediaSource loadLastSource() =>
-      MediaSource.fromId(_prefs.getString(_lastSourceKey)) ?? MediaSource.samehadaku;
+      MediaSource.fromId(_prefs.getString(_lastSourceKey)) ??
+      MediaSource.samehadaku;
 
   Future<void> saveLastSource(MediaSource source) async {
     await _prefs.setString(_lastSourceKey, source.id);
   }
 
-  ReaderMode loadReaderMode() => ReaderMode.fromId(_prefs.getString(_readerModeKey));
+  ReaderMode loadReaderMode() =>
+      ReaderMode.fromId(_prefs.getString(_readerModeKey));
 
   Future<void> saveReaderMode(ReaderMode mode) async {
     await _prefs.setString(_readerModeKey, mode.name);
@@ -444,14 +531,27 @@ class LibraryRepository {
   Future<Map<String, EntryProgress>> upsertEntryProgress(
     String key,
     EntryProgress progress,
+  ) =>
+      _enqueue(() => _upsertEntryProgressLocked(key, progress));
+
+  Future<Map<String, EntryProgress>> _upsertEntryProgressLocked(
+    String key,
+    EntryProgress progress,
   ) async {
     final current = Map<String, EntryProgress>.from(loadEntryProgress());
     final prev = current[key];
-    final effectiveTotal = progress.total > 0 ? progress.total : (prev?.total ?? 0);
+    if (prev != null && _isStaleProgressWrite(prev, progress)) {
+      // Tulisan basi ditolak: progress yang ada dipertahankan apa
+      // adanya, termasuk anchor-nya.
+      return current;
+    }
+    final effectiveTotal =
+        progress.total > 0 ? progress.total : (prev?.total ?? 0);
     current[key] = EntryProgress(
       position: progress.position,
       total: effectiveTotal,
       updatedAt: progress.updatedAt,
+      anchor: progress.anchor,
     );
     if (current.length > 600) {
       final sorted = current.entries.toList()
@@ -469,6 +569,28 @@ class LibraryRepository {
       for (final e in map.entries) e.key: e.value.toJson(),
     };
     await _prefs.setString(_entryProgressKey, jsonEncode(payload));
+  }
+
+  /// True bila [incoming] tidak boleh menimpa [prev]:
+  /// - anchor seq lebih lama ditolak; seq sama hanya menang bila
+  ///   cap waktunya lebih baru (dua sesi dari basis yang sama);
+  /// - tulisan tanpa anchor tidak pernah menghapus/menimpa anchor
+  ///   yang sudah ada (jalur riwayat/metadata bukan pemilik anchor);
+  /// - tanpa anchor di kedua sisi, cap waktu lebih lama ditolak.
+  bool _isStaleProgressWrite(EntryProgress prev, EntryProgress incoming) {
+    final prevAnchor = prev.anchor;
+    final incomingAnchor = incoming.anchor;
+    if (prevAnchor != null && incomingAnchor == null) return true;
+    if (prevAnchor != null && incomingAnchor != null) {
+      if (incomingAnchor.seq < prevAnchor.seq) return true;
+      if (incomingAnchor.seq == prevAnchor.seq &&
+          incomingAnchor != prevAnchor &&
+          incomingAnchor.updatedAt <= prevAnchor.updatedAt) {
+        return true;
+      }
+      return false;
+    }
+    return incoming.updatedAt < prev.updatedAt;
   }
 
   // --- Notifications Inbox & Snapshots ---
@@ -509,8 +631,7 @@ class LibraryRepository {
     await _prefs.setString(_notifSnapshotsKey, jsonEncode(snapshots));
   }
 
-  String loadNotifiedAppVersion() =>
-      _prefs.getString(_notifiedAppVerKey) ?? '';
+  String loadNotifiedAppVersion() => _prefs.getString(_notifiedAppVerKey) ?? '';
 
   Future<void> saveNotifiedAppVersion(String version) async {
     await _prefs.setString(_notifiedAppVerKey, version);
@@ -715,6 +836,12 @@ class LibraryRepository {
   Future<({int bookmarks, int history})> importBackupJson(
     String rawJson, {
     bool merge = true,
+  }) =>
+      _enqueue(() => _importBackupJsonLocked(rawJson, merge: merge));
+
+  Future<({int bookmarks, int history})> _importBackupJsonLocked(
+    String rawJson, {
+    bool merge = true,
   }) async {
     final decoded = jsonDecode(rawJson.trim());
     if (decoded is! Map<String, dynamic>) {
@@ -724,7 +851,8 @@ class LibraryRepository {
     final hasBm = decoded.containsKey('bookmarks');
     final hasHist = decoded.containsKey('history');
     if (!hasBm && !hasHist) {
-      throw const FormatException('File JSON tidak berisi data bookmarks atau history.');
+      throw const FormatException(
+          'File JSON tidak berisi data bookmarks atau history.');
     }
 
     // Validasi ketat sebelum menyentuh data lama: key yang ada tapi bukan
@@ -754,20 +882,16 @@ class LibraryRepository {
       );
     }
 
-    final incomingBm = rawBm
-        .map(BookmarkItem.fromJson)
-        .whereType<BookmarkItem>()
-        .toList();
+    final incomingBm =
+        rawBm.map(BookmarkItem.fromJson).whereType<BookmarkItem>().toList();
     if (incomingBm.length != rawBm.length) {
       throw const FormatException(
         'Sebagian bookmark pada backup tidak valid, import dibatalkan.',
       );
     }
 
-    final incomingHist = rawHist
-        .map(HistoryItem.fromJson)
-        .whereType<HistoryItem>()
-        .toList();
+    final incomingHist =
+        rawHist.map(HistoryItem.fromJson).whereType<HistoryItem>().toList();
     if (incomingHist.length != rawHist.length) {
       throw const FormatException(
         'Sebagian riwayat pada backup tidak valid, import dibatalkan.',
@@ -784,7 +908,8 @@ class LibraryRepository {
           map[key] = b;
         }
       }
-      finalBm = map.values.toList()..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+      finalBm = map.values.toList()
+        ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
     } else {
       final seen = <String>{};
       finalBm = [
