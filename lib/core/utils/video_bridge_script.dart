@@ -1,3 +1,5 @@
+import 'stream_selector.dart';
+
 /// JavaScript UserScript lintas-frame (`forMainFrameOnly: false`) untuk WebView embed.
 /// 1) Melacak posisi detik `<video>` (main frame & cross-origin iframe) dan auto-seek ke posisi terakhir.
 /// 2) Mendeteksi halaman soft-404 anime lama (HTTP 200 bertuliskan "Video removed" / "no longer available")
@@ -21,7 +23,7 @@ String buildVideoBridgeScript({required int resumeSeconds, required String nonce
   var lastSentPos = -1;
   var lastSentAt = 0;
 
-  var SOFT_DEAD_RX = /video\\s*(?:not\\s*found|unavailable|removed|deleted|has\\s*been\\s*deleted|does\\s*not\\s*exist)|file\\s*(?:not\\s*found|was\\s*deleted|does\\s*not\\s*exist|removed|expired)|no\\s*longer\\s*available|error\\s*loading\\s*media|this\\s*video\\s*is\\s*unavailable|file\\s*tidak\\s*ditemukan/i;
+  var SOFT_DEAD_RX = /${deadEmbedTextPatterns.join('|')}/i;
 
   function sendToFlutter(pos, dur, resumed, ended) {
     var payload = {
@@ -137,7 +139,7 @@ String buildVideoBridgeScript({required int resumeSeconds, required String nonce
     try {
       var videos = document.querySelectorAll('video');
       for (var i = 0; i < videos.length; i++) {
-        if (videos[i].readyState >= 1 || (videos[i].currentSrc && videos[i].currentSrc.length > 0)) {
+        if (videos[i].readyState >= 1 || (videos[i].currentTime || 0) > 0) {
           return;
         }
       }
@@ -147,7 +149,7 @@ String buildVideoBridgeScript({required int resumeSeconds, required String nonce
         if (src && src !== 'about:blank') return;
       }
       var text = ((document.title || '') + ' ' + ((document.body && document.body.innerText) || '')).trim();
-      if (text.length > 0 && text.length < 900) {
+      if (text.length > 0 && text.length <= 1500) {
         var m = text.match(SOFT_DEAD_RX);
         if (m) reportDead(m[0]);
       }
@@ -167,6 +169,7 @@ String buildVideoBridgeScript({required int resumeSeconds, required String nonce
   setInterval(scanVideos, 2000);
   setTimeout(checkSoftDead, 1500);
   setTimeout(checkSoftDead, 4200);
+  setTimeout(checkSoftDead, 8000);
   try {
     if (document.documentElement && typeof MutationObserver !== 'undefined') {
       new MutationObserver(scanVideos).observe(document.documentElement, {

@@ -166,4 +166,91 @@ void main() {
       expect(fresh, contains('var TARGET_RESUME = 0;'));
     });
   });
+
+  group('isDeadEmbedPageText', () {
+    test('detects dead embed pages including File no longer accessible', () {
+      for (final text in [
+        'File no longer accessible',
+        'This file was deleted',
+        'Video not found',
+        'File not found',
+        'This video is unavailable',
+        'The file you are looking for does not exist',
+        'Error loading media: File could not be played',
+        'Video tidak tersedia',
+        'File sudah dihapus',
+      ]) {
+        expect(
+          isDeadEmbedPageText(text, hasPlayableVideo: false),
+          isTrue,
+          reason: text,
+        );
+      }
+    });
+
+    test('playable video always wins and normal text is not dead', () {
+      expect(
+        isDeadEmbedPageText(
+          'File no longer accessible',
+          hasPlayableVideo: true,
+        ),
+        isFalse,
+      );
+      expect(
+        isDeadEmbedPageText('Dragon Ball Super Episode 8', hasPlayableVideo: false),
+        isFalse,
+      );
+      expect(
+        isDeadEmbedPageText('File is available', hasPlayableVideo: false),
+        isFalse,
+      );
+      expect(isDeadEmbedPageText('', hasPlayableVideo: false), isFalse);
+      // Teks panjang halaman normal bukan halaman mati walau memuat frasa.
+      expect(
+        isDeadEmbedPageText(
+          '${'x' * 1600} file not found',
+          hasPlayableVideo: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('bridge script carries the shared dead patterns', () {
+      final script = buildVideoBridgeScript(
+        resumeSeconds: 0,
+        nonce: 'testnonce0123456789abcdef',
+      );
+      expect(script, contains('no'));
+      expect(script, contains('accessible'));
+      expect(script, contains('setTimeout(checkSoftDead, 8000);'));
+    });
+  });
+
+  group('nextLowerQuality', () {
+    QualityOption opt(String id) => QualityOption(
+          id: id,
+          label: id,
+          chipLabel: id,
+          candidates: [
+            StreamCandidate(
+              serverId: 's-$id',
+              hostLabel: 'host',
+              qualityKey: id,
+              priority: 1,
+            ),
+          ],
+        );
+
+    test('steps down one rung at a time, skipping missing rungs', () {
+      final options = [opt('auto'), opt('1080p'), opt('720p'), opt('480p')];
+      expect(nextLowerQuality(options, '1080p')?.id, '720p');
+      expect(nextLowerQuality(options, '720p')?.id, '480p');
+      expect(nextLowerQuality(options, '480p'), isNull);
+      expect(nextLowerQuality(options, 'auto'), isNull);
+
+      final sparse = [opt('auto'), opt('1080p'), opt('480p')];
+      expect(nextLowerQuality(sparse, '1080p')?.id, '480p');
+      expect(nextLowerQuality(sparse, '4k')?.id, '1080p');
+    });
+  });
 }
