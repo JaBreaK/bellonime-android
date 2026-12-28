@@ -71,3 +71,14 @@ int? readerPageAtProbe(List<ReaderPageSpan> spans, double probeY) {
   }
   return candidate;
 }
+
+/// Indeks halaman 0..[target] yang rasio aslinya belum diketahui.
+///
+/// Resume mengambil dimensi asli halaman-halaman ini dulu sebelum
+/// melompat, supaya offset halaman tujuan dihitung dari tinggi
+/// sebenarnya, bukan tebakan. Halaman tujuan ikut diambil supaya
+/// tingginya terkunci begitu tampil.
+List<int> readerMissingRatioIndices(Set<int> known, int target) => [
+      for (var i = 0; i <= target; i++)
+        if (!known.contains(i)) i,
+    ];

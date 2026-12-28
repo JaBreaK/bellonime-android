@@ -95,4 +95,25 @@ void main() {
       expect(readerPageAtProbe(shuffled, 224), 6);
     });
   });
+
+  group('readerMissingRatioIndices', () {
+    test('semua belum diketahui: 0 sampai target inklusif', () {
+      expect(readerMissingRatioIndices(const {}, 14),
+          List<int>.generate(15, (i) => i));
+    });
+
+    test('yang sudah diketahui dilewati', () {
+      expect(readerMissingRatioIndices({0, 1, 3, 14}, 14),
+          [2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    });
+
+    test('semua diketahui: kosong, resume langsung lompat', () {
+      expect(readerMissingRatioIndices({0, 1, 2}, 2), isEmpty);
+    });
+
+    test('target halaman pertama hanya halaman itu', () {
+      expect(readerMissingRatioIndices(const {}, 0), [0]);
+      expect(readerMissingRatioIndices({0, 5}, 0), isEmpty);
+    });
+  });
 }

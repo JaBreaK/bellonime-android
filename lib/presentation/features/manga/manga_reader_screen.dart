@@ -74,15 +74,13 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   Timer? _savePageTimer;
   Timer? _ratioSaveTimer;
 
-  // Pengaman resume: selama lompatan awal belum terbukti mendarat di
-  // halaman tersimpan, progress tidak boleh ditimpa halaman hasil
-  // lompatan. Dilepas saat posisi terbukti benar, pengguna mengambil
-  // alih (sentuh/slider/auto-scroll), atau batas waktu habis.
-  bool _resumePending = false;
+  // Resume berbasis data aktual: dimensi asli halaman 0..tujuan
+  // diambil dulu (atau dari cache rasio), lalu lompat sekali dengan
+  // offset pasti. Selama menunggu progress tidak ditimpa; sentuhan
+  // membatalkan penantian dan melompat dengan data yang sudah ada.
+  bool _resuming = false;
   int _resumeTargetPage = 0;
-  int _resumeCorrectionAttempts = 0;
-  bool _resumeCorrectionScheduled = false;
-  Timer? _resumeGuardTimer;
+  int _resumeToken = 0;
 
   // Auto-scroll Webtoon halus (1x / 1.5x / 2x) + prefetch chapter berikutnya
   bool _autoScrolling = false;
@@ -124,7 +122,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   void dispose() {
     _savePageTimer?.cancel();
     _ratioSaveTimer?.cancel();
-    _resumeGuardTimer?.cancel();
+    _resumeToken++;
     _autoScrollTimer?.cancel();
     _flushPageProgress();
     _persistAspectRatios();
@@ -177,9 +175,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   Future<void> _loadChapter() async {
-    _resumeGuardTimer?.cancel();
-    _resumePending = false;
-    _resumeCorrectionAttempts = 0;
+    final token = ++_resumeToken;
+    _resuming = false;
     setState(() {
       _loading = true;
       _hasError = false;
@@ -212,29 +209,19 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     final resumeIndex =
         (rawPageIdx != null && total > 0) ? rawPageIdx.clamp(0, total - 1) : 0;
 
-    // Rasio asli dari kunjungan sebelumnya dimuat sebelum lompatan
-    // resume, supaya offset memakai tinggi asli halaman sebelumnya,
-    // bukan tebakan rasio default yang membuat mendarat di halaman
-    // lain (keluar halaman 15, masuk lagi halaman 17).
+    // Rasio asli dari kunjungan sebelumnya dipakai langsung; yang
+    // belum ada diambil dari dimensi gambar aslinya sebelum lompat.
     _aspectRatios.addAll(
       _libraryRepo.loadReaderAspectRatios(widget.chapterId, totalPages: total),
     );
-    if (resumeIndex > 0) {
-      _resumePending = true;
-      _resumeTargetPage = resumeIndex;
-      _resumeCorrectionAttempts = 0;
-      // Batas waktu pengaman: sesudah ini pengguna dianggap sudah
-      // mengambil alih; progress tersimpan tidak diubah paksa.
-      _resumeGuardTimer = Timer(const Duration(seconds: 5), () {
-        _resumePending = false;
-      });
-    }
+    _resumeTargetPage = resumeIndex;
 
     setState(() {
       _chapter = ch;
       _mangaId = resolvedMangaId;
       _currentPage = resumeIndex;
       _loading = false;
+      _resuming = resumeIndex > 0;
     });
 
     // Simpan riwayat awal segera dengan judul/poster yang tersedia
@@ -245,24 +232,92 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
       _syncMangaMetadata(resolvedMangaId, ch);
     }
 
-    // Auto-resume posisi halaman + precache 3 halaman ke depan
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _precacheAhead(resumeIndex);
-      if (resumeIndex > 0) {
-        _jumpWebtoonToPage(resumeIndex, animate: false);
-        _scheduleResumeCorrection();
-        showTopRightBanner(
-          context,
-          message: 'Melanjutkan dari halaman ${resumeIndex + 1}',
-          icon: Icons.auto_stories_outlined,
-        );
+    if (resumeIndex == 0) {
+      _precacheAhead(0);
+      return;
+    }
+
+    // Ambil dimensi asli halaman yang rasionya belum diketahui,
+    // lalu lompat sekali dengan offset pasti. Selama menunggu,
+    // overlay loading menutupi reader dan progress tidak ditimpa.
+    await _resolveMissingRatios(ch, resumeIndex);
+    if (!mounted || token != _resumeToken) return;
+    _persistAspectRatios();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || token != _resumeToken) return;
+    _jumpWebtoonToPage(resumeIndex, animate: false);
+    setState(() => _resuming = false);
+    _precacheAhead(resumeIndex);
+    showTopRightBanner(
+      context,
+      message: 'Melanjutkan dari halaman ${resumeIndex + 1}',
+      icon: Icons.auto_stories_outlined,
+    );
+  }
+
+  /// Dimensi asli halaman 0..[target] yang belum diketahui, paralel
+  /// terbatas. Yang gagal dibiarkan: estimasi default halaman itu saja.
+  Future<void> _resolveMissingRatios(ChapterDetail ch, int target) async {
+    final missing =
+        readerMissingRatioIndices(_aspectRatios.keys.toSet(), target);
+    var next = 0;
+    Future<void> worker() async {
+      while (next < missing.length) {
+        final index = missing[next++];
+        final ratio = await _resolvePageRatio(ch.imageUrls[index]);
+        if (ratio != null) _aspectRatios[index] = ratio;
       }
-    });
+    }
+
+    await Future.wait([
+      for (var i = 0; i < 6 && i < missing.length; i++) worker(),
+    ]);
+  }
+
+  /// Rasio asli satu halaman dari ImageInfo provider yang sama dengan
+  /// tampilan halaman (cache, header, lebar decode sama). Null bila gagal.
+  Future<double?> _resolvePageRatio(String url) async {
+    final provider = CachedNetworkImageProvider(
+      url,
+      cacheManager: readerCacheManager,
+      headers: const {'User-Agent': AppConstants.userAgent},
+      maxWidth: _readerDecodeWidth(),
+    );
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final completer = Completer<double?>();
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        if (!completer.isCompleted) {
+          completer.complete(info.image.width / info.image.height);
+        }
+      },
+      onError: (_, __) {
+        if (!completer.isCompleted) completer.complete(null);
+      },
+    );
+    stream.addListener(listener);
+    try {
+      return await completer.future.timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return null;
+    } finally {
+      stream.removeListener(listener);
+    }
+  }
+
+  /// Sentuhan pengguna saat resume masih menunggu dimensi: berhenti
+  /// menunggu dan lompat sekarang dengan rasio yang sudah ada.
+  void _cancelResume() {
+    if (!_resuming) return;
+    _resumeToken++;
+    setState(() => _resuming = false);
+    _jumpWebtoonToPage(_resumeTargetPage, animate: false);
+    _precacheAhead(_resumeTargetPage);
   }
 
   void _startAutoScroll() {
-    _cancelResumeGuard();
+    _cancelResume();
     _autoScrollTimer?.cancel();
     setState(() {
       _autoScrolling = true;
@@ -405,18 +460,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
       _webtoonScroll.offset + probeY,
     );
 
+    // Selama resume menunggu dimensi, posisi yang terlihat masih
+    // halaman awal di balik overlay: jangan ubah halaman aktif dan
+    // jangan timpa progress tersimpan.
+    if (_resuming) return;
     final clamped = found.clamp(0, total - 1);
-    if (_resumePending) {
-      // Lompatan resume belum terbukti benar: jangan timpa progress
-      // tersimpan dengan halaman hasil lompatan. Kalau sudah tepat,
-      // lepas pengaman; kalau meleset, coba koreksi posisinya.
-      if (clamped == _resumeTargetPage) {
-        _finishResume();
-      } else {
-        _scheduleResumeCorrection();
-      }
-      return;
-    }
     if (clamped != _currentPage) {
       setState(() => _currentPage = clamped);
       _precacheAhead(clamped);
@@ -433,11 +481,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     if (_aspectRatios[index] == ratio) return;
     _aspectRatios[index] = ratio;
     _schedulePersistAspectRatios();
-    // Rasio baru di halaman sebelum/sampai tujuan mengubah offset
-    // resume yang benar; beri kesempatan koreksi memakai angka baru.
-    if (_resumePending && index <= _resumeTargetPage) {
-      _scheduleResumeCorrection();
-    }
     if (_ratioRebuildScheduled || !mounted) return;
     _ratioRebuildScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -463,10 +506,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     } else {
       _webtoonScroll.jumpTo(target);
     }
-    // Koreksi sekali setelah layout: kalau halaman tujuan sudah
-    // ter-build, sejajarkan tepi atasnya persis. Ini menutup sisa
-    // selisih perkiraan untuk halaman yang rasio-nya belum diketahui
-    // saat offset dihitung.
+    // Sejajarkan tepi atas halaman tujuan sekali setelah layout,
+    // menutup selisih estimasi extent ListView lazy.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_webtoonScroll.hasClients) return;
       final ctx = _pageKeys[clamped]?.currentContext;
@@ -492,58 +533,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
       Map<int, double>.from(_aspectRatios),
       totalPages: total,
     );
-  }
-
-  void _finishResume() {
-    _resumePending = false;
-    _resumeGuardTimer?.cancel();
-    if (_currentPage != _resumeTargetPage && mounted) {
-      setState(() => _currentPage = _resumeTargetPage);
-    }
-    _scheduleSavePageProgress(_resumeTargetPage);
-  }
-
-  /// Pengguna mengambil alih posisi: pengaman resume dilepas dan
-  /// halaman aktif kembali mengikuti posisi yang terlihat.
-  void _cancelResumeGuard() {
-    if (!_resumePending) return;
-    _resumePending = false;
-    _resumeGuardTimer?.cancel();
-  }
-
-  void _scheduleResumeCorrection() {
-    if (!_resumePending || _resumeCorrectionScheduled) return;
-    _resumeCorrectionScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _resumeCorrectionScheduled = false;
-      if (mounted) _attemptResumeCorrection();
-    });
-  }
-
-  /// Koreksi sekali-sekali posisi resume: kalau halaman tujuan sudah
-  /// ter-layout dan tepinya sejajar atas layar, resume terbukti benar.
-  /// Kalau belum sejajar, sejajarkan; kalau belum ter-build, lompat
-  /// ulang dengan offset terbaru (rasio yang baru diketahui ikut).
-  void _attemptResumeCorrection() {
-    if (!_resumePending || !_webtoonScroll.hasClients) return;
-    final ctx = _pageKeys[_resumeTargetPage]?.currentContext;
-    final box = ctx?.findRenderObject();
-    if (ctx != null && box is RenderBox && box.attached && box.hasSize) {
-      final top = box.localToGlobal(Offset.zero).dy;
-      if (top.abs() <= 4) {
-        _finishResume();
-        return;
-      }
-      if (_resumeCorrectionAttempts >= 6) return;
-      _resumeCorrectionAttempts++;
-      Scrollable.ensureVisible(ctx, alignment: 0);
-      _scheduleResumeCorrection();
-      return;
-    }
-    if (_resumeCorrectionAttempts >= 6) return;
-    _resumeCorrectionAttempts++;
-    _jumpWebtoonToPage(_resumeTargetPage, animate: false);
-    _scheduleResumeCorrection();
   }
 
   /// Lebar decode halaman komik: lebar tampil x devicePixelRatio.
@@ -598,9 +587,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   }
 
   void _scheduleSavePageProgress(int pageIndex) {
-    // Selama resume belum terbukti benar, hanya halaman tujuan yang
-    // boleh disimpan; halaman hasil lompatan yang meleset tidak.
-    if (_resumePending && pageIndex != _resumeTargetPage) return;
+    // Selama resume masih menunggu, progress tersimpan tidak ditimpa.
+    if (_resuming) return;
     _savePageTimer?.cancel();
     _savePageTimer = Timer(const Duration(milliseconds: 500), () {
       _flushPageProgress(overridePage: pageIndex);
@@ -610,11 +598,10 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   void _flushPageProgress({int? overridePage}) {
     final total = _chapter?.imageUrls.length ?? 0;
     if (total <= 0) return;
-    // Keluar saat resume masih pending: simpan halaman tujuan, bukan
-    // posisi lompatan yang mungkin meleset.
-    final page = (_resumePending
-            ? _resumeTargetPage
-            : (overridePage ?? _currentPage))
+    // Keluar saat resume masih menunggu: simpan halaman tujuan,
+    // bukan posisi awal di balik overlay loading.
+    final page =
+        (_resuming ? _resumeTargetPage : (overridePage ?? _currentPage))
         .clamp(0, total - 1);
     _historyNotifier.updateMangaPage(
       chapterId: widget.chapterId,
@@ -682,6 +669,24 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     );
   }
 
+  Widget _readerLoading(String message) => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                  strokeWidth: 2.2, color: Colors.white),
+            ),
+            const SizedBox(height: 12),
+            Text(message,
+                style:
+                    const TextStyle(color: AppColors.textMuted, fontSize: 12.5)),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final chapter = _chapter;
@@ -697,23 +702,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
         fit: StackFit.expand,
         children: [
           if (_loading)
-            const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                  ),
-                  SizedBox(height: 12),
-                  Text(
-                    'Memuat chapter...',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-                  ),
-                ],
-              ),
-            )
+            _readerLoading('Memuat chapter...')
           else if (_hasError || chapter == null)
             ErrorStateView(
               title: 'Gagal memuat chapter',
@@ -731,7 +720,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
           else
             Listener(
               onPointerDown: (_) {
-                _cancelResumeGuard();
+                _cancelResume();
                 if (_autoScrolling) _stopAutoScroll();
               },
               child: GestureDetector(
@@ -801,6 +790,20 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                       return child;
                     },
                   ),
+                ),
+              ),
+            ),
+
+          // Overlay resume selagi dimensi asli diambil; sentuhan
+          // membatalkan penantian.
+          if (_resuming)
+            Positioned.fill(
+              child: Listener(
+                onPointerDown: (_) => _cancelResume(),
+                child: ColoredBox(
+                  color: AppColors.readerBg,
+                  child: _readerLoading(
+                      'Menyiapkan halaman ${_resumeTargetPage + 1}...'),
                 ),
               ),
             ),
@@ -948,12 +951,12 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
                                           .clamp(0, totalPages - 1)
                                           .toDouble(),
                                       onChanged: (v) {
-                                        _cancelResumeGuard();
+                                        _cancelResume();
                                         final target = v.round();
                                         setState(() => _currentPage = target);
                                       },
                                       onChangeEnd: (v) {
-                                        _cancelResumeGuard();
+                                        _cancelResume();
                                         final target = v.round();
                                         _jumpWebtoonToPage(target, animate: false);
                                         _precacheAhead(target);
