@@ -406,5 +406,57 @@ void main() {
       expect(repo.loadEntryProgress()[key]?.anchor, anchor);
       expect(repo.loadHistory().single.lastPageIndex, 10);
     });
+
+    test(
+        'anchor basi ditolak: riwayat tidak ikut ditulis anchor basi',
+        () async {
+      await repo.upsertHistory(
+        const HistoryItem(
+          entryId: 'ch-1',
+          entryTitle: 'Ch. 1',
+          seriesId: 'manga-1',
+          seriesTitle: 'Komik',
+          poster: '',
+          source: MediaSource.belloreaper,
+          watchedAt: 1000,
+          totalPages: 40,
+        ),
+      );
+      const fresh = ReaderAnchor(
+        page: 20,
+        frac: 0.42,
+        total: 40,
+        seq: 5,
+        updatedAt: 2000,
+      );
+      await repo.updateMangaPageProgress(
+        chapterId: 'ch-1',
+        pageIndex: 20,
+        totalPages: 40,
+        anchor: fresh,
+      );
+      expect(repo.loadHistory().single.lastPageIndex, 20);
+      // Tulisan basi (seq lebih lama, total lama): EntryProgress
+      // ditolak repository, riwayat sesudahnya tidak boleh ikut
+      // mundur ke halaman/total basi.
+      const stale = ReaderAnchor(
+        page: 3,
+        frac: 0.1,
+        total: 30,
+        seq: 3,
+        updatedAt: 3000,
+      );
+      final returned = await repo.updateMangaPageProgress(
+        chapterId: 'ch-1',
+        pageIndex: 3,
+        totalPages: 30,
+        anchor: stale,
+      );
+      expect(repo.loadEntryProgress()[key]?.anchor, fresh);
+      expect(repo.loadHistory().single.lastPageIndex, 20);
+      expect(repo.loadHistory().single.totalPages, 40);
+      expect(returned.single.lastPageIndex, 20);
+      expect(returned.single.totalPages, 40);
+    });
   });
 }

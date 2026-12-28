@@ -217,7 +217,7 @@ class LibraryRepository {
     required int totalPages,
     ReaderAnchor? anchor,
   }) async {
-    await _upsertEntryProgressLocked(
+    final result = await _upsertEntryProgressLocked(
       EntryProgress.keyOf(MediaSource.belloreaper, chapterId),
       anchor != null
           ? EntryProgress(
@@ -232,6 +232,10 @@ class LibraryRepository {
               updatedAt: DateTime.now().millisecondsSinceEpoch,
             ),
     );
+    // Tulisan basi yang ditolak menghentikan penulisan riwayat
+    // juga: riwayat adalah proyeksi anchor yang diterima, bukan
+    // jalur kedua yang boleh mundur mengikuti anchor basi.
+    if (!result.accepted) return loadHistory();
     final current = loadHistory();
     final idx = current.indexWhere(
       (h) => h.source == MediaSource.belloreaper && h.entryId == chapterId,
@@ -531,10 +535,15 @@ class LibraryRepository {
   Future<Map<String, EntryProgress>> upsertEntryProgress(
     String key,
     EntryProgress progress,
-  ) =>
-      _enqueue(() => _upsertEntryProgressLocked(key, progress));
+  ) async =>
+      (await _enqueue(() => _upsertEntryProgressLocked(key, progress)))
+          .progress;
 
-  Future<Map<String, EntryProgress>> _upsertEntryProgressLocked(
+  /// [accepted] false berarti tulisan basi ditolak dan progress
+  /// yang ada dipertahankan apa adanya; pemanggil yang menulis
+  /// proyeksi sesudahnya (riwayat) wajib berhenti juga.
+  Future<({Map<String, EntryProgress> progress, bool accepted})>
+      _upsertEntryProgressLocked(
     String key,
     EntryProgress progress,
   ) async {
@@ -543,7 +552,7 @@ class LibraryRepository {
     if (prev != null && _isStaleProgressWrite(prev, progress)) {
       // Tulisan basi ditolak: progress yang ada dipertahankan apa
       // adanya, termasuk anchor-nya.
-      return current;
+      return (progress: current, accepted: false);
     }
     final effectiveTotal =
         progress.total > 0 ? progress.total : (prev?.total ?? 0);
@@ -558,10 +567,10 @@ class LibraryRepository {
         ..sort((a, b) => b.value.updatedAt.compareTo(a.value.updatedAt));
       final trimmed = Map<String, EntryProgress>.fromEntries(sorted.take(550));
       await _saveEntryProgress(trimmed);
-      return trimmed;
+      return (progress: trimmed, accepted: true);
     }
     await _saveEntryProgress(current);
-    return current;
+    return (progress: current, accepted: true);
   }
 
   Future<void> _saveEntryProgress(Map<String, EntryProgress> map) async {

@@ -373,4 +373,34 @@ void main() {
     expect(stored?.anchor?.seq, greaterThan(0));
     await tester.pump(const Duration(seconds: 3));
   });
+
+  testWidgets(
+      'total halaman berubah: migrasi anchor persisten sesudah '
+      'pendaratan terverifikasi', (tester) async {
+    _ignoreImageErrors();
+    // Anchor lama total 30 seq 5, chapter sekarang 40 halaman.
+    // Anchor diturunkan jadi legacy halaman sama frac 0 total 40,
+    // tetapi seq lama membuatnya bukan legacy (isLegacy hanya
+    // seq 0) dan total turunannya sudah sama total baru, jadi
+    // syarat upgrade lama tidak pernah menulis: anchor total 30
+    // tetap tersimpan dan penurunan berulang tiap kunjungan.
+    const anchor = ReaderAnchor(
+      page: 10,
+      frac: 0.42,
+      total: 30,
+      seq: 5,
+      updatedAt: 2000,
+    );
+    final repo = await _seededRepo(anchor);
+    await _pumpReader(tester, repo);
+    expect(find.text('Kembali ke halaman 11'), findsOneWidget);
+    final stored = repo.loadEntryProgress()[
+        EntryProgress.keyOf(MediaSource.belloreaper, 'ch-1')];
+    expect(stored?.anchor?.total, 40);
+    expect(stored?.anchor?.page, 10);
+    expect(stored?.anchor?.frac, closeTo(0, 0.01));
+    expect(stored?.anchor?.seq, greaterThan(5));
+    expect(stored?.total, 40);
+    await tester.pump(const Duration(seconds: 3));
+  });
 }

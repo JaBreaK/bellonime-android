@@ -83,13 +83,13 @@ class SourceTabConfig {
 class AppConstants {
   AppConstants._();
 
-  static const String appVersion = '1.9.10';
+  static const String appVersion = '1.9.11';
   static const int appBuildNumber = 17;
 
   static const List<({String version, String tag, List<String> changes})>
       appChangelog = [
     (
-      version: '1.9.10',
+      version: '1.9.11',
       tag: 'Terbaru',
       changes: [
         'Sumber baru Sokuja (Direct MP4 HD · Tanpa Iklan) tertanam langsung di aplikasi — streaming file MP4 asli per kualitas (480p/720p/1080p) dengan 4 mirror CDN auto-failover, pencarian JSON instan, 90 genre, dan 1-request Home Bundle (Populer Mingguan + Terbaru + Ongoing + Tamat).',

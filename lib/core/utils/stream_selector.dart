@@ -82,9 +82,10 @@ class QualityOption {
   /// Tingkat tangga resolusi opsi ini (lihat qualityLadder). Untuk opsi
   /// eksplisit sama dengan [id]. Untuk Auto: tingkat tertinggi yang
   /// tersedia, karena antrean Auto hanya berisi tingkat itu; turun ke
-  /// tingkat berikutnya wajib konfirmasi pengguna. Null bila tidak ada
-  /// resolusi eksplisit sama sekali (semua kandidat resolusinya tidak
-  /// diketahui), jadi tidak ada tingkat di bawahnya.
+  /// tingkat berikutnya wajib konfirmasi pengguna. Null untuk tingkat
+  /// unknown (`Auto (server lain)`, tingkat terakhir di bawah tangga)
+  /// dan untuk Auto bila tidak ada resolusi eksplisit sama sekali,
+  /// karena saat itu Auto sendiri berisi kandidat unknown.
   final String? rungId;
 }
 
@@ -148,6 +149,7 @@ String _canonicalQualityId(String rawTitle) {
 
 String _qualityDisplayLabel(String id) => switch (id) {
       'auto' => 'Auto (Terbaik)',
+      'unknown' => 'Auto (server lain)',
       '4k' => '4K',
       '1080p' => '1080p',
       '720p' => '720p',
@@ -158,6 +160,7 @@ String _qualityDisplayLabel(String id) => switch (id) {
 
 String _qualityChipLabel(String id) => switch (id) {
       'auto' => 'Auto',
+      'unknown' => 'Auto (server lain)',
       '4k' => '4K',
       _ => id,
     };
@@ -176,13 +179,19 @@ int _qualitySortRank(String id) => switch (id) {
 /// lengkap dengan antrean kandidat server yang sudah diurutkan untuk auto-failover.
 ///
 /// Auto mengikuti tangga resolusi: antreannya hanya berisi kandidat satu
-/// tingkat, yaitu tingkat tertinggi yang tersedia, ditambah kandidat yang
+/// tingkat, yaitu tingkat tertinggi yang tersedia. Kandidat yang
 /// resolusinya tidak diketahui (URL default dan grup non-tangga seperti
-/// `unknown`). Kandidat tingkat lebih rendah tidak masuk antrean Auto,
+/// `unknown`) adalah tingkat terpisah paling bawah berlabel
+/// `Auto (server lain)`, bukan bagian tingkat tertinggi: label Auto
+/// tingkat tertinggi tidak pernah memutar resolusi yang tidak diketahui,
+/// dan bonus prioritas URL default hanya berlaku di dalam tingkat
+/// unknown. Kandidat tingkat lebih rendah juga tidak masuk antrean Auto,
 /// jadi failover Auto tidak pernah turun resolusi diam diam: semua server
 /// tingkat itu mati berarti berhenti dan minta konfirmasi turun satu
-/// tingkat (lihat nextLowerQuality). Di dalam satu tingkat, urutan tetap
-/// prioritas host tercepat.
+/// tingkat (lihat nextLowerQuality), sampai unknown sebagai tingkat
+/// terakhir. Bila tidak ada tingkat diketahui sama sekali, Auto sendiri
+/// berisi kandidat unknown supaya jalur default tidak putus. Di dalam
+/// satu tingkat, urutan tetap prioritas host tercepat.
 List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
   final byQuality = <String, List<StreamCandidate>>{};
   final seenPerQuality = <String, Set<String>>{};
@@ -198,7 +207,7 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
       ? StreamCandidate(
           serverId: 'direct:$cleanDefault',
           hostLabel: 'Default',
-          qualityKey: 'auto',
+          qualityKey: 'unknown',
           // Beri sedikit bonus karena URL sudah siap tanpa round-trip API tambahan,
           // kecuali jika host-nya Mega dan ada host CDN cepat lain.
           priority: computeHostPriority('', knownUrl: cleanDefault) - 2,
@@ -237,49 +246,67 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
     }
   }
 
-  // Antrean Auto = satu tingkat saja: tingkat tertinggi di atas, plus
-  // kandidat resolusi tidak diketahui (default dan grup non-tangga).
-  // Kandidat tingkat lebih rendah sengaja tidak dimasukkan supaya
-  // failover tidak bisa menyeberang tingkat tanpa konfirmasi.
-  final autoQueue = <StreamCandidate>[];
-  final autoSeen = <String>{};
-  void pushAuto(StreamCandidate c) {
-    if (autoSeen.add(c.serverId)) autoQueue.add(c);
+  // Tingkat unknown = kandidat resolusi tidak diketahui: URL default
+  // dan semua grup non-tangga. Tingkat ini di bawah semua tingkat
+  // diketahui, jadi kandidatnya tidak pernah mendahului atau bergabung
+  // dengan tingkat tertinggi Auto.
+  final unknownQueue = <StreamCandidate>[];
+  final unknownSeen = <String>{};
+  void pushUnknown(StreamCandidate c) {
+    if (!unknownSeen.add(c.serverId)) return;
+    unknownQueue.add(
+      StreamCandidate(
+        serverId: c.serverId,
+        hostLabel: c.hostLabel,
+        qualityKey: 'unknown',
+        priority: c.priority,
+      ),
+    );
   }
 
-  if (defaultCandidate != null) pushAuto(defaultCandidate);
+  if (defaultCandidate != null) pushUnknown(defaultCandidate);
   for (final entry in byQuality.entries) {
     if (qualityLadder.contains(entry.key)) continue;
     for (final c in entry.value) {
-      pushAuto(c);
-    }
-  }
-  if (topRungId != null) {
-    for (final c in byQuality[topRungId]!) {
-      pushAuto(c);
+      pushUnknown(c);
     }
   }
   // Di dalam satu tingkat, host tercepat dulu.
-  autoQueue.sort((a, b) => a.priority.compareTo(b.priority));
+  unknownQueue.sort((a, b) => a.priority.compareTo(b.priority));
+
+  // Antrean Auto = satu tingkat saja: tingkat tertinggi di atas.
+  // Kandidat tingkat lebih rendah dan unknown sengaja tidak dimasukkan
+  // supaya failover tidak bisa menyeberang tingkat tanpa konfirmasi.
+  // Tanpa tingkat diketahui, Auto berisi tingkat unknown itu sendiri.
+  final autoQueue = topRungId == null
+      ? unknownQueue
+      : List<StreamCandidate>.of(byQuality[topRungId]!);
 
   if (autoQueue.isEmpty) return const [];
 
   final options = <QualityOption>[
     QualityOption(
       id: 'auto',
+      // Tanpa tingkat diketahui, Auto berisi kandidat unknown: labelnya
+      // Auto (server lain), bukan Auto (Terbaik), karena tidak ada
+      // kualitas diketahui yang bisa diklaim terbaik.
       label: topRungId == null
-          ? _qualityDisplayLabel('auto')
+          ? _qualityDisplayLabel('unknown')
           : 'Auto (${_qualityDisplayLabel(topRungId)})',
+      // Chip resolusi dulu supaya kalimat dialog berbunyi
+      // "Server 1080p (Auto) tidak bisa diputar" di semua tempat
+      // chipLabel dipakai.
       chipLabel: topRungId == null
-          ? _qualityChipLabel('auto')
-          : 'Auto · ${_qualityChipLabel(topRungId)}',
+          ? _qualityChipLabel('unknown')
+          : '${_qualityChipLabel(topRungId)} (Auto)',
       candidates: autoQueue,
       rungId: topRungId,
     ),
   ];
 
-  // Tambahkan opsi resolusi eksplisit (tidak menduplikasi grup `auto`).
-  final explicitKeys = byQuality.keys.where((k) => k != 'auto').toList()
+  // Tambahkan opsi resolusi eksplisit dari tangga saja; grup non-tangga
+  // sudah tergabung di tingkat unknown di bawah.
+  final explicitKeys = byQuality.keys.where(qualityLadder.contains).toList()
     ..sort((a, b) => _qualitySortRank(a).compareTo(_qualitySortRank(b)));
 
   for (final qId in explicitKeys) {
@@ -291,7 +318,19 @@ List<QualityOption> buildQualityOptions(EpisodeDetail detail) {
         label: _qualityDisplayLabel(qId),
         chipLabel: _qualityChipLabel(qId),
         candidates: list,
-        rungId: qualityLadder.contains(qId) ? qId : null,
+        rungId: qId,
+      ),
+    );
+  }
+
+  // Tingkat unknown terakhir, hanya bila Auto bukan tingkat itu sendiri.
+  if (topRungId != null && unknownQueue.isNotEmpty) {
+    options.add(
+      QualityOption(
+        id: 'unknown',
+        label: _qualityDisplayLabel('unknown'),
+        chipLabel: _qualityChipLabel('unknown'),
+        candidates: unknownQueue,
       ),
     );
   }
@@ -308,7 +347,9 @@ QualityOption? pickInitialQuality(
 ) {
   if (options.isEmpty) return null;
   final target = preferredQualityId.trim().toLowerCase();
-  if (target.isEmpty || target == 'auto') {
+  // Tingkat unknown adalah jalur darurat terakhir, bukan preferensi:
+  // kalau sempat tersimpan sebagai pilihan, awalnya tetap Auto.
+  if (target.isEmpty || target == 'auto' || target == 'unknown') {
     return options.first;
   }
 
@@ -414,7 +455,9 @@ const List<String> qualityLadder = ['4k', '1080p', '720p', '480p', '360p'];
 /// Auto, posisinya adalah tingkat awalnya (rungId opsi Auto), jadi Auto
 /// yang mulai di 1080p turunnya ke 720p setelah konfirmasi, sama seperti
 /// resolusi eksplisit. Turunnya bertahap, tidak melompat tingkat yang
-/// tersedia.
+/// tersedia. Di bawah tingkat diketahui terendah masih ada tingkat
+/// unknown (`Auto (server lain)`) bila tersedia; dari unknown tidak ada
+/// turun lagi.
 QualityOption? nextLowerQuality(
   List<QualityOption> options,
   String currentId,
@@ -436,6 +479,10 @@ QualityOption? nextLowerQuality(
         return opt;
       }
     }
+  }
+  // Tingkat terakhir di bawah tangga: kandidat resolusi tidak diketahui.
+  for (final opt in options) {
+    if (opt.id == 'unknown' && opt.candidates.isNotEmpty) return opt;
   }
   return null;
 }

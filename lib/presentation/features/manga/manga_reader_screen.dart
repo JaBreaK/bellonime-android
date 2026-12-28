@@ -114,6 +114,17 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
   int _anchorSeq = 0;
   bool _saveGateOpen = true;
 
+  // Penanda eksplisit: anchor yang dipakai adalah hasil penurunan
+  // dari anchor tersimpan yang total halamannya berbeda (isi
+  // chapter berubah). Turunannya membawa seq lama (bukan legacy,
+  // isLegacy hanya seq 0) dan total baru, jadi tidak bisa dikenali
+  // dari anchor-nya sendiri. Selama penanda ini menyala, anchor
+  // tersimpan di disk masih total lama dan wajib ditulis ulang
+  // begitu pendaratan terverifikasi (atau pengguna mengambil alih
+  // posisi); tanpa itu penurunan berulang tiap kunjungan dan
+  // keluar tanpa scroll tidak pernah mempersistensikan migrasi.
+  bool _anchorMigrationPending = false;
+
   // Ukuran viewport terakhir yang diketahui, supaya flush di dispose
   // tidak perlu membaca MediaQuery dari context yang sedang dibongkar.
   double _viewportHeight = 0;
@@ -254,16 +265,20 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     // diturunkan jadi legacy (frac 0) dan tidak ditimpa sebelum
     // pendaratan terverifikasi/pengguna scroll.
     ReaderAnchor? anchor;
+    var anchorMigrationPending = false;
     final savedAnchor = savedEntry?.anchor;
     if (savedAnchor != null && total > 0) {
-      anchor = savedAnchor.total == total
-          ? savedAnchor
-          : ReaderAnchor.legacy(
-              page: savedAnchor.page.clamp(0, total - 1),
-              total: total,
-              seq: savedAnchor.seq,
-              updatedAt: savedAnchor.updatedAt,
-            );
+      if (savedAnchor.total == total) {
+        anchor = savedAnchor;
+      } else {
+        anchor = ReaderAnchor.legacy(
+          page: savedAnchor.page.clamp(0, total - 1),
+          total: total,
+          seq: savedAnchor.seq,
+          updatedAt: savedAnchor.updatedAt,
+        );
+        anchorMigrationPending = true;
+      }
     } else if (savedEntry != null && savedEntry.position > 0 && total > 0) {
       anchor = ReaderAnchor.legacy(
         page: (savedEntry.position - 1).clamp(0, total - 1),
@@ -281,6 +296,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     _storedAnchor = anchor;
     _resumeAnchor = anchor;
     _anchorSeq = anchor?.seq ?? 0;
+    _anchorMigrationPending = anchorMigrationPending;
     _pendingAnchor = null;
     _landingVerified = false;
     _userTookOver = false;
@@ -466,9 +482,15 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     _landingVerified = true;
     _saveGateOpen = true;
     // Anchor legacy/total berubah baru boleh ditimpa sekarang:
-    // upgrade ke format anchor dengan seq baru.
+    // upgrade ke format anchor dengan seq baru. Anchor hasil
+    // penurunan total berubah dikenali dari penanda eksplisitnya:
+    // seq-nya seq lama (bukan legacy) dan total turunannya sudah
+    // total baru, jadi dua syarat lain tidak pernah menangkapnya.
     final stored = _storedAnchor;
-    if (stored == null || stored.isLegacy || stored.total != anchor.total) {
+    if (stored == null ||
+        stored.isLegacy ||
+        stored.total != anchor.total ||
+        _anchorMigrationPending) {
       _pendingAnchor = anchor.copyWith(
         seq: ++_anchorSeq,
         updatedAt: DateTime.now().millisecondsSinceEpoch,
@@ -932,12 +954,20 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     final anchor = _currentAnchor();
     if (anchor == null) return;
     final layout = _layoutForWidth(_displayWidthFromViewport());
-    if (!readerAnchorBeyondHysteresis(
-      previous: _storedAnchor,
-      next: anchor,
-      layout: layout,
-      viewportHeight: _viewportHeight,
-    )) {
+    // Migrasi total berubah yang belum persisten melewati
+    // histeresis: gerbang terbuka berarti pendaratan sudah
+    // terverifikasi, pengguna sudah mengambil alih, atau tidak
+    // ada resume yang perlu diverifikasi, jadi posisi sekarang
+    // layak ditulis walau bergeser kecil dari anchor turunan.
+    // Tanpa ini keluar tanpa scroll (atau scroll kecil) membiarkan
+    // anchor total lama tersimpan dan penurunan berulang.
+    if (!_anchorMigrationPending &&
+        !readerAnchorBeyondHysteresis(
+          previous: _storedAnchor,
+          next: anchor,
+          layout: layout,
+          viewportHeight: _viewportHeight,
+        )) {
       _pendingAnchor = null;
       return;
     }
@@ -952,6 +982,10 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen> {
     if (pending == null) return;
     _pendingAnchor = null;
     _storedAnchor = pending;
+    // Setiap anchor pending ber-total chapter sekarang (upgrade
+    // pendaratan, tangkapan posisi, pilihan slider), jadi tulisan
+    // ini sekaligus mempersistensikan migrasi total berubah.
+    _anchorMigrationPending = false;
     await _libraryRepo.updateMangaPageProgress(
       chapterId: widget.chapterId,
       pageIndex: pending.page,

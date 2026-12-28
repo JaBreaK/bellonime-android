@@ -43,6 +43,41 @@ bool marksHostDown(FailoverFailureKind kind) =>
 /// tidak boleh ikut terblokir saat turun resolusi.
 String candidateTriedKey(String qualityId, String url) => '$qualityId|$url';
 
+/// Identitas sesi player untuk satu kandidat terpilih, dipakai sebagai
+/// key widget player. Setiap kandidat yang benar benar dimuat adalah
+/// sesi baru ([sessionId] naik), termasuk ganti kualitas manual atau
+/// retry yang mendarat di URL dan indeks kandidat yang sama: tanpa itu
+/// Flutter memakai ulang state player lama (flag failover terkirim,
+/// error WebView, nonce bridge, watchdog, resumeSeconds lama) sementara
+/// callback-nya sudah membawa attempt baru.
+///
+/// [sessionId] sengaja terpisah dari attemptId FailoverAttemptTracker:
+/// saat antrean habis di tengah nonton dan stream aktif dipertahankan,
+/// player yang sama diadopsi ulang ke attempt terbaru tanpa sesi baru,
+/// jadi key tidak berubah dan playback tidak restart.
+typedef PlayerAttemptKey = ({
+  String episodeId,
+  String qualityId,
+  String url,
+  int candidateIndex,
+  int sessionId,
+});
+
+PlayerAttemptKey playerAttemptKey({
+  required String episodeId,
+  required String qualityId,
+  required String url,
+  required int candidateIndex,
+  required int sessionId,
+}) =>
+    (
+      episodeId: episodeId,
+      qualityId: qualityId,
+      url: url,
+      candidateIndex: candidateIndex,
+      sessionId: sessionId,
+    );
+
 /// Bukti video benar-benar bisa diputar: readyState cukup untuk data
 /// masa depan, atau data saat ini tersedia dan currentTime bergerak maju
 /// dari baseline. Progres muat halaman bukan bukti playable.

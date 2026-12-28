@@ -79,6 +79,28 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   /// karena ganti episode/kualitas) diabaikan.
   final FailoverAttemptTracker _attempts = FailoverAttemptTracker();
 
+  /// Attempt milik player yang sedang terpasang. Diisi saat kandidat
+  /// terpilih (attempt baru per kandidat, bukan sekali per antrean) dan
+  /// dipakai callback player; bukan _attempts.current saat build, karena
+  /// resolve berikutnya menaikkan attempt sebelum kandidat pengganti
+  /// terpilih. Pengecualian: stream yang dipertahankan saat antrean
+  /// habis diadopsi ulang ke attempt terbaru di _onQualityExhausted.
+  int _playerAttemptId = 0;
+
+  /// Sesi player per kandidat terpilih, masuk key player (lihat
+  /// playerAttemptKey). Naik hanya saat kandidat baru benar benar
+  /// dimuat, jadi ganti kualitas/retry ke URL+indeks yang sama tetap
+  /// state player baru, sementara stream yang dipertahankan saat
+  /// antrean habis tidak dibuat ulang.
+  int _playerSessionId = 0;
+
+  /// Kualitas milik kandidat yang sedang terpasang, snapshot saat
+  /// kandidat terpilih. Bukan _activeQuality saat build: itu sudah
+  /// diganti di awal resolve, dan memakainya di key akan membuat ulang
+  /// player lama pada jalur stream-dipertahankan setelah ganti
+  /// kualitas yang semua kandidatnya gagal.
+  String _playerQualityId = '';
+
   /// Kandidat yang sudah dicoba, dikunci per pasangan kualitas+URL
   /// (lihat candidateTriedKey) supaya turun resolusi tidak terblokir
   /// URL yang sama di kualitas sebelumnya.
@@ -498,8 +520,16 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
       if (host.isNotEmpty && _downHosts.contains(host)) continue;
       if (!_triedUrls.add(candidateTriedKey(option.id, url))) continue;
 
+      // Attempt dan sesi player per kandidat terpilih, bukan sekali per
+      // antrean: kandidat ini identitasnya sendiri, dan key player-nya
+      // beda dari player sebelumnya walau URL dan indeksnya sama
+      // (ganti kualitas manual/retry ke embed yang sama), jadi state
+      // player lama tidak dipakai ulang dengan callback attempt baru.
+      _playerAttemptId = _attempts.beginAttempt();
       _resetPlaybackTracking();
       setState(() {
+        _playerSessionId++;
+        _playerQualityId = option.id;
         _candidateIndex = i;
         _activeStreamUrl = url;
         _resolvingServer = false;
@@ -532,6 +562,12 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
     final keepCurrentStream = _playbackStarted && _activeStreamUrl.isNotEmpty;
     setState(() {
       _resolvingServer = false;
+      if (keepCurrentStream) {
+        // Player yang sama dipertahankan: adopsi ulang ke attempt
+        // terbaru supaya callback-nya (progres/failover) tetap berlaku,
+        // tanpa sesi baru di key player jadi playback tidak restart.
+        _playerAttemptId = attemptId;
+      }
       if (!keepCurrentStream) {
         _activeStreamUrl = '';
         _serverError = lower != null
@@ -841,10 +877,11 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
-    // Ditangkap sebagai nilai lokal: callback player membawa attempt saat
-    // player ini dibuat, bukan attempt terbaru saat callback terlambat
-    // datang dari player lama.
-    final playerAttemptId = _attempts.current;
+    // Ditangkap sebagai nilai lokal: callback player membawa attempt
+    // kandidat yang sedang terpasang, bukan attempt terbaru saat
+    // callback terlambat datang dari player lama atau saat resolve
+    // berikutnya sudah mulai tapi kandidatnya belum terpilih.
+    final playerAttemptId = _playerAttemptId;
     final settings = ref.watch(appSettingsProvider);
     // Hanya rebuild kalau progress episode terkait (selain yang sedang
     // diputar) berubah; flush progress episode ini tidak memicu rebuild.
@@ -1045,10 +1082,20 @@ class _AnimeWatchScreenState extends ConsumerState<AnimeWatchScreen>
                       )
                     else
                       _HybridVideoPlayer(
-                        // Episode ikut di key: URL sama di episode lain
-                        // tetap player baru dengan resume episode itu.
+                        // Key per sesi kandidat: episode, kualitas, URL,
+                        // indeks, dan sesi. Ganti kualitas manual atau
+                        // retry ke URL+indeks yang sama tetap player
+                        // baru (state, nonce, watchdog, resume segar);
+                        // stream yang dipertahankan saat antrean habis
+                        // sesinya sama jadi tidak dibuat ulang.
                         key: ValueKey(
-                          '$_episodeId::$_activeStreamUrl::$_candidateIndex',
+                          playerAttemptKey(
+                            episodeId: _episodeId,
+                            qualityId: _playerQualityId,
+                            url: _activeStreamUrl,
+                            candidateIndex: _candidateIndex,
+                            sessionId: _playerSessionId,
+                          ),
                         ),
                         url: _activeStreamUrl,
                         resumeSeconds: _resumeSeconds,

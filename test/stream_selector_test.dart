@@ -102,7 +102,12 @@ void main() {
       );
 
       final options = buildQualityOptions(detail);
-      expect(options.map((o) => o.id).toList(), ['auto', '1080p', '720p', '480p']);
+      // Kandidat resolusi tak diketahui (default/unknown) adalah tingkat
+      // terpisah paling bawah, bukan bagian antrean Auto tingkat tertinggi.
+      expect(
+        options.map((o) => o.id).toList(),
+        ['auto', '1080p', '720p', '480p', 'unknown'],
+      );
 
       // Defunct solidfiles otomatis disaring keluar
       final q480Ids = options.firstWhere((o) => o.id == '480p').candidates.map((c) => c.serverId).toList();
@@ -110,17 +115,34 @@ void main() {
       expect(q480Ids.first, 's-od480');
 
       // Auto ikut tangga resolusi: antreannya hanya tingkat tertinggi
-      // (1080p) + kandidat resolusi tak diketahui (default/unknown).
-      // Kandidat 720p/480p tidak masuk Auto, jadi tidak bisa dicoba
-      // sebelum 1080p habis dan pengguna mengonfirmasi turun.
-      final autoIds = options.first.candidates.map((c) => c.serverId).toList();
-      expect(autoIds.first, 'direct:https://www.blogger.com/video.g?token=abc');
-      expect(autoIds, contains('s-vip'));
-      expect(autoIds, contains('s-m1080'));
-      expect(autoIds, isNot(contains('s-m720')));
-      expect(autoIds, isNot(contains('s-od480')));
-      expect(autoIds.indexOf('s-vip'), lessThan(autoIds.indexOf('s-m1080')));
+      // (1080p). Kandidat unknown/default dan tingkat lebih rendah tidak
+      // masuk Auto, jadi label Auto tidak pernah memutar resolusi yang
+      // tidak diketahui atau lebih rendah tanpa konfirmasi turun.
+      final auto = options.first;
+      final autoIds = auto.candidates.map((c) => c.serverId).toList();
+      expect(autoIds, ['s-m1080']);
+      expect(auto.candidates.map((c) => c.qualityKey).toSet(), {'1080p'});
+      expect(auto.chipLabel, '1080p (Auto)');
       expect(nextLowerQuality(options, 'auto')?.id, '720p');
+
+      // Tingkat unknown tetap bisa dicapai lewat konfirmasi turun sampai
+      // tingkat diketahui terendah habis; di dalamnya urutan host tetap
+      // prioritas tercepat (bonus URL default hanya berlaku di sini).
+      final unknown = options.last;
+      expect(unknown.label, 'Auto (server lain)');
+      expect(unknown.chipLabel, 'Auto (server lain)');
+      expect(
+        unknown.candidates.map((c) => c.serverId).toList(),
+        [
+          'direct:https://www.blogger.com/video.g?token=abc',
+          's-blog',
+          's-vip',
+        ],
+      );
+      expect(nextLowerQuality(options, '480p')?.id, 'unknown');
+      expect(nextLowerQuality(options, 'unknown'), isNull);
+      // 'unknown' bukan preferensi kualitas: tersimpan pun awalnya Auto.
+      expect(pickInitialQuality(options, 'unknown')?.id, 'auto');
 
       // Di 720p, ondesuhd diprioritaskan di atas filelions & Mega 720p
       final q720 = options.firstWhere((o) => o.id == '720p');
@@ -226,8 +248,8 @@ void main() {
       expect(nextLowerQuality(options, 'auto')?.id, '1080p');
     });
 
-    test('kandidat resolusi tak diketahui ikut tingkat tertinggi, bukan '
-        'membawa tingkat rendah masuk Auto', () {
+    test('kandidat resolusi tak diketahui tingkat terpisah di bawah '
+        'tingkat diketahui, dicapai lewat konfirmasi turun', () {
       const detail = EpisodeDetail(
         title: 'Ep 1',
         animeId: 'x',
@@ -236,6 +258,11 @@ void main() {
           QualityServer(
             title: 'unknown',
             serverList: [ServerItem(title: 'VIP STREAMING', serverId: 's-vip')],
+          ),
+          // Grup non-tangga lain resolusinya juga tidak diketahui.
+          QualityServer(
+            title: 'MP4',
+            serverList: [ServerItem(title: 'Blogspot', serverId: 's-mp4')],
           ),
           QualityServer(
             title: '720p',
@@ -248,15 +275,60 @@ void main() {
         ],
       );
       final options = buildQualityOptions(detail);
+      expect(
+        options.map((o) => o.id).toList(),
+        ['auto', '720p', '360p', 'unknown'],
+      );
       final auto = options.firstWhere((o) => o.id == 'auto');
-      final autoIds = auto.candidates.map((c) => c.serverId).toList();
-      // Default + unknown (resolusi tidak diketahui) bergabung di tingkat
-      // tertinggi (720p); 360p tidak ikut antrean Auto.
-      expect(autoIds, contains('direct:https://www.blogger.com/video.g?token=abc'));
-      expect(autoIds, contains('s-vip'));
-      expect(autoIds, contains('s-m720'));
-      expect(autoIds, isNot(contains('s-blog360')));
+      // Antrean Auto hanya tingkat tertinggi (720p); default/unknown
+      // tidak mendahului atau bergabung dengannya.
+      expect(auto.candidates.map((c) => c.serverId).toList(), ['s-m720']);
+      expect(auto.chipLabel, '720p (Auto)');
+      // Turun bertahap sampai unknown sebagai tingkat terakhir.
       expect(nextLowerQuality(options, 'auto')?.id, '360p');
+      expect(nextLowerQuality(options, '360p')?.id, 'unknown');
+      expect(nextLowerQuality(options, 'unknown'), isNull);
+      final unknown = options.firstWhere((o) => o.id == 'unknown');
+      expect(unknown.label, 'Auto (server lain)');
+      expect(unknown.chipLabel, 'Auto (server lain)');
+      expect(
+        unknown.candidates.map((c) => c.serverId).toList(),
+        [
+          'direct:https://www.blogger.com/video.g?token=abc',
+          's-mp4',
+          's-vip',
+        ],
+      );
+      expect(
+        unknown.candidates.map((c) => c.qualityKey).toSet(),
+        {'unknown'},
+      );
+    });
+
+    test('URL default host cepat tidak mendahului 4K host lambat di Auto',
+        () {
+      const detail = EpisodeDetail(
+        title: 'Ep 1',
+        animeId: 'x',
+        // Blogger + bonus default jauh lebih cepat dari Mega, tapi
+        // resolusinya tidak diketahui: tidak boleh diputar atas nama 4K.
+        defaultStreamingUrl: 'https://www.blogger.com/video.g?token=abc',
+        qualities: [
+          QualityServer(
+            title: '4K',
+            serverList: [ServerItem(title: 'Mega 4K', serverId: 's-m4k')],
+          ),
+        ],
+      );
+      final options = buildQualityOptions(detail);
+      expect(options.map((o) => o.id).toList(), ['auto', '4k', 'unknown']);
+      final auto = options.firstWhere((o) => o.id == 'auto');
+      expect(auto.candidates.map((c) => c.serverId).toList(), ['s-m4k']);
+      expect(auto.chipLabel, '4K (Auto)');
+      // Tidak ada tingkat diketahui di bawah 4K, jadi konfirmasi turun
+      // langsung menawarkan tingkat unknown berlabel jujur.
+      expect(nextLowerQuality(options, 'auto')?.id, 'unknown');
+      expect(nextLowerQuality(options, '4k')?.id, 'unknown');
     });
 
     test('Auto tanpa resolusi eksplisit: tidak ada tingkat di bawahnya', () {
@@ -266,8 +338,18 @@ void main() {
         defaultStreamingUrl: 'https://www.blogger.com/video.g?token=xyz',
       );
       final options = buildQualityOptions(detail);
+      // Jalur default tidak putus: tanpa tingkat diketahui, Auto sendiri
+      // berisi kandidat unknown dan tidak ada tingkat di bawahnya.
       expect(options.map((o) => o.id).toList(), ['auto']);
+      // Tidak ada kualitas diketahui yang bisa diklaim terbaik: label
+      // dan chip Auto harus jujur menyebut server lain.
+      expect(options.first.label, 'Auto (server lain)');
+      expect(options.first.chipLabel, 'Auto (server lain)');
       expect(options.first.candidates, isNotEmpty);
+      expect(
+        options.first.candidates.map((c) => c.qualityKey).toSet(),
+        {'unknown'},
+      );
       expect(nextLowerQuality(options, 'auto'), isNull);
     });
 
@@ -388,6 +470,11 @@ void main() {
       final sparse = [opt('auto'), opt('1080p'), opt('480p')];
       expect(nextLowerQuality(sparse, '1080p')?.id, '480p');
       expect(nextLowerQuality(sparse, '4k')?.id, '1080p');
+
+      // Tingkat unknown adalah tingkat terakhir di bawah tangga.
+      final withUnknown = [opt('auto'), opt('1080p'), opt('480p'), opt('unknown')];
+      expect(nextLowerQuality(withUnknown, '480p')?.id, 'unknown');
+      expect(nextLowerQuality(withUnknown, 'unknown'), isNull);
     });
   });
 
