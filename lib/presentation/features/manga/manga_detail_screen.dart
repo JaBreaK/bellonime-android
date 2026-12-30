@@ -387,7 +387,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                   const SizedBox(height: 11),
                                   Wrap(
                                     spacing: 6,
-                                    runSpacing: 0,
+                                    runSpacing: 6,
                                     children: [
                                       for (final g in detail.genres)
                                         Semantics(
@@ -408,40 +408,28 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                               );
                                               context.go('/home');
                                             },
-                                            // Target sentuh minimal 48dp tinggi,
-                                            // visual chip tetap ringkas di tengah.
-                                            child: ConstrainedBox(
-                                              constraints: const BoxConstraints(
-                                                minWidth: 48,
-                                                minHeight: 48,
-                                              ),
-                                              child: Center(
-                                                widthFactor: 1,
-                                                heightFactor: 1,
-                                                child: ExcludeSemantics(
-                                                  child: Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 9,
-                                                      vertical: 3.5,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: AppColors.surface,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              AppRadius.chip),
-                                                      border: Border.all(
+                                            child: ExcludeSemantics(
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 9,
+                                                  vertical: 3.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.surface,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          AppRadius.chip),
+                                                  border: Border.all(
+                                                      color: AppColors
+                                                          .borderSubtle),
+                                                ),
+                                                child: Text(
+                                                  g.name,
+                                                  style: AppType.caption
+                                                      .copyWith(
                                                           color: AppColors
-                                                              .borderSubtle),
-                                                    ),
-                                                    child: Text(
-                                                      g.name,
-                                                      style: AppType.caption
-                                                          .copyWith(
-                                                              color: AppColors
-                                                                  .textSecondary),
-                                                    ),
-                                                  ),
+                                                              .textSecondary),
                                                 ),
                                               ),
                                             ),
