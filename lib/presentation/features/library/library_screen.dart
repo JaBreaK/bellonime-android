@@ -14,6 +14,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/poster_image.dart';
 import '../../widgets/segmented_tab_bar.dart';
+import '../../widgets/source_dot.dart';
 import '../../widgets/top_banner.dart';
 import '../../../core/theme/app_tokens.dart';
 
@@ -177,46 +178,34 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         },
                       ),
                       const SizedBox(height: 12),
+                      // Filter sumber muat satu baris: sumber tidak
+                      // terpilih cukup titik warna, yang terpilih
+                      // mengembang dengan nama penuh.
                       SizedBox(
                         height: 32,
-                        child: ShaderMask(
-                          shaderCallback: (bounds) => const LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            stops: [0.0, 0.02, 0.93, 1.0],
-                            colors: [
-                              Colors.transparent,
-                              Colors.white,
-                              Colors.white,
-                              Colors.transparent,
-                            ],
-                          ).createShader(bounds),
-                          blendMode: BlendMode.dstIn,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.only(right: 12),
-                            children: [
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _FilterPill(
+                              label: 'Semua',
+                              active: _sourceFilter == null,
+                              onTap: () => setState(() => _sourceFilter = null),
+                            ),
+                            const SizedBox(width: 6),
+                            for (final src in MediaSource.values) ...[
                               _FilterPill(
-                                label: 'Semua',
-                                active: _sourceFilter == null,
-                                onTap: () =>
-                                    setState(() => _sourceFilter = null),
-                              ),
-                              const SizedBox(width: 6),
-                              for (final src in MediaSource.values) ...[
-                                _FilterPill(
-                                  label: src.label,
-                                  active: _sourceFilter == src,
-                                  onTap: () => setState(
-                                    () => _sourceFilter =
-                                        _sourceFilter == src ? null : src,
-                                  ),
+                                label: src.label,
+                                source: src,
+                                active: _sourceFilter == src,
+                                onTap: () => setState(
+                                  () => _sourceFilter =
+                                      _sourceFilter == src ? null : src,
                                 ),
-                                if (src != MediaSource.values.last)
-                                  const SizedBox(width: 6),
-                              ],
+                              ),
+                              if (src != MediaSource.values.last)
+                                const SizedBox(width: 6),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ],
@@ -471,36 +460,64 @@ class _FilterPill extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.source,
   });
 
   final String label;
   final bool active;
   final VoidCallback onTap;
 
+  /// Bila terisi, pill mewakili satu sumber: saat tidak terpilih hanya
+  /// titik warna aksennya yang tampil, saat terpilih nama penuh muncul.
+  /// Semantik aksesibilitas selalu nama penuh.
+  final MediaSource? source;
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        AppHaptics.selection();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: AppMotion.of(context, AppMotion.fast),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        decoration: BoxDecoration(
-          color: active ? Colors.white : AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
-            color: active ? Colors.white : AppColors.borderSubtle,
+    final src = source;
+    final showLabel = src == null || active;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: active,
+      label: label,
+      child: GestureDetector(
+        onTap: () {
+          AppHaptics.selection();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: AppMotion.of(context, AppMotion.fast),
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(horizontal: showLabel ? 11 : 10),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: active ? Colors.white : AppColors.borderSubtle,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: active ? AppColors.bgDeep : AppColors.textMuted,
-            fontSize: AppType.captionSize,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+          child: AnimatedSize(
+            duration: AppMotion.of(context, AppMotion.fast),
+            curve: Curves.easeOutCubic,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (src != null) ...[
+                  SourceDot(source: src),
+                  if (showLabel) const SizedBox(width: 6),
+                ],
+                if (showLabel)
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: active ? AppColors.bgDeep : AppColors.textMuted,
+                      fontSize: AppType.captionSize,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -596,6 +613,8 @@ class _HistoryCard extends StatelessWidget {
                         children: [
                           Row(
                             children: [
+                              SourceDot(source: item.source),
+                              const SizedBox(width: 5),
                               Text(
                                 item.source.label,
                                 style: AppType.caption

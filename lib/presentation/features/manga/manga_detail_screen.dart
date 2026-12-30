@@ -171,12 +171,12 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     top: 0,
                     left: 0,
                     right: 0,
-                    height: 310 + topInset,
+                    height: 392 + topInset,
                     child: ClipRect(
                       child: ImageFiltered(
                         imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                         child: Opacity(
-                          opacity: 0.34,
+                          opacity: 0.5,
                           child: PosterImage(
                             url: poster,
                             memCacheWidth: 220,
@@ -190,16 +190,16 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: 316 + topInset,
+                  height: 398 + topInset,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: const [0.0, 0.45, 1.0],
+                        stops: const [0.0, 0.55, 1.0],
                         colors: [
+                          AppColors.bg.withValues(alpha: AppAlpha.medium),
                           AppColors.bg.withValues(alpha: AppAlpha.overlay),
-                          AppColors.bg.withValues(alpha: AppAlpha.veil),
                           AppColors.bg,
                         ],
                       ),
@@ -209,7 +209,6 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 0),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
@@ -219,25 +218,31 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                             onTap: () => context.pop(),
                           ),
                           const SizedBox(width: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: AppColors.bgDeep
-                                  .withValues(alpha: AppAlpha.strong),
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.card),
-                              border: Border.all(color: AppColors.borderSubtle),
-                            ),
-                            child: Text(
-                              'Belloreaper',
-                              style: AppType.captionStrong.copyWith(
-                                  color: AppColors.textSecondary,
-                                  letterSpacing: -0.1),
-                            ),
+                          Expanded(
+                            child: title.isNotEmpty
+                                ? Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.titleLg.copyWith(
+                                      color: AppColors.textPrimary,
+                                      shadows: const [
+                                        Shadow(
+                                          color: Colors.black54,
+                                          blurRadius: 8,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : const Align(
+                                    alignment: Alignment.centerLeft,
+                                    child:
+                                        PulseSkeleton(height: 16, width: 150),
+                                  ),
                           ),
-                          const Spacer(),
-                          if (detail != null)
+                          if (detail != null) ...[
+                            const SizedBox(width: 10),
                             _CircleBtn(
                               icon: Icons.share_outlined,
                               tooltip: 'Bagikan',
@@ -248,33 +253,30 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                 );
                               },
                             ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 18),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 116,
-                            height: 156,
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.card),
-                              border: Border.all(color: AppColors.borderMedium),
-                              boxShadow: isWindowsPlatform
-                                  ? null
-                                  : [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                            alpha: AppAlpha.overlay),
-                                        blurRadius: 18,
-                                        offset: const Offset(0, 8),
-                                      ),
-                                    ],
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: widget.heroTag != null &&
-                                    widget.heroTag!.isNotEmpty
+                      Container(
+                        width: 140,
+                        height: 189,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                          border: Border.all(color: AppColors.borderMedium),
+                          boxShadow: isWindowsPlatform
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: Colors.black
+                                        .withValues(alpha: AppAlpha.overlay),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child:
+                            widget.heroTag != null && widget.heroTag!.isNotEmpty
                                 ? AppHero(
                                     tag: widget.heroTag!,
                                     child: PosterImage(
@@ -288,161 +290,120 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                     memCacheWidth: 420,
                                     fit: BoxFit.cover,
                                   ),
-                          ),
-                          const SizedBox(width: 15),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (rating != null || detail != null)
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      if (rating != null)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3.5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(
-                                                AppRadius.chip),
-                                            border: Border.all(
-                                                color: AppColors.borderMedium),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(
-                                                Icons.star_rounded,
-                                                size: 13,
-                                                color: AppColors.amber,
-                                              ),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                rating.value,
-                                                style: AppType.captionStrong
-                                                    .copyWith(
-                                                        color: AppColors
-                                                            .textPrimary,
-                                                        fontFeatures:
-                                                            kTabularFigures),
-                                              ),
-                                              if (!rating.isPercent)
-                                                const Text(
-                                                  ' /10',
-                                                  style: TextStyle(
-                                                    color: AppColors.textDim,
-                                                    fontSize: AppType.microSize,
-                                                    fontFeatures:
-                                                        kTabularFigures,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
+                      ),
+                      if (detail?.alternativeTitle?.isNotEmpty == true) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          detail!.alternativeTitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: AppType.caption
+                              .copyWith(color: AppColors.textDim, height: 1.38),
+                        ),
+                      ],
+                      if (rating != null || detail != null) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (rating != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceElevated,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.chip),
+                                  border:
+                                      Border.all(color: AppColors.borderMedium),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 13,
+                                      color: AppColors.amber,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      rating.value,
+                                      style: AppType.captionStrong.copyWith(
+                                          color: AppColors.textPrimary,
+                                          fontFeatures: kTabularFigures),
+                                    ),
+                                    if (!rating.isPercent)
+                                      const Text(
+                                        ' /10',
+                                        style: TextStyle(
+                                          color: AppColors.textDim,
+                                          fontSize: AppType.microSize,
+                                          fontFeatures: kTabularFigures,
                                         ),
-                                      if (detail != null) _buildMetaRow(detail),
-                                    ],
-                                  ),
-                                const SizedBox(height: 9),
-                                if (title.isNotEmpty)
-                                  Text(
-                                    title,
-                                    style: AppType.display.copyWith(
-                                        color: AppColors.textPrimary,
-                                        height: 1.2,
-                                        letterSpacing: -0.45),
-                                  )
-                                else
-                                  const Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      PulseSkeleton(height: 18, width: 180),
-                                      SizedBox(height: 8),
-                                      PulseSkeleton(height: 14, width: 110),
-                                    ],
-                                  ),
-                                if (detail?.alternativeTitle?.isNotEmpty ==
-                                    true) ...[
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    detail!.alternativeTitle!,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.textDim,
-                                      fontSize: AppType.bodySize,
-                                      height: 1.38,
-                                      letterSpacing: -0.05,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (detail != null) _buildMetaRow(detail),
+                          ],
+                        ),
+                      ],
+                      if (detail != null && detail.genres.isNotEmpty) ...[
+                        const SizedBox(height: 11),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final g in detail.genres)
+                              Semantics(
+                                button: true,
+                                label: 'Genre ${g.name}',
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (g.slug.isEmpty) return;
+                                    AppHaptics.selection();
+                                    ref
+                                        .read(
+                                            pendingGenreFilterProvider.notifier)
+                                        .state = (
+                                      source: MediaSource.belloreaper,
+                                      genreId: g.slug,
+                                    );
+                                    context.go('/home');
+                                  },
+                                  child: ExcludeSemantics(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 3.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surface,
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadius.chip),
+                                        border: Border.all(
+                                            color: AppColors.borderSubtle),
+                                      ),
+                                      child: Text(
+                                        g.name,
+                                        style: AppType.caption.copyWith(
+                                            color: AppColors.textSecondary),
+                                      ),
                                     ),
                                   ),
-                                ],
-                                if (detail != null &&
-                                    detail.genres.isNotEmpty) ...[
-                                  const SizedBox(height: 11),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final g in detail.genres)
-                                        Semantics(
-                                          button: true,
-                                          label: 'Genre ${g.name}',
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () {
-                                              if (g.slug.isEmpty) return;
-                                              AppHaptics.selection();
-                                              ref
-                                                  .read(
-                                                      pendingGenreFilterProvider
-                                                          .notifier)
-                                                  .state = (
-                                                source: MediaSource.belloreaper,
-                                                genreId: g.slug,
-                                              );
-                                              context.go('/home');
-                                            },
-                                            child: ExcludeSemantics(
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 9,
-                                                  vertical: 3.5,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: AppColors.surface,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          AppRadius.chip),
-                                                  border: Border.all(
-                                                      color: AppColors
-                                                          .borderSubtle),
-                                                ),
-                                                child: Text(
-                                                  g.name,
-                                                  style: AppType.caption
-                                                      .copyWith(
-                                                          color: AppColors
-                                                              .textSecondary),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -544,118 +505,123 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (resumeItem != null || firstCh != null)
-                      FilledButton.icon(
-                        onPressed: () {
-                          AppHaptics.light();
-                          final targetId =
-                              resumeItem?.entryId ?? firstCh!.chapterId;
-                          context.push(
-                            AppRoutes.mangaRead(
-                              targetId,
-                              mangaId: widget.mangaId,
-                              title: detail?.title ?? title,
-                              poster: poster,
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.menu_book_rounded, size: 19),
-                        label: Text(
-                          _buildCtaLabel(resumeItem, firstCh),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.bgDeep,
-                          minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.card),
-                          ),
-                          textStyle: AppType.bodyLgStrong
-                              .copyWith(fontFeatures: kTabularFigures),
-                        ),
-                      )
-                    else if (_loadingChapters)
-                      const PulseSkeleton(
-                        height: 46,
-                        borderRadius:
-                            BorderRadius.all(Radius.circular(AppRadius.card)),
-                      ),
-                    const SizedBox(height: 10),
-                    Material(
-                      color: isBookmarked
-                          ? AppColors.surfaceActive
-                          : AppColors.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      child: InkWell(
-                        onTap: detail == null
-                            ? null
-                            : () async {
-                                AppHaptics.selection();
-                                final added = await ref
-                                    .read(bookmarksProvider.notifier)
-                                    .toggle(
-                                      BookmarkItem(
-                                        mediaId: widget.mangaId,
-                                        title: detail.title,
-                                        poster: detail.coverUrl,
-                                        source: MediaSource.belloreaper,
-                                        addedAt: DateTime.now()
-                                            .millisecondsSinceEpoch,
-                                        status: detail.statusLabel,
-                                        type: detail.formatLabel,
-                                        score: formatScore(detail.userRate),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: resumeItem != null || firstCh != null
+                              ? FilledButton.icon(
+                                  onPressed: () {
+                                    AppHaptics.light();
+                                    final targetId = resumeItem?.entryId ??
+                                        firstCh!.chapterId;
+                                    context.push(
+                                      AppRoutes.mangaRead(
+                                        targetId,
+                                        mangaId: widget.mangaId,
+                                        title: detail?.title ?? title,
+                                        poster: poster,
                                       ),
                                     );
-                                if (!context.mounted) return;
-                                showTopRightBanner(
-                                  context,
-                                  message: added
-                                      ? 'Disimpan ke Koleksi'
-                                      : 'Dihapus dari Koleksi',
-                                  icon: added
-                                      ? Icons.bookmark_added_rounded
-                                      : Icons.bookmark_remove_outlined,
-                                );
-                              },
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        child: Container(
-                          height: 40,
-                          decoration: BoxDecoration(
+                                  },
+                                  icon: const Icon(Icons.menu_book_rounded,
+                                      size: 19),
+                                  label: Text(
+                                    _buildCtaLabel(resumeItem, firstCh),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: AppColors.bgDeep,
+                                    minimumSize: const Size.fromHeight(46),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.card),
+                                    ),
+                                    textStyle: AppType.bodyLgStrong.copyWith(
+                                        fontFeatures: kTabularFigures),
+                                  ),
+                                )
+                              : _loadingChapters
+                                  ? const PulseSkeleton(
+                                      height: 46,
+                                      borderRadius: BorderRadius.all(
+                                          Radius.circular(AppRadius.card)),
+                                    )
+                                  : const SizedBox(height: 46),
+                        ),
+                        const SizedBox(width: 10),
+                        Semantics(
+                          button: true,
+                          label: isBookmarked
+                              ? 'Tersimpan di Bookmark'
+                              : 'Simpan ke Bookmark',
+                          child: Material(
+                            color: isBookmarked
+                                ? AppColors.surfaceActive
+                                : AppColors.surface,
                             borderRadius: BorderRadius.circular(AppRadius.card),
-                            border: Border.all(
-                              color: isBookmarked
-                                  ? AppColors.borderStrong
-                                  : AppColors.borderSubtle,
+                            child: InkWell(
+                              onTap: detail == null
+                                  ? null
+                                  : () async {
+                                      AppHaptics.selection();
+                                      final added = await ref
+                                          .read(bookmarksProvider.notifier)
+                                          .toggle(
+                                            BookmarkItem(
+                                              mediaId: widget.mangaId,
+                                              title: detail.title,
+                                              poster: detail.coverUrl,
+                                              source: MediaSource.belloreaper,
+                                              addedAt: DateTime.now()
+                                                  .millisecondsSinceEpoch,
+                                              status: detail.statusLabel,
+                                              type: detail.formatLabel,
+                                              score:
+                                                  formatScore(detail.userRate),
+                                            ),
+                                          );
+                                      if (!context.mounted) return;
+                                      showTopRightBanner(
+                                        context,
+                                        message: added
+                                            ? 'Disimpan ke Koleksi'
+                                            : 'Dihapus dari Koleksi',
+                                        icon: added
+                                            ? Icons.bookmark_added_rounded
+                                            : Icons.bookmark_remove_outlined,
+                                      );
+                                    },
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
+                              child: Container(
+                                width: 52,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.card),
+                                  border: Border.all(
+                                    color: isBookmarked
+                                        ? AppColors.borderStrong
+                                        : AppColors.borderSubtle,
+                                  ),
+                                ),
+                                child: Icon(
+                                  isBookmarked
+                                      ? Icons.bookmark_rounded
+                                      : Icons.bookmark_border_rounded,
+                                  size: 19,
+                                  color: isBookmarked
+                                      ? Colors.white
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
                             ),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                isBookmarked
-                                    ? Icons.bookmark_rounded
-                                    : Icons.bookmark_border_rounded,
-                                size: 17,
-                                color: isBookmarked
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                isBookmarked
-                                    ? 'Tersimpan di Bookmark'
-                                    : 'Simpan ke Bookmark',
-                                style: AppType.body.copyWith(
-                                    color: isBookmarked
-                                        ? Colors.white
-                                        : AppColors.textSecondary),
-                              ),
-                            ],
-                          ),
                         ),
-                      ),
+                      ],
                     ),
                     if (detail != null && detail.description.isNotEmpty) ...[
                       const SizedBox(height: 18),

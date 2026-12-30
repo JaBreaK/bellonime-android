@@ -15,6 +15,7 @@ import '../../widgets/error_state_view.dart';
 import '../../widgets/media_card.dart';
 import '../../widgets/pulse_skeleton.dart';
 import '../../widgets/quick_media_sheet.dart';
+import '../../widgets/source_dot.dart';
 import '../../../core/theme/app_tokens.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -357,20 +358,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                   ),
                 ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final src in MediaSource.values) ...[
-                        _SourceChip(
-                          source: src,
-                          active: src == _source,
-                          onTap: () => _switchSource(src),
-                        ),
-                        if (src != MediaSource.values.last)
-                          const SizedBox(width: 7),
-                      ],
+                // Tepi kanan memudar sebagai tanda barisan chip bisa
+                // digeser, bukan terpotong karena kesalahan layout.
+                child: ShaderMask(
+                  shaderCallback: (bounds) => const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    stops: [0.0, 0.93, 1.0],
+                    colors: [
+                      Colors.white,
+                      Colors.white,
+                      Colors.transparent,
                     ],
+                  ).createShader(bounds),
+                  blendMode: BlendMode.dstIn,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Row(
+                      children: [
+                        for (final src in MediaSource.values) ...[
+                          _SourceChip(
+                            source: src,
+                            active: src == _source,
+                            onTap: () => _switchSource(src),
+                          ),
+                          if (src != MediaSource.values.last)
+                            const SizedBox(width: 7),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -679,13 +696,20 @@ class _SourceChip extends StatelessWidget {
             color: active ? Colors.white : AppColors.borderSubtle,
           ),
         ),
-        child: Text(
-          source.label,
-          style: TextStyle(
-            color: active ? AppColors.bgDeep : AppColors.textMuted,
-            fontSize: AppType.bodySize,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SourceDot(source: source),
+            const SizedBox(width: 6),
+            Text(
+              source.label,
+              style: TextStyle(
+                color: active ? AppColors.bgDeep : AppColors.textMuted,
+                fontSize: AppType.bodySize,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
         ),
       ),
     );

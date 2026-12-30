@@ -151,12 +151,12 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                     top: 0,
                     left: 0,
                     right: 0,
-                    height: 310 + topInset,
+                    height: 392 + topInset,
                     child: ClipRect(
                       child: ImageFiltered(
                         imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                         child: Opacity(
-                          opacity: 0.34,
+                          opacity: 0.5,
                           child: PosterImage(
                             url: poster,
                             memCacheWidth: 220,
@@ -170,16 +170,16 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: 316 + topInset,
+                  height: 398 + topInset,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: const [0.0, 0.45, 1.0],
+                        stops: const [0.0, 0.55, 1.0],
                         colors: [
+                          AppColors.bg.withValues(alpha: AppAlpha.medium),
                           AppColors.bg.withValues(alpha: AppAlpha.overlay),
-                          AppColors.bg.withValues(alpha: AppAlpha.veil),
                           AppColors.bg,
                         ],
                       ),
@@ -189,9 +189,8 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, topInset + 10, 16, 0),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Nav bar
+                      // Nav bar: judul di samping back, menggantikan label sumber
                       Row(
                         children: [
                           _CircleIconButton(
@@ -200,25 +199,31 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                             onTap: () => context.pop(),
                           ),
                           const SizedBox(width: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: AppColors.bgDeep
-                                  .withValues(alpha: AppAlpha.strong),
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.card),
-                              border: Border.all(color: AppColors.borderSubtle),
-                            ),
-                            child: Text(
-                              widget.source.label,
-                              style: AppType.captionStrong.copyWith(
-                                  color: AppColors.textSecondary,
-                                  letterSpacing: -0.1),
-                            ),
+                          Expanded(
+                            child: title.isNotEmpty
+                                ? Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppType.titleLg.copyWith(
+                                      color: AppColors.textPrimary,
+                                      shadows: const [
+                                        Shadow(
+                                          color: Colors.black54,
+                                          blurRadius: 8,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : const Align(
+                                    alignment: Alignment.centerLeft,
+                                    child:
+                                        PulseSkeleton(height: 16, width: 150),
+                                  ),
                           ),
-                          const Spacer(),
-                          if (detail != null)
+                          if (detail != null) ...[
+                            const SizedBox(width: 10),
                             _CircleIconButton(
                               icon: Icons.share_outlined,
                               tooltip: 'Bagikan',
@@ -229,36 +234,30 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                 );
                               },
                             ),
+                          ],
                         ],
                       ),
-
                       const SizedBox(height: 18),
-
-                      // Poster + Metadata
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 116,
-                            height: 156,
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.card),
-                              border: Border.all(color: AppColors.borderMedium),
-                              boxShadow: isWindowsPlatform
-                                  ? null
-                                  : [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                            alpha: AppAlpha.overlay),
-                                        blurRadius: 18,
-                                        offset: const Offset(0, 8),
-                                      ),
-                                    ],
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: widget.heroTag != null &&
-                                    widget.heroTag!.isNotEmpty
+                      Container(
+                        width: 140,
+                        height: 189,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                          border: Border.all(color: AppColors.borderMedium),
+                          boxShadow: isWindowsPlatform
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: Colors.black
+                                        .withValues(alpha: AppAlpha.overlay),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                ],
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child:
+                            widget.heroTag != null && widget.heroTag!.isNotEmpty
                                 ? AppHero(
                                     tag: widget.heroTag!,
                                     child: PosterImage(
@@ -272,162 +271,120 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                                     memCacheWidth: 420,
                                     fit: BoxFit.cover,
                                   ),
-                          ),
-                          const SizedBox(width: 15),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (rating != null || detail != null)
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      if (rating != null)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3.5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(
-                                                AppRadius.chip),
-                                            border: Border.all(
-                                                color: AppColors.borderMedium),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(
-                                                Icons.star_rounded,
-                                                size: 13,
-                                                color: AppColors.amber,
-                                              ),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                rating.value,
-                                                style: AppType.captionStrong
-                                                    .copyWith(
-                                                        color: AppColors
-                                                            .textPrimary,
-                                                        fontFeatures:
-                                                            kTabularFigures),
-                                              ),
-                                              if (!rating.isPercent)
-                                                const Text(
-                                                  ' /10',
-                                                  style: TextStyle(
-                                                    color: AppColors.textDim,
-                                                    fontSize: AppType.microSize,
-                                                    fontFeatures:
-                                                        kTabularFigures,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
+                      ),
+                      if (detail != null && detail.subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          detail.subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: AppType.caption
+                              .copyWith(color: AppColors.textDim, height: 1.38),
+                        ),
+                      ],
+                      if (rating != null || detail != null) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (rating != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceElevated,
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.chip),
+                                  border:
+                                      Border.all(color: AppColors.borderMedium),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 13,
+                                      color: AppColors.amber,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      rating.value,
+                                      style: AppType.captionStrong.copyWith(
+                                          color: AppColors.textPrimary,
+                                          fontFeatures: kTabularFigures),
+                                    ),
+                                    if (!rating.isPercent)
+                                      const Text(
+                                        ' /10',
+                                        style: TextStyle(
+                                          color: AppColors.textDim,
+                                          fontSize: AppType.microSize,
+                                          fontFeatures: kTabularFigures,
                                         ),
-                                      if (detail != null)
-                                        _buildStatusRow(detail),
-                                    ],
-                                  ),
-                                const SizedBox(height: 9),
-                                if (title.isNotEmpty)
-                                  Text(
-                                    title,
-                                    style: AppType.display.copyWith(
-                                        color: AppColors.textPrimary,
-                                        height: 1.2,
-                                        letterSpacing: -0.45),
-                                  )
-                                else
-                                  const Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      PulseSkeleton(height: 18, width: 180),
-                                      SizedBox(height: 8),
-                                      PulseSkeleton(height: 14, width: 120),
-                                    ],
-                                  ),
-                                if (detail != null &&
-                                    detail.subtitle.isNotEmpty) ...[
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    detail.subtitle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.textDim,
-                                      fontSize: AppType.bodySize,
-                                      height: 1.38,
-                                      letterSpacing: -0.05,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (detail != null) _buildStatusRow(detail),
+                          ],
+                        ),
+                      ],
+                      if (detail != null && detail.genreList.isNotEmpty) ...[
+                        const SizedBox(height: 11),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final g in detail.genreList)
+                              Semantics(
+                                button: true,
+                                label: 'Genre ${g.title}',
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    if (g.genreId.isEmpty) return;
+                                    AppHaptics.selection();
+                                    ref
+                                        .read(
+                                            pendingGenreFilterProvider.notifier)
+                                        .state = (
+                                      source: widget.source,
+                                      genreId: g.genreId,
+                                    );
+                                    context.go('/home');
+                                  },
+                                  child: ExcludeSemantics(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 3.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surface,
+                                        borderRadius: BorderRadius.circular(
+                                            AppRadius.chip),
+                                        border: Border.all(
+                                            color: AppColors.borderSubtle),
+                                      ),
+                                      child: Text(
+                                        g.title,
+                                        style: AppType.caption.copyWith(
+                                            color: AppColors.textSecondary),
+                                      ),
                                     ),
                                   ),
-                                ],
-                                if (detail != null &&
-                                    detail.genreList.isNotEmpty) ...[
-                                  const SizedBox(height: 11),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final g in detail.genreList)
-                                        Semantics(
-                                          button: true,
-                                          label: 'Genre ${g.title}',
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () {
-                                              if (g.genreId.isEmpty) return;
-                                              AppHaptics.selection();
-                                              ref
-                                                  .read(
-                                                      pendingGenreFilterProvider
-                                                          .notifier)
-                                                  .state = (
-                                                source: widget.source,
-                                                genreId: g.genreId,
-                                              );
-                                              context.go('/home');
-                                            },
-                                            child: ExcludeSemantics(
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 9,
-                                                  vertical: 3.5,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: AppColors.surface,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          AppRadius.chip),
-                                                  border: Border.all(
-                                                      color: AppColors
-                                                          .borderSubtle),
-                                                ),
-                                                child: Text(
-                                                  g.title,
-                                                  style: AppType.caption
-                                                      .copyWith(
-                                                          color: AppColors
-                                                              .textSecondary),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -486,104 +443,132 @@ class _AnimeDetailScreenState extends ConsumerState<AnimeDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Primary solid white CTA
-                    if (resumeItem != null || firstEp != null)
-                      FilledButton.icon(
-                        onPressed: () {
-                          AppHaptics.light();
-                          final targetId =
-                              resumeItem?.entryId ?? firstEp!.episodeId;
-                          context.push(
-                            AppRoutes.animeWatch(
-                              widget.source,
-                              targetId,
-                              poster: detail.poster,
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                        label: Text(
-                          resumeItem != null
-                              ? (resumeItem.hasResumableVideoProgress
-                                  ? 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)} (${formatDurationTimestamp(resumeItem.lastPositionSeconds!)})'
-                                  : 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)}')
-                              : 'Mulai Nonton · ${_compactEpisodeLabel(firstEp!.title)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.bgDeep,
-                          minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.card),
-                          ),
-                          textStyle: AppType.bodyLgStrong
-                              .copyWith(fontFeatures: kTabularFigures),
-                        ),
-                      ),
-
-                    const SizedBox(height: 10),
-
-                    // Labeled secondary actions
+                    // Primary CTA + bookmark ikon sebaris di kanan
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: _SecondaryActionButton(
-                            icon: isBookmarked
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
-                            label: isBookmarked ? 'Tersimpan' : 'Bookmark',
-                            active: isBookmarked,
-                            onTap: () async {
-                              AppHaptics.selection();
-                              final added = await ref
-                                  .read(bookmarksProvider.notifier)
-                                  .toggle(
-                                    BookmarkItem(
-                                      mediaId: widget.animeId,
-                                      title: detail.displayTitle,
-                                      poster: detail.poster,
-                                      source: widget.source,
-                                      addedAt:
-                                          DateTime.now().millisecondsSinceEpoch,
-                                      status: detail.status,
-                                      type: detail.type,
-                                      score: formatScore(detail.score),
+                          child: resumeItem != null || firstEp != null
+                              ? FilledButton.icon(
+                                  onPressed: () {
+                                    AppHaptics.light();
+                                    final targetId = resumeItem?.entryId ??
+                                        firstEp!.episodeId;
+                                    context.push(
+                                      AppRoutes.animeWatch(
+                                        widget.source,
+                                        targetId,
+                                        poster: detail.poster,
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.play_arrow_rounded,
+                                      size: 20),
+                                  label: Text(
+                                    resumeItem != null
+                                        ? (resumeItem.hasResumableVideoProgress
+                                            ? 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)} (${formatDurationTimestamp(resumeItem.lastPositionSeconds!)})'
+                                            : 'Lanjut · ${_compactEpisodeLabel(resumeItem.entryTitle)}')
+                                        : 'Mulai Nonton · ${_compactEpisodeLabel(firstEp!.title)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: AppColors.bgDeep,
+                                    minimumSize: const Size.fromHeight(46),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadius.card),
                                     ),
-                                  );
-                              if (!context.mounted) return;
-                              showTopRightBanner(
-                                context,
-                                message: added
-                                    ? 'Disimpan ke Koleksi'
-                                    : 'Dihapus dari Koleksi',
-                                icon: added
-                                    ? Icons.bookmark_added_rounded
-                                    : Icons.bookmark_remove_outlined,
-                              );
-                            },
-                          ),
+                                    textStyle: AppType.bodyLgStrong.copyWith(
+                                        fontFeatures: kTabularFigures),
+                                  ),
+                                )
+                              : const SizedBox(height: 46),
                         ),
-                        if (detail.batchId != null &&
-                            detail.batchId!.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SecondaryActionButton(
-                              icon: Icons.folder_zip_outlined,
-                              label: 'Batch',
-                              onTap: () {
+                        const SizedBox(width: 10),
+                        Semantics(
+                          button: true,
+                          label: isBookmarked ? 'Tersimpan' : 'Bookmark',
+                          child: Material(
+                            color: isBookmarked
+                                ? AppColors.surfaceActive
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            child: InkWell(
+                              onTap: () async {
                                 AppHaptics.selection();
-                                context.push(
-                                  AppRoutes.animeBatch(
-                                      widget.source, detail.batchId!),
+                                final added = await ref
+                                    .read(bookmarksProvider.notifier)
+                                    .toggle(
+                                      BookmarkItem(
+                                        mediaId: widget.animeId,
+                                        title: detail.displayTitle,
+                                        poster: detail.poster,
+                                        source: widget.source,
+                                        addedAt: DateTime.now()
+                                            .millisecondsSinceEpoch,
+                                        status: detail.status,
+                                        type: detail.type,
+                                        score: formatScore(detail.score),
+                                      ),
+                                    );
+                                if (!context.mounted) return;
+                                showTopRightBanner(
+                                  context,
+                                  message: added
+                                      ? 'Disimpan ke Koleksi'
+                                      : 'Dihapus dari Koleksi',
+                                  icon: added
+                                      ? Icons.bookmark_added_rounded
+                                      : Icons.bookmark_remove_outlined,
                                 );
                               },
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.card),
+                              child: Container(
+                                width: 52,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.card),
+                                  border: Border.all(
+                                    color: isBookmarked
+                                        ? AppColors.borderStrong
+                                        : AppColors.borderSubtle,
+                                  ),
+                                ),
+                                child: Icon(
+                                  isBookmarked
+                                      ? Icons.bookmark_rounded
+                                      : Icons.bookmark_border_rounded,
+                                  size: 19,
+                                  color: isBookmarked
+                                      ? Colors.white
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
                             ),
                           ),
-                        ],
+                        ),
                       ],
                     ),
+                    if (detail.batchId != null &&
+                        detail.batchId!.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      _SecondaryActionButton(
+                        icon: Icons.folder_zip_outlined,
+                        label: 'Batch',
+                        onTap: () {
+                          AppHaptics.selection();
+                          context.push(
+                            AppRoutes.animeBatch(
+                                widget.source, detail.batchId!),
+                          );
+                        },
+                      ),
+                    ],
 
                     if (synopsisText.isNotEmpty) ...[
                       const SizedBox(height: 18),
@@ -1095,18 +1080,16 @@ class _SecondaryActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.active = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool active;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: active ? AppColors.surfaceActive : AppColors.surface,
+      color: AppColors.surface,
       borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
@@ -1116,7 +1099,7 @@ class _SecondaryActionButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.card),
             border: Border.all(
-              color: active ? AppColors.borderStrong : AppColors.borderSubtle,
+              color: AppColors.borderSubtle,
             ),
           ),
           child: Row(
@@ -1125,13 +1108,12 @@ class _SecondaryActionButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 16.5,
-                color: active ? Colors.white : AppColors.textSecondary,
+                color: AppColors.textSecondary,
               ),
               const SizedBox(width: 6),
               Text(
                 label,
-                style: AppType.body.copyWith(
-                    color: active ? Colors.white : AppColors.textSecondary),
+                style: AppType.body.copyWith(color: AppColors.textSecondary),
               ),
             ],
           ),
