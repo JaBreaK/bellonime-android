@@ -15,7 +15,7 @@ typedef SokujaHomeBundle = ({
   PaginatedList<AnimeItem> completed,
 });
 
-/// Scraper native Dart untuk Sokuja (`https://x6.sokuja.uk`) — 100% mandiri tanpa server Python.
+/// Scraper native Dart untuk Sokuja (`https://x7.sokuja.uk`) — 100% mandiri tanpa server Python.
 /// Keunggulan Sokuja:
 /// - Stream MP4 langsung per kualitas (`480p`/`720p`/`1080p`) lewat `/api/video-mirrors/?e={id}`
 ///   beserta grup mirror CDN (`videoHostFallbacks`) untuk auto-failover tanpa iklan popup.
@@ -471,7 +471,7 @@ class SokujaScraper {
   /// Populer Mingguan (Carousel) + Update Terbaru + Ongoing + Completed.
   static SokujaHomeBundle parseHomeBundleHtml(
     String html, {
-    String baseUrl = 'https://x6.sokuja.uk',
+    String baseUrl = 'https://x7.sokuja.uk',
   }) {
     final popular = _parseSectionAnimeCards(
       html,
@@ -502,7 +502,7 @@ class SokujaScraper {
   /// Parse daftar episode terbaru dari payload Next.js Flight (`Update Terbaru`).
   static PaginatedList<AnimeItem> parseLatestHtml(
     String html, {
-    String baseUrl = 'https://x6.sokuja.uk',
+    String baseUrl = 'https://x7.sokuja.uk',
     int page = 1,
   }) {
     final big = extractNextFlightText(html);
@@ -546,7 +546,7 @@ class SokujaScraper {
   /// Parse grid katalog anime (`/anime/?...` atau `/genre/{slug}/`).
   static PaginatedList<AnimeItem> parsePosterGridHtml(
     String html, {
-    String baseUrl = 'https://x6.sokuja.uk',
+    String baseUrl = 'https://x7.sokuja.uk',
     int page = 1,
   }) {
     final doc = html_parser.parse(html);
@@ -637,7 +637,7 @@ class SokujaScraper {
   /// list kosong bila valid tapi tidak ada hasil.
   static List<AnimeItem>? parseSearchJson(
     String rawJson, {
-    String baseUrl = 'https://x6.sokuja.uk',
+    String baseUrl = 'https://x7.sokuja.uk',
   }) {
     try {
       final decoded = jsonDecode(rawJson);
@@ -672,7 +672,7 @@ class SokujaScraper {
   /// Parse halaman detail anime Sokuja (`/anime/{slug}/`).
   static AnimeDetail? parseDetailHtml(
     String html, {
-    String baseUrl = 'https://x6.sokuja.uk',
+    String baseUrl = 'https://x7.sokuja.uk',
   }) {
     if (!html.contains('Informasi Anime') && !html.contains('<h1')) {
       return null;
@@ -859,7 +859,7 @@ class SokujaScraper {
   static EpisodeDetail? parseEpisodeHtml(
     String html, {
     required String mirrorsJson,
-    String baseUrl = 'https://x6.sokuja.uk',
+    String baseUrl = 'https://x7.sokuja.uk',
     String episodeSlug = '',
   }) {
     if (!html.contains('video-player-area') && !html.contains('<h1')) {

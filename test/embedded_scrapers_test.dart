@@ -470,16 +470,16 @@ void main() {
       expect(
         SokujaScraper.resolveMediaUrl(
           '/_next/image/?url=%2Fuploads%2F2026%2F09%2Fposter.webp&amp;w=640&amp;q=75',
-          'https://x6.sokuja.uk',
+          'https://x7.sokuja.uk',
         ),
-        'https://x6.sokuja.uk/uploads/2026/09/poster.webp',
+        'https://x7.sokuja.uk/uploads/2026/09/poster.webp',
       );
       expect(
         SokujaScraper.resolveMediaUrl(
           '/uploads/2026/12/thumb.webp',
-          'https://x6.sokuja.uk',
+          'https://x7.sokuja.uk',
         ),
-        'https://x6.sokuja.uk/uploads/2026/12/thumb.webp',
+        'https://x7.sokuja.uk/uploads/2026/12/thumb.webp',
       );
     });
 
@@ -511,7 +511,7 @@ void main() {
       expect(bundle.popular.length, 1);
       expect(bundle.popular.first.title, 'Black Clover Season 2');
       expect(bundle.popular.first.rank, 1);
-      expect(bundle.popular.first.poster, 'https://x6.sokuja.uk/uploads/bc.webp');
+      expect(bundle.popular.first.poster, 'https://x7.sokuja.uk/uploads/bc.webp');
       expect(bundle.ongoing.items.length, 1);
       expect(bundle.completed.items.length, 1);
       expect(bundle.latest.items.length, 1);
